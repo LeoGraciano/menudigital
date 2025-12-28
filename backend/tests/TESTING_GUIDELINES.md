@@ -782,6 +782,114 @@ mod http_auth_tests {
 
 ---
 
+---
+
+## 8. REGRA CRÍTICA: NUNCA Remover Testes Funcionais
+
+### ⛔ PROIBIDO: Remover testes que falham por problemas de isolamento
+
+Quando um teste falha devido a conflitos com outros testes paralelos, a solução **NUNCA** é remover o teste. Isso é jogar sujeira para baixo do tapete e esconde problemas reais.
+
+**Exemplo do que NÃO fazer:**
+```rust
+// ❌ ERRADO - Removeu teste porque "estava falhando por isolamento"
+// #[tokio::test]
+// async fn test_merge_tabs() {
+//     // Teste removido temporariamente...
+// }
+```
+
+### ✅ CORRETO: Criar fixtures dedicadas para testes que modificam estado
+
+Quando testes paralelos modificam os mesmos dados e causam conflitos, crie **fixtures dedicadas** que são usadas **exclusivamente** por cada teste.
+
+**Padrão de nomenclatura para fixtures isoladas:**
+- `*_FOR_MERGE` - fixtures usadas apenas por testes de merge
+- `*_FOR_STATUS` - fixtures usadas apenas por testes de transição de status
+- `*_FOR_TRANSFER` - fixtures usadas apenas por testes de transferência
+- `*_FOR_DELETE` - fixtures usadas apenas por testes de deleção
+
+**Exemplo CORRETO - Caso real do módulo Tabs:**
+
+```sql
+-- fixtures/009_tabs.sql
+
+-- ============================================================================
+-- TABS DEDICADAS PARA TESTE DE MERGE (isolamento total)
+-- Usadas APENAS pelo teste de merge para evitar conflitos com outros testes
+-- ============================================================================
+
+-- Tab TARGET para teste de MERGE (sessão VIP1 - dedicada)
+INSERT INTO tabs (
+    id, tenant_id, unit_id, session_id, current_table_id,
+    tab_number, type, customer_name, status, ...
+)
+VALUES (
+    'ffff1111-1111-1111-1111-000000000020',  -- TAB_FOR_MERGE_TARGET
+    ...
+);
+
+-- Tab SOURCE para teste de MERGE (mesma sessão VIP1)
+INSERT INTO tabs (
+    id, tenant_id, unit_id, session_id, current_table_id,
+    tab_number, type, customer_name, status, ...
+)
+VALUES (
+    'ffff1111-1111-1111-1111-000000000021',  -- TAB_FOR_MERGE_SOURCE
+    ...
+);
+```
+
+```rust
+// tests/common/mod.rs
+pub mod fixtures {
+    // Fixtures dedicadas para isolamento de testes
+    pub const TAB_FOR_MERGE_TARGET: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000020);
+    pub const TAB_FOR_MERGE_SOURCE: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000021);
+}
+
+// tests/tab_http_tests.rs
+#[tokio::test]
+async fn test_merge_tabs() {
+    let app = TestApp::new().await;
+    let token = app.login_as_restaurant_admin().await;
+
+    // ✅ Usar fixtures DEDICADAS para merge
+    // Estas fixtures são usadas APENAS por este teste
+    let response = app
+        .post_json_with_auth(
+            &format!("/api/v1/tabs/{}/merge", fixtures::TAB_FOR_MERGE_TARGET),
+            json!({
+                "source_tab_ids": [fixtures::TAB_FOR_MERGE_SOURCE]
+            }),
+            &token,
+        )
+        .await;
+
+    assert_eq!(response.status, StatusCode::OK);
+}
+```
+
+### Impacto de Remover Testes
+
+Remover testes sem resolver o problema tem consequências graves:
+
+1. **Bugs não detectados**: O código que o teste validava pode quebrar silenciosamente
+2. **Regressões**: Futuras alterações podem reintroduzir bugs que o teste pegaria
+3. **Falsa sensação de segurança**: "Todos os testes passam" mas a cobertura real diminuiu
+4. **Dívida técnica oculta**: O problema de isolamento continua existindo
+
+### Processo Correto ao Encontrar Falha de Isolamento
+
+1. **Identificar** qual fixture está sendo modificada por múltiplos testes
+2. **Criar** novas fixtures dedicadas com IDs únicos
+3. **Documentar** no SQL que a fixture é dedicada para qual teste
+4. **Adicionar** constantes no `common/mod.rs` com nomes claros
+5. **Atualizar** o teste para usar as fixtures dedicadas
+6. **Validar** que o teste passa de forma isolada e em paralelo
+
+---
+
 ## Checklist de Revisão de Testes
 
 Antes de submeter um PR, verifique:
