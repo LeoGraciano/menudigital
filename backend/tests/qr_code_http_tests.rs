@@ -1,0 +1,1060 @@
+//! QR Code HTTP Integration Tests
+//!
+//! Testes de integracao HTTP para QR Codes seguindo TESTING_GUIDELINES.md
+//!
+//! Cobertura:
+//! 1. CRUD Operations - create, read, update, delete via HTTP
+//! 2. Batch Operations - criar e ativar em lote
+//! 3. Multi-tenant Isolation - tenant A nao ve dados do tenant B
+//! 4. Permission Tests - roles e acesso por permissao
+//! 5. Authentication Tests - 401 para nao autenticados
+//! 6. Validation Tests - 400/422 para dados invalidos
+//! 7. Error Tests - 404/409 para recursos inexistentes ou conflitos
+
+mod common;
+
+use axum::http::StatusCode;
+use common::{TestApp, fixtures};
+use serde_json::{Value, json};
+
+// ============================================================================
+// CRUD Tests
+// ============================================================================
+
+mod crud_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_create_qr_code() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "QR001",
+                    "type": "fixed",
+                    "category": "pulseira",
+                    "batch": "Lote-Test-001"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::CREATED,
+            "Body: {}",
+            response.body
+        );
+        let json: Value = response.json_value();
+        assert_eq!(json["message"], "QR Code created successfully");
+        assert_eq!(json["qr_code"]["code"], "QR001");
+        assert_eq!(json["qr_code"]["type"], "fixed");
+        assert_eq!(json["qr_code"]["status"], "inactive");
+        assert!(json["qr_code"]["id"].as_str().is_some());
+        assert!(json["qr_code"]["qr_hash"].as_str().is_some());
+    }
+
+    #[tokio::test]
+    async fn test_create_qr_code_minimal_fields() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "QR002",
+                    "type": "session"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::CREATED,
+            "Body: {}",
+            response.body
+        );
+        let json: Value = response.json_value();
+        assert_eq!(json["qr_code"]["code"], "QR002");
+        assert_eq!(json["qr_code"]["type"], "session");
+    }
+
+    #[tokio::test]
+    async fn test_create_qr_code_batch() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/batch",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "prefix": "B",
+                    "start_number": 100,
+                    "end_number": 105,
+                    "type": "fixed",
+                    "category": "pulseira",
+                    "batch": "Batch-Test-001"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::CREATED,
+            "Body: {}",
+            response.body
+        );
+        let json: Value = response.json_value();
+        assert_eq!(json["message"], "Batch created successfully");
+        assert_eq!(json["count"], 6); // 100, 101, 102, 103, 104, 105
+        assert!(json["qr_codes"].is_array());
+        assert_eq!(json["qr_codes"].as_array().unwrap().len(), 6);
+
+        // Verificar primeiro codigo
+        assert_eq!(json["qr_codes"][0]["code"], "B100");
+        assert_eq!(json["qr_codes"][5]["code"], "B105");
+    }
+
+    #[tokio::test]
+    async fn test_list_qr_codes() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Primeiro criar alguns QR codes
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({
+                "code": "LIST001",
+                "type": "fixed"
+            }),
+            &token,
+        )
+        .await;
+
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert!(json["qr_codes"].is_array());
+        assert!(json["pagination"]["total"].as_i64().unwrap() >= 1);
+    }
+
+    #[tokio::test]
+    async fn test_list_qr_codes_with_filters() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR codes com categorias diferentes
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({
+                "code": "FILTER001",
+                "type": "fixed",
+                "category": "cartao"
+            }),
+            &token,
+        )
+        .await;
+
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes?category=cartao",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+
+        // Verificar que todos os retornados tem a categoria filtrada
+        for qr in json["qr_codes"].as_array().unwrap() {
+            assert_eq!(qr["category"], "cartao");
+        }
+    }
+
+    #[tokio::test]
+    async fn test_get_qr_code_by_id() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "GET001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        // Buscar por ID
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/{}",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    qr_id
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert_eq!(json["id"], qr_id);
+        assert_eq!(json["code"], "GET001");
+    }
+
+    #[tokio::test]
+    async fn test_get_qr_code_stats() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/stats",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert!(json["stats"]["total"].is_i64());
+        assert!(json["stats"]["by_status"].is_object());
+        assert!(json["stats"]["by_category"].is_object());
+    }
+
+    #[tokio::test]
+    async fn test_delete_qr_code() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "DEL001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        // Deletar
+        let response = app
+            .delete_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/{}",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    qr_id
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NO_CONTENT,
+            "Body: {}",
+            response.body
+        );
+    }
+}
+
+// ============================================================================
+// Activation Tests
+// ============================================================================
+
+mod activation_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_activate_qr_codes_by_ids() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR codes
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/batch",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "prefix": "ACT",
+                    "start_number": 1,
+                    "end_number": 3,
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let ids: Vec<&str> = created["qr_codes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|qr| qr["id"].as_str().unwrap())
+            .collect();
+
+        // Ativar por IDs
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/activate",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "qr_code_ids": ids
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert_eq!(json["message"], "QR Codes activated successfully");
+        assert_eq!(json["count"], 3);
+    }
+
+    #[tokio::test]
+    async fn test_activate_qr_codes_by_range() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR codes
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/batch",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({
+                "prefix": "",
+                "start_number": 500,
+                "end_number": 505,
+                "type": "fixed"
+            }),
+            &token,
+        )
+        .await;
+
+        // Ativar por range
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/activate",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "range": {
+                        "start": "500",
+                        "end": "505"
+                    }
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert_eq!(json["count"], 6);
+    }
+
+    #[tokio::test]
+    async fn test_deactivate_qr_codes() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar e ativar QR codes
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/batch",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "prefix": "DEACT",
+                    "start_number": 1,
+                    "end_number": 2,
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let ids: Vec<&str> = created["qr_codes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|qr| qr["id"].as_str().unwrap())
+            .collect();
+
+        // Ativar
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/activate",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({
+                "qr_code_ids": ids.clone()
+            }),
+            &token,
+        )
+        .await;
+
+        // Desativar
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/deactivate",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "qr_code_ids": ids
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert_eq!(json["message"], "QR Codes deactivated successfully");
+        assert_eq!(json["count"], 2);
+    }
+}
+
+// ============================================================================
+// Lookup Tests
+// ============================================================================
+
+mod lookup_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_lookup_qr_code_by_hash() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "LOOKUP001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_hash = created["qr_code"]["qr_hash"].as_str().unwrap();
+
+        // Lookup por hash
+        let response = app
+            .get_with_auth(&format!("/api/v1/qr-codes/{}/lookup", qr_hash), &token)
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert_eq!(json["qr_code"]["code"], "LOOKUP001");
+    }
+
+    #[tokio::test]
+    async fn test_lookup_qr_code_not_found() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .get_with_auth("/api/v1/qr-codes/invalid_hash_12345/lookup", &token)
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Body: {}",
+            response.body
+        );
+    }
+}
+
+// ============================================================================
+// Status Update Tests
+// ============================================================================
+
+mod status_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_update_qr_code_status_to_lost() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "LOST001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        // Marcar como lost
+        let response = app
+            .patch_json_with_auth(
+                &format!("/api/v1/qr-codes/{}/status", qr_id),
+                json!({
+                    "status": "lost",
+                    "notes": "Cliente saiu com a pulseira"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert_eq!(json["qr_code"]["status"], "lost");
+    }
+
+    #[tokio::test]
+    async fn test_update_qr_code_status_invalid() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "STATUS001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        // Tentar status invalido
+        let response = app
+            .patch_json_with_auth(
+                &format!("/api/v1/qr-codes/{}/status", qr_id),
+                json!({
+                    "status": "invalid_status"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::BAD_REQUEST,
+            "Body: {}",
+            response.body
+        );
+    }
+}
+
+// ============================================================================
+// Multi-Tenant Isolation Tests
+// ============================================================================
+
+mod tenant_isolation_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_tenant_cannot_see_other_tenant_qr_codes() {
+        let app = TestApp::new().await;
+
+        // Criar QR code com admin do restaurante
+        let restaurant_token = app.login_as_restaurant_admin().await;
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "TENANT001",
+                    "type": "fixed"
+                }),
+                &restaurant_token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        // Tentar acessar com admin do pub
+        let pub_token = app.login_as_pub_admin().await;
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/{}",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    qr_id
+                ),
+                &pub_token,
+            )
+            .await;
+
+        // Deve retornar 403 ou 404 (nao pode ver dados de outro tenant)
+        assert!(
+            response.status == StatusCode::FORBIDDEN
+                || response.status == StatusCode::NOT_FOUND
+                || response.status == StatusCode::BAD_REQUEST,
+            "Expected 403/404/400, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_tenant_cannot_create_in_other_tenant_unit() {
+        let app = TestApp::new().await;
+        let pub_token = app.login_as_pub_admin().await;
+
+        // Tentar criar QR code na unit do restaurante
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "INVALID001",
+                    "type": "fixed"
+                }),
+                &pub_token,
+            )
+            .await;
+
+        // Deve falhar
+        assert!(
+            response.status == StatusCode::FORBIDDEN
+                || response.status == StatusCode::NOT_FOUND
+                || response.status == StatusCode::BAD_REQUEST,
+            "Expected 403/404/400, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+}
+
+// ============================================================================
+// Permission Tests
+// ============================================================================
+
+mod permission_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_manager_can_create_qr_code() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_manager().await;
+
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "MGR001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::CREATED,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_waiter_cannot_create_qr_code() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_waiter().await;
+
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "WAIT001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::FORBIDDEN,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_waiter_can_list_qr_codes() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_waiter().await;
+
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+    }
+
+    #[tokio::test]
+    async fn test_waiter_cannot_activate_qr_codes() {
+        let app = TestApp::new().await;
+        let waiter_token = app.login_as_restaurant_waiter().await;
+
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/activate",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "qr_code_ids": []
+                }),
+                &waiter_token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::FORBIDDEN,
+            "Body: {}",
+            response.body
+        );
+    }
+}
+
+// ============================================================================
+// Authentication Tests
+// ============================================================================
+
+mod auth_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_unauthenticated_cannot_list_qr_codes() {
+        let app = TestApp::new().await;
+
+        let response = app
+            .get(&format!(
+                "/api/v1/units/{}/qr-codes",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ))
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::UNAUTHORIZED,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_unauthenticated_cannot_create_qr_code() {
+        let app = TestApp::new().await;
+
+        let response = app
+            .post_json(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "UNAUTH001",
+                    "type": "fixed"
+                }),
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::UNAUTHORIZED,
+            "Body: {}",
+            response.body
+        );
+    }
+}
+
+// ============================================================================
+// Validation Tests
+// ============================================================================
+
+mod validation_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_create_qr_code_empty_code() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::BAD_REQUEST,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_create_qr_code_invalid_type() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "VALTYPE001",
+                    "type": "invalid_type"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::BAD_REQUEST,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_create_batch_invalid_range() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/batch",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "start_number": 100,
+                    "end_number": 50,
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::BAD_REQUEST,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_create_duplicate_code() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar primeiro
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({
+                "code": "DUP001",
+                "type": "fixed"
+            }),
+            &token,
+        )
+        .await;
+
+        // Tentar criar duplicado
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "DUP001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::CONFLICT,
+            "Body: {}",
+            response.body
+        );
+    }
+}
+
+// ============================================================================
+// Error Tests
+// ============================================================================
+
+mod error_tests {
+    use super::*;
+    use uuid::Uuid;
+
+    #[tokio::test]
+    async fn test_get_nonexistent_qr_code() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+        let fake_id = Uuid::new_v4();
+
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/{}",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fake_id
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_delete_nonexistent_qr_code() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+        let fake_id = Uuid::new_v4();
+
+        let response = app
+            .delete_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/{}",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fake_id
+                ),
+                &token,
+            )
+            .await;
+
+        // Pode ser NOT_FOUND ou BAD_REQUEST dependendo da implementacao
+        assert!(
+            response.status == StatusCode::NOT_FOUND || response.status == StatusCode::BAD_REQUEST,
+            "Expected 404 or 400, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+}

@@ -11,6 +11,7 @@ mod health;
 mod invites;
 mod menu_items;
 mod personas;
+mod qr_codes;
 mod tables;
 mod tags;
 mod tenants;
@@ -46,6 +47,8 @@ pub fn api_routes() -> Router<AppState> {
         .nest("/units", units::routes())
         .nest("/units/{unit_id}/tables", tables::routes())
         .nest("/units/{unit_id}/areas", areas::routes())
+        .nest("/units/{unit_id}/qr-codes", qr_codes::unit_routes())
+        .nest("/qr-codes", qr_codes::global_routes())
         .nest("/users", users::routes())
         .nest("/invites", invites::routes())
         .nest("/personas", personas::routes())
