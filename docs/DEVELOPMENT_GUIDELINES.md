@@ -4,6 +4,140 @@ Este documento define as regras, convencoes e boas praticas para o desenvolvimen
 
 ---
 
+## IMPORTANTE: Versoes das Tecnologias
+
+**SEMPRE consulte a documentacao das versoes EXATAS listadas abaixo. NAO use informacoes de versoes anteriores.**
+
+### Backend (Rust + Axum) - API RESTful MVC
+
+| Tecnologia | Versao | Documentacao |
+|------------|--------|--------------|
+| **Rust** | Edition 2024 | https://doc.rust-lang.org/edition-guide/rust-2024/ |
+| **Axum** | 0.8 | https://docs.rs/axum/0.8 |
+| **SQLx** | 0.8 | https://docs.rs/sqlx/0.8 |
+| **Tokio** | 1.48 | https://docs.rs/tokio/1.48 |
+| **Serde** | 1.0 | https://docs.rs/serde/1.0 |
+| **jsonwebtoken** | 10 | https://docs.rs/jsonwebtoken/10 |
+| **validator** | 0.20 | https://docs.rs/validator/0.20 |
+| **chrono** | 0.4 | https://docs.rs/chrono/0.4 |
+| **uuid** | 1.x | https://docs.rs/uuid/1 |
+| **thiserror** | 2.x | https://docs.rs/thiserror/2 |
+
+### Frontend (Next.js + React)
+
+| Tecnologia | Versao | Documentacao |
+|------------|--------|--------------|
+| **Next.js** | 16.1.1 | https://nextjs.org/docs (App Router) |
+| **React** | 19.2.3 | https://react.dev |
+| **TypeScript** | 5.x | https://www.typescriptlang.org/docs/ |
+| **Tailwind CSS** | 4.x | https://tailwindcss.com/docs |
+| **Vitest** | 3.x | https://vitest.dev |
+
+### ATENCAO: Mudancas entre versoes do Next.js
+
+O projeto usa **Next.js 16** que tem diferencas significativas das versoes anteriores:
+
+| Feature | Next.js 14 | Next.js 15 | Next.js 16 |
+|---------|------------|------------|------------|
+| React | 18 | 19 RC | 19 stable |
+| Turbopack | Beta | Stable (dev) | Default |
+| `cookies()`, `headers()` | Sync | Async | Async |
+| `params`, `searchParams` | Sync | Async | Async |
+| Caching | Aggressive | Opt-in | Opt-in |
+| `next.config` | .js/.mjs | .ts suporte | .ts nativo |
+
+**NAO use patterns de Next.js 14/15 que foram deprecados ou alterados no 16!**
+
+---
+
+## Arquitetura do Backend
+
+O backend segue o padrao **RESTful API** com arquitetura **MVC adaptada**:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                        CLIENTE                               │
+│                    (Next.js Frontend)                        │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼ HTTP/REST
+┌─────────────────────────────────────────────────────────────┐
+│                         ROUTES                               │
+│              (Definicao de endpoints REST)                   │
+│         GET /api/v1/qr-codes, POST /api/v1/tabs, etc        │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                      CONTROLLERS                             │
+│              (Handlers HTTP - View Layer)                    │
+│      Recebe Request → Valida → Chama Service → Response     │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                       SERVICES                               │
+│              (Logica de Negocio - Controller)                │
+│     Regras de negocio, validacoes, orquestracao             │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                     REPOSITORIES                             │
+│                (Acesso a Dados - Model)                      │
+│         Queries SQL, CRUD, abstrai banco de dados           │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                       MODELS                                 │
+│              (Entities, DTOs, Filters)                       │
+│     Structs que representam dados do dominio                │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                      PostgreSQL                              │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### Camadas e Responsabilidades
+
+| Camada | Arquivo | Responsabilidade |
+|--------|---------|------------------|
+| **Routes** | `src/routes/*.rs` | Define endpoints REST, aplica middlewares |
+| **Controllers** | `src/controllers/*.rs` | Handlers HTTP, extrai dados do request, retorna response |
+| **Services** | `src/services/*.rs` | Logica de negocio, validacoes, regras |
+| **Repositories** | `src/repositories/*.rs` | Acesso ao banco, queries SQL |
+| **Models** | `src/models/*.rs` | Entities, DTOs, enums, filters |
+
+### Principios REST
+
+| Metodo | Uso | Exemplo |
+|--------|-----|---------|
+| `GET` | Buscar recurso(s) | `GET /api/v1/qr-codes` |
+| `POST` | Criar recurso | `POST /api/v1/qr-codes` |
+| `PUT` | Atualizar recurso completo | `PUT /api/v1/qr-codes/:id` |
+| `PATCH` | Atualizar parcialmente | `PATCH /api/v1/qr-codes/:id/status` |
+| `DELETE` | Remover recurso | `DELETE /api/v1/qr-codes/:id` |
+
+### Codigos de Status HTTP
+
+| Codigo | Significado | Quando usar |
+|--------|-------------|-------------|
+| `200 OK` | Sucesso | GET, PUT, PATCH, DELETE com retorno |
+| `201 Created` | Criado | POST que cria recurso |
+| `204 No Content` | Sucesso sem corpo | DELETE sem retorno |
+| `400 Bad Request` | Dados invalidos | Validacao falhou |
+| `401 Unauthorized` | Nao autenticado | Token ausente/invalido |
+| `403 Forbidden` | Sem permissao | Role nao permite acao |
+| `404 Not Found` | Nao encontrado | Recurso nao existe |
+| `409 Conflict` | Conflito | Recurso ja existe |
+| `422 Unprocessable` | Erro de negocio | Regra de negocio violada |
+| `500 Internal Error` | Erro servidor | Erro inesperado |
+
+---
+
 ## Indice
 
 1. [Fluxo de Trabalho](#1-fluxo-de-trabalho)
@@ -14,6 +148,7 @@ Este documento define as regras, convencoes e boas praticas para o desenvolvimen
 6. [Banco de Dados](#6-banco-de-dados)
 7. [Documentacao](#7-documentacao)
 8. [Code Review](#8-code-review)
+9. [MCP (Model Context Protocol)](#9-mcp-model-context-protocol)
 
 ---
 
@@ -712,6 +847,66 @@ git add .
 git commit -m "feat(<modulo>): <descricao>"
 git push origin feat/<modulo>
 ```
+
+---
+
+## 9. MCP (Model Context Protocol)
+
+O projeto utiliza MCP servers para auxiliar no desenvolvimento com Claude Code.
+
+### Configuracao
+
+O arquivo `.mcp.json` na raiz do projeto configura os servidores MCP disponiveis:
+
+```json
+{
+  "mcpServers": {
+    "shadcn": {
+      "command": "npx",
+      "args": ["shadcn@latest", "mcp"]
+    },
+    "next-devtools": {
+      "command": "npx",
+      "args": ["-y", "next-devtools-mcp@latest"]
+    },
+    "postgres": {
+      "command": "uvx",
+      "args": ["postgres-mcp", "--access-mode=unrestricted"],
+      "env": {
+        "DATABASE_URI": "postgresql://menudigital:menudigital@localhost:5432/menudigital_dev"
+      }
+    },
+    "rust-docs": {
+      "command": "npx",
+      "args": ["-y", "docs-rs-mcp"]
+    }
+  }
+}
+```
+
+### Servidores Disponiveis
+
+| Servidor | Uso | Exemplos |
+|----------|-----|----------|
+| **shadcn** | Componentes UI para Next.js | Buscar, instalar e usar componentes shadcn/ui |
+| **next-devtools** | Ferramentas Next.js | Docs, erros, diagnosticos do dev server |
+| **postgres** | Acesso ao banco de dados | Queries, schema, dados de desenvolvimento |
+| **rust-docs** | Documentacao de crates Rust | Buscar docs de axum, sqlx, tokio, etc |
+
+### Uso no Claude Code
+
+O Claude Code pode usar esses MCPs automaticamente para:
+
+1. **Buscar documentacao** - Consultar docs de crates Rust ou Next.js
+2. **Verificar schema do banco** - Consultar estrutura de tabelas
+3. **Instalar componentes** - Adicionar componentes shadcn/ui
+4. **Diagnosticar erros** - Verificar erros do Next.js dev server
+
+### Requisitos
+
+- **Node.js 18+** para shadcn, next-devtools e rust-docs
+- **Python + uvx** para postgres-mcp
+- **Docker** para o banco PostgreSQL
 
 ---
 

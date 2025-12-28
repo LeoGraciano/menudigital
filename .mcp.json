@@ -1,0 +1,23 @@
+{
+  "mcpServers": {
+    "shadcn": {
+      "command": "npx",
+      "args": ["shadcn@latest", "mcp"]
+    },
+    "next-devtools": {
+      "command": "npx",
+      "args": ["-y", "next-devtools-mcp@latest"]
+    },
+    "postgres": {
+      "command": "uvx",
+      "args": ["postgres-mcp", "--access-mode=unrestricted"],
+      "env": {
+        "DATABASE_URI": "postgresql://menudigital:menudigital@localhost:5432/menudigital_dev"
+      }
+    },
+    "rust-docs": {
+      "command": "npx",
+      "args": ["-y", "docs-rs-mcp"]
+    }
+  }
+}
