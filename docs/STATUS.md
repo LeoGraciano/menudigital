@@ -20,12 +20,12 @@
 | **Invites** | OK | OK | OK | OK | OK | OK |
 | **Personas** | OK | OK | OK | OK | OK | OK |
 | **QR Codes** | OK | OK | OK | OK | OK | OK |
+| **Table Sessions** | OK | OK | OK | OK | OK | OK |
 
 ### Pendente de Implementacao
 
 | Componente | Status | Prioridade | Descricao |
 |------------|--------|------------|-----------|
-| **Table Sessions** | Planejado | Alta | Sessoes de ocupacao de mesa |
 | **Tabs** | Planejado | Alta | Comandas (session e standalone) |
 | **Orders** | Planejado | Alta | Sistema de pedidos |
 | **Order Items** | Planejado | Alta | Itens dos pedidos |
@@ -75,6 +75,7 @@
 | Invites | OK | OK | OK | OK | OK | OK |
 | Personas | OK | OK | OK | OK | OK | OK |
 | QR Codes | OK | OK | OK | OK | OK | OK |
+| Table Sessions | OK | OK | OK | OK | OK | OK |
 
 ---
 
@@ -88,10 +89,13 @@
 - [x] Soft delete com deleted_at
 
 ### Fase 2: Sessions e Tabs
-- [ ] Migration create_table_sessions.sql
+- [x] Migration update_table_sessions.sql
+- [x] Migration create_session_table_transfers.sql
+- [x] Table Sessions (Model, Repository, Service, Controller, Routes)
+- [x] 25 Testes HTTP (100% pass rate)
 - [ ] Migration create_tabs.sql
-- [ ] Models, Repositories, Services
-- [ ] Testes HTTP
+- [ ] Tabs (Models, Repositories, Services)
+- [ ] Testes HTTP para Tabs
 
 ### Fase 3: Orders
 - [ ] Migration (ajustar existente)
