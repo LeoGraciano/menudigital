@@ -1,6 +1,6 @@
 # Status do Projeto - Menu Digital
 
-**Atualizado em:** 27/12/2025
+**Atualizado em:** 28/12/2024
 
 ## Backend (Rust + Axum)
 
@@ -14,42 +14,99 @@
 | **Auth (JWT)** | OK | - | OK | OK | OK | OK |
 | **Tables** | OK | OK | OK | OK | OK | OK |
 | **Areas** | OK | OK | OK | OK | OK | OK |
+| **Categories** | OK | OK | OK | OK | OK | OK |
+| **Menu Items** | OK | OK | OK | OK | OK | OK |
+| **Tags** | OK | OK | OK | OK | OK | OK |
+| **Invites** | OK | OK | OK | OK | OK | OK |
+| **Personas** | OK | OK | OK | OK | OK | OK |
 
 ### Pendente de Implementacao
 
-| Componente | Status |
-|------------|--------|
-| **Categories** | Nao iniciado |
-| **Menu Items** | Nao iniciado |
-| **Tabs/Comandas** | Nao iniciado |
-| **Orders** | Nao iniciado |
-| **Rotas Publicas (QR)** | Nao iniciado |
-| **Table Sessions** | Removido (recriar quando necessario) |
+| Componente | Status | Prioridade | Descricao |
+|------------|--------|------------|-----------|
+| **QR Codes** | Planejado | Alta | Gestao de pulseiras/cartoes/QR de mesa |
+| **Table Sessions** | Planejado | Alta | Sessoes de ocupacao de mesa |
+| **Tabs** | Planejado | Alta | Comandas (session e standalone) |
+| **Orders** | Planejado | Alta | Sistema de pedidos |
+| **Order Items** | Planejado | Alta | Itens dos pedidos |
+| **KDS** | Planejado | Alta | Kitchen Display System + WebSocket |
+| **Payments** | Nao iniciado | Media | Gestao de pagamentos |
+| **Reports** | Nao iniciado | Baixa | Relatorios e analytics |
 
 ### Infraestrutura
 
 | Item | Status |
 |------|--------|
-| Migrations | OK (todas criadas) |
-| Fixtures | OK (dados de teste) |
+| Migrations | OK |
+| Fixtures | OK |
 | Docker Compose | OK (dev + test) |
-| Domain Events | Parcial (apenas TableEvents) |
+| Domain Events | Parcial |
+| TESTING_GUIDELINES.md | OK |
+| DEVELOPMENT_GUIDELINES.md | OK |
+| PRD.md | OK |
 
-### Notas
+### Documentacao
 
-1. **Codigo morto removido**: Foram removidos services, handlers e models que nao estavam conectados a nenhuma rota.
+| Documento | Status | Descricao |
+|-----------|--------|-----------|
+| PRD.md | OK | Product Requirements Document |
+| flows/sessions-tabs-orders.md | OK | Fluxos operacionais |
+| api/tenants.md | OK | API de Tenants |
+| api/units.md | OK | API de Units |
+| api/qr-codes.md | OK | API de QR Codes |
+| api/sessions.md | OK | API de Sessions |
+| api/tabs.md | OK | API de Tabs |
+| api/orders.md | OK | API de Orders |
+| api/kds.md | OK | API de KDS |
 
-2. **Warnings**: Existem ~68 warnings de dead_code que sao funcoes auxiliares nos repositorios. Serao removidas ou usadas conforme necessidade.
+### Cobertura de Testes por Modulo
 
-3. **Testes**: Requerem PostgreSQL rodando (Docker). Codigo compila mas testes de integracao precisam do banco.
+| Modulo | CRUD | Isolamento Multi-Tenant | Permissoes | Autenticacao | Validacao | Erros |
+|--------|------|-------------------------|------------|--------------|-----------|-------|
+| Tenants | OK | N/A (Super Admin) | OK | OK | OK | OK |
+| Units | OK | OK | OK | OK | OK | OK |
+| Users | OK | OK | OK | OK | OK | OK |
+| Auth | OK | N/A | N/A | OK | OK | OK |
+| Tables | OK | OK | OK | OK | OK | OK |
+| Areas | OK | OK | OK | OK | OK | OK |
+| Categories | OK | OK | OK | OK | OK | OK |
+| Menu Items | OK | OK | OK | OK | OK | OK |
+| Tags | OK | OK | OK | OK | OK | OK |
+| Invites | OK | OK | OK | OK | OK | OK |
+| Personas | OK | OK | OK | OK | OK | OK |
+
+---
 
 ## Proximos Passos
 
-1. Implementar CRUD de Categories (com model, repo, service, controller, routes, testes)
-2. Implementar CRUD de Menu Items
-3. Implementar rotas publicas para acesso via QR Code
-4. Implementar sistema de Tabs/Comandas
-5. Implementar sistema de Orders
+### Fase 1: QR Codes
+- [ ] Migration create_qr_codes.sql
+- [ ] Model qr_code.rs
+- [ ] Repository, Service, Controller
+- [ ] Testes HTTP
+
+### Fase 2: Sessions e Tabs
+- [ ] Migration create_table_sessions.sql
+- [ ] Migration create_tabs.sql
+- [ ] Models, Repositories, Services
+- [ ] Testes HTTP
+
+### Fase 3: Orders
+- [ ] Migration (ajustar existente)
+- [ ] Models, Repositories, Services
+- [ ] Testes HTTP
+
+### Fase 4: Operacoes Avancadas
+- [ ] Split/Merge/Transfer
+- [ ] Tabelas de historico
+- [ ] Testes HTTP
+
+### Fase 5: KDS e WebSocket
+- [ ] KDS Service e Controller
+- [ ] WebSocket setup
+- [ ] Eventos real-time
+
+---
 
 ## Comandos Uteis
 
@@ -66,4 +123,30 @@ cargo build
 # Rodar testes (requer PostgreSQL)
 docker-compose -f docker-compose.test.yml up -d postgres
 cargo test
+
+# Rodar teste especifico
+cargo test category_http_tests
+
+# Rodar com output
+cargo test -- --nocapture
 ```
+
+---
+
+## Arquitetura de Modulos
+
+Cada modulo segue o padrao de 5 camadas:
+1. **Models** (`src/models/`) - Entities, DTOs, Filters
+2. **Repositories** (`src/repositories/`) - Acesso ao banco
+3. **Services** (`src/services/`) - Logica de negocio
+4. **Controllers** (`src/controllers/`) - Handlers HTTP
+5. **Routes** (`src/routes/`) - Definicao de endpoints
+
+---
+
+## Links Uteis
+
+- [PRD - Product Requirements Document](./PRD.md)
+- [Fluxos de Sessoes, Comandas e Pedidos](./flows/sessions-tabs-orders.md)
+- [Regras de Desenvolvimento](./DEVELOPMENT_GUIDELINES.md)
+- [Regras de Testes](../backend/tests/TESTING_GUIDELINES.md)

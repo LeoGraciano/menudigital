@@ -9,9 +9,8 @@ services:
       POSTGRES_USER: menudigital_test
       POSTGRES_PASSWORD: menudigital_test
       POSTGRES_DB: menudigital_test
-    volumes: []  # No persistent volume for tests
-    tmpfs:
-      - /var/lib/postgresql/data  # Use RAM for speed
+    volumes:
+      - postgres_test_data:/var/lib/postgresql/data
 
   # Backend test runner
   backend-test:
@@ -46,3 +45,6 @@ services:
       - ./logs:/app/logs
     depends_on:
       - backend-test
+
+volumes:
+  postgres_test_data:
