@@ -614,9 +614,10 @@ mod status_tests {
             )
             .await;
 
+        // 422 Unprocessable Entity para erros de validacao
         assert_eq!(
             response.status,
-            StatusCode::BAD_REQUEST,
+            StatusCode::UNPROCESSABLE_ENTITY,
             "Body: {}",
             response.body
         );
@@ -893,9 +894,10 @@ mod validation_tests {
             )
             .await;
 
+        // 422 Unprocessable Entity para erros de validacao
         assert_eq!(
             response.status,
-            StatusCode::BAD_REQUEST,
+            StatusCode::UNPROCESSABLE_ENTITY,
             "Body: {}",
             response.body
         );
@@ -920,9 +922,10 @@ mod validation_tests {
             )
             .await;
 
+        // 422 Unprocessable Entity para erros de validacao
         assert_eq!(
             response.status,
-            StatusCode::BAD_REQUEST,
+            StatusCode::UNPROCESSABLE_ENTITY,
             "Body: {}",
             response.body
         );
@@ -948,9 +951,10 @@ mod validation_tests {
             )
             .await;
 
+        // 422 Unprocessable Entity para erros de validacao
         assert_eq!(
             response.status,
-            StatusCode::BAD_REQUEST,
+            StatusCode::UNPROCESSABLE_ENTITY,
             "Body: {}",
             response.body
         );
@@ -1055,6 +1059,345 @@ mod error_tests {
             "Expected 404 or 400, got {}: {}",
             response.status,
             response.body
+        );
+    }
+}
+
+// ============================================================================
+// Soft Delete Tests
+// ============================================================================
+
+mod soft_delete_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_soft_delete_qr_code() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "SOFTDEL001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(create_response.status, StatusCode::CREATED);
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        // Deletar (soft delete)
+        let delete_response = app
+            .delete_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/{}",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    qr_id
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            delete_response.status,
+            StatusCode::NO_CONTENT,
+            "Body: {}",
+            delete_response.body
+        );
+
+        // Verificar que nao aparece mais na listagem
+        let list_response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(list_response.status, StatusCode::OK);
+        let list_json: Value = list_response.json_value();
+        let qr_codes = list_json["qr_codes"].as_array().unwrap();
+
+        // QR code deletado nao deve aparecer na lista
+        let found = qr_codes.iter().any(|qr| qr["id"].as_str() == Some(qr_id));
+        assert!(!found, "Soft deleted QR code should not appear in list");
+    }
+
+    #[tokio::test]
+    async fn test_soft_delete_qr_code_not_in_get() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "SOFTDEL002",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        // Deletar
+        app.delete_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/{}",
+                fixtures::UNIT_RESTAURANT_CENTRO,
+                qr_id
+            ),
+            &token,
+        )
+        .await;
+
+        // Tentar buscar por ID deve retornar 404
+        let get_response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/{}",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    qr_id
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            get_response.status,
+            StatusCode::NOT_FOUND,
+            "Soft deleted QR code should return 404 on get"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_soft_delete_allows_reuse_of_code() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "REUSE001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        // Deletar
+        app.delete_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/{}",
+                fixtures::UNIT_RESTAURANT_CENTRO,
+                qr_id
+            ),
+            &token,
+        )
+        .await;
+
+        // Criar outro QR code com o mesmo codigo (deve funcionar)
+        let create_again_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "REUSE001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            create_again_response.status,
+            StatusCode::CREATED,
+            "Should allow reuse of code after soft delete: {}",
+            create_again_response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_soft_delete_not_in_stats() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Usar codigo unico para evitar conflitos com testes paralelos
+        let unique_code = format!(
+            "STATS_{}",
+            uuid::Uuid::new_v4().to_string().split('-').next().unwrap()
+        );
+
+        // Obter stats iniciais
+        let initial_stats = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/stats",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                &token,
+            )
+            .await;
+
+        let initial_json: Value = initial_stats.json_value();
+        let initial_total = initial_json["stats"]["total"].as_i64().unwrap_or(0);
+
+        // Criar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": unique_code,
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            create_response.status,
+            StatusCode::CREATED,
+            "Failed to create QR code: {}",
+            create_response.body
+        );
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        // Verificar stats aumentou (pelo menos 1 a mais que inicial)
+        let after_create_stats = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/stats",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                &token,
+            )
+            .await;
+
+        let after_create_json: Value = after_create_stats.json_value();
+        let after_create_total = after_create_json["stats"]["total"].as_i64().unwrap_or(0);
+
+        assert!(
+            after_create_total > initial_total,
+            "Stats should increase after create: initial={}, after={}",
+            initial_total,
+            after_create_total
+        );
+
+        // Deletar
+        let delete_response = app
+            .delete_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/{}",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    qr_id
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            delete_response.status,
+            StatusCode::NO_CONTENT,
+            "Failed to delete: {}",
+            delete_response.body
+        );
+
+        // Verificar stats diminuiu (soft deleted nao conta)
+        let after_delete_stats = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/stats",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                &token,
+            )
+            .await;
+
+        let after_delete_json: Value = after_delete_stats.json_value();
+        let after_delete_total = after_delete_json["stats"]["total"].as_i64().unwrap_or(0);
+
+        assert!(
+            after_delete_total < after_create_total,
+            "Stats should decrease after soft delete: before_delete={}, after_delete={}",
+            after_create_total,
+            after_delete_total
+        );
+    }
+
+    #[tokio::test]
+    async fn test_soft_delete_not_in_lookup() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "LOOKUP_DEL001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+        let qr_hash = created["qr_code"]["qr_hash"].as_str().unwrap();
+
+        // Deletar
+        app.delete_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/{}",
+                fixtures::UNIT_RESTAURANT_CENTRO,
+                qr_id
+            ),
+            &token,
+        )
+        .await;
+
+        // Tentar lookup por hash deve retornar 404
+        let lookup_response = app
+            .get_with_auth(&format!("/api/v1/qr-codes/{}/lookup", qr_hash), &token)
+            .await;
+
+        assert_eq!(
+            lookup_response.status,
+            StatusCode::NOT_FOUND,
+            "Soft deleted QR code should not be found via lookup"
         );
     }
 }

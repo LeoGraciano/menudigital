@@ -141,6 +141,7 @@ pub enum QrCodeAction {
     MarkedLost,
     MarkedDamaged,
     Retired,
+    Deleted,
 }
 
 impl QrCodeAction {
@@ -153,6 +154,7 @@ impl QrCodeAction {
             QrCodeAction::MarkedLost => "marked_lost",
             QrCodeAction::MarkedDamaged => "marked_damaged",
             QrCodeAction::Retired => "retired",
+            QrCodeAction::Deleted => "deleted",
         }
     }
 
@@ -165,6 +167,7 @@ impl QrCodeAction {
             "marked_lost" => Some(QrCodeAction::MarkedLost),
             "marked_damaged" => Some(QrCodeAction::MarkedDamaged),
             "retired" => Some(QrCodeAction::Retired),
+            "deleted" => Some(QrCodeAction::Deleted),
             _ => None,
         }
     }
@@ -205,6 +208,8 @@ pub struct QrCode {
     pub notes: Option<String>,
     pub created_at: Option<DateTime<Utc>>,
     pub updated_at: Option<DateTime<Utc>>,
+    /// Soft delete timestamp
+    pub deleted_at: Option<DateTime<Utc>>,
 }
 
 impl QrCode {

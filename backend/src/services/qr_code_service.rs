@@ -581,15 +581,17 @@ pub async fn update_qr_code_status(
 }
 
 // ============================================================================
-// Delete Operations
+// Delete Operations (Soft Delete)
 // ============================================================================
 
-/// Deleta QR Code (apenas se inactive e sem historico)
+/// Soft delete de QR Code
+/// QR Codes geram logs de uso, portanto usamos soft delete para manter historico
 pub async fn delete_qr_code(
     pool: &PgPool,
     tenant_id: Uuid,
     unit_id: Uuid,
     qr_code_id: Uuid,
+    user_id: Uuid,
 ) -> AppResult<()> {
     // Validar unit pertence ao tenant
     validate_unit_belongs_to_tenant(pool, unit_id, tenant_id).await?;
@@ -599,5 +601,8 @@ pub async fn delete_qr_code(
         .await?
         .ok_or_else(|| AppError::NotFound("QR Code nao encontrado".to_string()))?;
 
-    qr_code_repository::delete(pool, qr_code_id, tenant_id).await
+    // Soft delete (registra log automaticamente)
+    qr_code_repository::soft_delete(pool, qr_code_id, tenant_id, user_id).await?;
+
+    Ok(())
 }

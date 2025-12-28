@@ -3,9 +3,10 @@
 //! Operacoes de banco de dados para QR Codes.
 //!
 //! Regras:
-//! - Codigo unico por unit
+//! - Codigo unico por unit (excluindo soft deleted)
 //! - qr_hash unico globalmente
 //! - Sempre filtrar por tenant_id (multi-tenant)
+//! - Sempre filtrar deleted_at IS NULL (soft delete)
 
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -106,33 +107,35 @@ pub async fn create_batch(
 // Read Operations
 // ============================================================================
 
-/// Busca QR Code por ID
+/// Busca QR Code por ID (exclui soft deleted)
 pub async fn find_by_id(pool: &PgPool, id: Uuid) -> AppResult<Option<QrCode>> {
-    let qr_code = sqlx::query_as::<_, QrCode>("SELECT * FROM qr_codes WHERE id = $1")
-        .bind(id)
-        .fetch_optional(pool)
-        .await?;
-
-    Ok(qr_code)
-}
-
-/// Busca QR Code por ID com validacao de tenant
-pub async fn find_by_id_and_tenant(
-    pool: &PgPool,
-    id: Uuid,
-    tenant_id: Uuid,
-) -> AppResult<Option<QrCode>> {
     let qr_code =
-        sqlx::query_as::<_, QrCode>("SELECT * FROM qr_codes WHERE id = $1 AND tenant_id = $2")
+        sqlx::query_as::<_, QrCode>("SELECT * FROM qr_codes WHERE id = $1 AND deleted_at IS NULL")
             .bind(id)
-            .bind(tenant_id)
             .fetch_optional(pool)
             .await?;
 
     Ok(qr_code)
 }
 
-/// Busca QR Code por ID e unit
+/// Busca QR Code por ID com validacao de tenant (exclui soft deleted)
+pub async fn find_by_id_and_tenant(
+    pool: &PgPool,
+    id: Uuid,
+    tenant_id: Uuid,
+) -> AppResult<Option<QrCode>> {
+    let qr_code = sqlx::query_as::<_, QrCode>(
+        "SELECT * FROM qr_codes WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .bind(tenant_id)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(qr_code)
+}
+
+/// Busca QR Code por ID e unit (exclui soft deleted)
 pub async fn find_by_id_and_unit(
     pool: &PgPool,
     id: Uuid,
@@ -140,7 +143,7 @@ pub async fn find_by_id_and_unit(
     unit_id: Uuid,
 ) -> AppResult<Option<QrCode>> {
     let qr_code = sqlx::query_as::<_, QrCode>(
-        "SELECT * FROM qr_codes WHERE id = $1 AND tenant_id = $2 AND unit_id = $3",
+        "SELECT * FROM qr_codes WHERE id = $1 AND tenant_id = $2 AND unit_id = $3 AND deleted_at IS NULL",
     )
     .bind(id)
     .bind(tenant_id)
@@ -151,45 +154,50 @@ pub async fn find_by_id_and_unit(
     Ok(qr_code)
 }
 
-/// Busca QR Code por hash (lookup ao escanear)
+/// Busca QR Code por hash (lookup ao escanear) - exclui soft deleted
 pub async fn find_by_qr_hash(pool: &PgPool, qr_hash: &str) -> AppResult<Option<QrCode>> {
-    let qr_code = sqlx::query_as::<_, QrCode>("SELECT * FROM qr_codes WHERE qr_hash = $1")
-        .bind(qr_hash)
-        .fetch_optional(pool)
-        .await?;
+    let qr_code = sqlx::query_as::<_, QrCode>(
+        "SELECT * FROM qr_codes WHERE qr_hash = $1 AND deleted_at IS NULL",
+    )
+    .bind(qr_hash)
+    .fetch_optional(pool)
+    .await?;
 
     Ok(qr_code)
 }
 
-/// Busca QR Code por codigo na unit
+/// Busca QR Code por codigo na unit (exclui soft deleted)
 pub async fn find_by_code_and_unit(
     pool: &PgPool,
     unit_id: Uuid,
     code: &str,
 ) -> AppResult<Option<QrCode>> {
-    let qr_code =
-        sqlx::query_as::<_, QrCode>("SELECT * FROM qr_codes WHERE unit_id = $1 AND code = $2")
-            .bind(unit_id)
-            .bind(code)
-            .fetch_optional(pool)
-            .await?;
+    let qr_code = sqlx::query_as::<_, QrCode>(
+        "SELECT * FROM qr_codes WHERE unit_id = $1 AND code = $2 AND deleted_at IS NULL",
+    )
+    .bind(unit_id)
+    .bind(code)
+    .fetch_optional(pool)
+    .await?;
 
     Ok(qr_code)
 }
 
-/// Lista QR Codes por unit com filtros e paginacao
+/// Lista QR Codes por unit com filtros e paginacao (exclui soft deleted)
 pub async fn find_by_unit(
     pool: &PgPool,
     tenant_id: Uuid,
     unit_id: Uuid,
     filters: &QrCodeFilters,
 ) -> AppResult<(Vec<QrCode>, i64)> {
+    // Base query com soft delete filter
+    let base_where = "tenant_id = $1 AND unit_id = $2 AND deleted_at IS NULL";
+
     // Query de contagem
-    let mut count_query =
-        String::from("SELECT COUNT(*) FROM qr_codes WHERE tenant_id = $1 AND unit_id = $2");
+    let mut count_query = format!("SELECT COUNT(*) FROM qr_codes WHERE {}", base_where);
 
     // Query principal
-    let mut query = String::from("SELECT * FROM qr_codes WHERE tenant_id = $1 AND unit_id = $2");
+    let mut query = format!("SELECT * FROM qr_codes WHERE {}", base_where);
 
     let mut param_count = 2;
 
@@ -270,7 +278,7 @@ pub async fn find_by_unit(
     Ok((qr_codes, total))
 }
 
-/// Busca QR Codes por range de codigos
+/// Busca QR Codes por range de codigos (exclui soft deleted)
 pub async fn find_by_code_range(
     pool: &PgPool,
     tenant_id: Uuid,
@@ -281,7 +289,7 @@ pub async fn find_by_code_range(
     let qr_codes = sqlx::query_as::<_, QrCode>(
         r#"
         SELECT * FROM qr_codes
-        WHERE tenant_id = $1 AND unit_id = $2 AND code >= $3 AND code <= $4
+        WHERE tenant_id = $1 AND unit_id = $2 AND code >= $3 AND code <= $4 AND deleted_at IS NULL
         ORDER BY code ASC
         "#,
     )
@@ -295,7 +303,7 @@ pub async fn find_by_code_range(
     Ok(qr_codes)
 }
 
-/// Busca QR Codes por lista de IDs
+/// Busca QR Codes por lista de IDs (exclui soft deleted)
 pub async fn find_by_ids(
     pool: &PgPool,
     tenant_id: Uuid,
@@ -309,7 +317,7 @@ pub async fn find_by_ids(
     let qr_codes = sqlx::query_as::<_, QrCode>(
         r#"
         SELECT * FROM qr_codes
-        WHERE tenant_id = $1 AND unit_id = $2 AND id = ANY($3)
+        WHERE tenant_id = $1 AND unit_id = $2 AND id = ANY($3) AND deleted_at IS NULL
         ORDER BY code ASC
         "#,
     )
@@ -322,14 +330,14 @@ pub async fn find_by_ids(
     Ok(qr_codes)
 }
 
-/// Busca todos QR Codes ready na unit
+/// Busca todos QR Codes ready na unit (exclui soft deleted)
 pub async fn find_all_ready(
     pool: &PgPool,
     tenant_id: Uuid,
     unit_id: Uuid,
 ) -> AppResult<Vec<QrCode>> {
     let qr_codes = sqlx::query_as::<_, QrCode>(
-        "SELECT * FROM qr_codes WHERE tenant_id = $1 AND unit_id = $2 AND status = 'ready' ORDER BY code ASC",
+        "SELECT * FROM qr_codes WHERE tenant_id = $1 AND unit_id = $2 AND status = 'ready' AND deleted_at IS NULL ORDER BY code ASC",
     )
     .bind(tenant_id)
     .bind(unit_id)
@@ -343,7 +351,7 @@ pub async fn find_all_ready(
 // Update Operations
 // ============================================================================
 
-/// Ativa QR Codes (inactive -> ready)
+/// Ativa QR Codes (inactive -> ready) - exclui soft deleted
 pub async fn activate(
     pool: &PgPool,
     tenant_id: Uuid,
@@ -358,7 +366,7 @@ pub async fn activate(
         r#"
         UPDATE qr_codes
         SET status = 'ready', activated_at = NOW(), updated_at = NOW()
-        WHERE tenant_id = $1 AND unit_id = $2 AND id = ANY($3) AND status = 'inactive'
+        WHERE tenant_id = $1 AND unit_id = $2 AND id = ANY($3) AND status = 'inactive' AND deleted_at IS NULL
         RETURNING id
         "#,
     )
@@ -371,7 +379,7 @@ pub async fn activate(
     Ok(result.into_iter().map(|(id,)| id).collect())
 }
 
-/// Ativa QR Codes por range de codigos
+/// Ativa QR Codes por range de codigos (exclui soft deleted)
 pub async fn activate_by_range(
     pool: &PgPool,
     tenant_id: Uuid,
@@ -383,7 +391,7 @@ pub async fn activate_by_range(
         r#"
         UPDATE qr_codes
         SET status = 'ready', activated_at = NOW(), updated_at = NOW()
-        WHERE tenant_id = $1 AND unit_id = $2 AND code >= $3 AND code <= $4 AND status = 'inactive'
+        WHERE tenant_id = $1 AND unit_id = $2 AND code >= $3 AND code <= $4 AND status = 'inactive' AND deleted_at IS NULL
         RETURNING id
         "#,
     )
@@ -397,7 +405,7 @@ pub async fn activate_by_range(
     Ok(result.into_iter().map(|(id,)| id).collect())
 }
 
-/// Desativa QR Codes (ready -> inactive)
+/// Desativa QR Codes (ready -> inactive) - exclui soft deleted
 pub async fn deactivate(
     pool: &PgPool,
     tenant_id: Uuid,
@@ -412,7 +420,7 @@ pub async fn deactivate(
         r#"
         UPDATE qr_codes
         SET status = 'inactive', deactivated_at = NOW(), updated_at = NOW()
-        WHERE tenant_id = $1 AND unit_id = $2 AND id = ANY($3) AND status = 'ready'
+        WHERE tenant_id = $1 AND unit_id = $2 AND id = ANY($3) AND status = 'ready' AND deleted_at IS NULL
         "#,
     )
     .bind(tenant_id)
@@ -424,7 +432,7 @@ pub async fn deactivate(
     Ok(result.rows_affected() as usize)
 }
 
-/// Desativa todos QR Codes ready
+/// Desativa todos QR Codes ready (exclui soft deleted)
 pub async fn deactivate_all_ready(
     pool: &PgPool,
     tenant_id: Uuid,
@@ -434,7 +442,7 @@ pub async fn deactivate_all_ready(
         r#"
         UPDATE qr_codes
         SET status = 'inactive', deactivated_at = NOW(), updated_at = NOW()
-        WHERE tenant_id = $1 AND unit_id = $2 AND status = 'ready'
+        WHERE tenant_id = $1 AND unit_id = $2 AND status = 'ready' AND deleted_at IS NULL
         "#,
     )
     .bind(tenant_id)
@@ -445,7 +453,7 @@ pub async fn deactivate_all_ready(
     Ok(result.rows_affected() as usize)
 }
 
-/// Vincula QR Code a Tab (ready -> in_use)
+/// Vincula QR Code a Tab (ready -> in_use) - exclui soft deleted
 pub async fn bind_to_tab(
     pool: &PgPool,
     id: Uuid,
@@ -456,7 +464,7 @@ pub async fn bind_to_tab(
         r#"
         UPDATE qr_codes
         SET status = 'in_use', current_tab_id = $3, updated_at = NOW()
-        WHERE id = $1 AND tenant_id = $2 AND status = 'ready'
+        WHERE id = $1 AND tenant_id = $2 AND status = 'ready' AND deleted_at IS NULL
         RETURNING *
         "#,
     )
@@ -470,13 +478,13 @@ pub async fn bind_to_tab(
     Ok(qr_code)
 }
 
-/// Desvincula QR Code de Tab (in_use -> ready)
+/// Desvincula QR Code de Tab (in_use -> ready) - exclui soft deleted
 pub async fn unbind_from_tab(pool: &PgPool, id: Uuid, tenant_id: Uuid) -> AppResult<QrCode> {
     let qr_code = sqlx::query_as::<_, QrCode>(
         r#"
         UPDATE qr_codes
         SET status = 'ready', current_tab_id = NULL, updated_at = NOW()
-        WHERE id = $1 AND tenant_id = $2 AND status = 'in_use'
+        WHERE id = $1 AND tenant_id = $2 AND status = 'in_use' AND deleted_at IS NULL
         RETURNING *
         "#,
     )
@@ -489,7 +497,7 @@ pub async fn unbind_from_tab(pool: &PgPool, id: Uuid, tenant_id: Uuid) -> AppRes
     Ok(qr_code)
 }
 
-/// Atualiza status do QR Code (lost, damaged, retired)
+/// Atualiza status do QR Code (lost, damaged, retired) - exclui soft deleted
 pub async fn update_status(
     pool: &PgPool,
     id: Uuid,
@@ -501,7 +509,7 @@ pub async fn update_status(
         r#"
         UPDATE qr_codes
         SET status = $3, notes = COALESCE($4, notes), updated_at = NOW()
-        WHERE id = $1 AND tenant_id = $2
+        WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL
         RETURNING *
         "#,
     )
@@ -520,32 +528,33 @@ pub async fn update_status(
 // Statistics
 // ============================================================================
 
-/// Estatisticas de QR Codes por unit
+/// Estatisticas de QR Codes por unit (exclui soft deleted)
 pub async fn get_stats(
     pool: &PgPool,
     tenant_id: Uuid,
     unit_id: Uuid,
 ) -> AppResult<(i64, Vec<(String, i64)>, Vec<(String, i64)>)> {
-    // Total
-    let (total,): (i64,) =
-        sqlx::query_as("SELECT COUNT(*) FROM qr_codes WHERE tenant_id = $1 AND unit_id = $2")
-            .bind(tenant_id)
-            .bind(unit_id)
-            .fetch_one(pool)
-            .await?;
+    // Total (exclui soft deleted)
+    let (total,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM qr_codes WHERE tenant_id = $1 AND unit_id = $2 AND deleted_at IS NULL",
+    )
+    .bind(tenant_id)
+    .bind(unit_id)
+    .fetch_one(pool)
+    .await?;
 
-    // Por status
+    // Por status (exclui soft deleted)
     let by_status = sqlx::query_as::<_, (String, i64)>(
-        "SELECT status, COUNT(*) FROM qr_codes WHERE tenant_id = $1 AND unit_id = $2 GROUP BY status",
+        "SELECT status, COUNT(*) FROM qr_codes WHERE tenant_id = $1 AND unit_id = $2 AND deleted_at IS NULL GROUP BY status",
     )
     .bind(tenant_id)
     .bind(unit_id)
     .fetch_all(pool)
     .await?;
 
-    // Por categoria
+    // Por categoria (exclui soft deleted)
     let by_category = sqlx::query_as::<_, (String, i64)>(
-        "SELECT COALESCE(category, 'sem_categoria'), COUNT(*) FROM qr_codes WHERE tenant_id = $1 AND unit_id = $2 GROUP BY category",
+        "SELECT COALESCE(category, 'sem_categoria'), COUNT(*) FROM qr_codes WHERE tenant_id = $1 AND unit_id = $2 AND deleted_at IS NULL GROUP BY category",
     )
     .bind(tenant_id)
     .bind(unit_id)
@@ -601,49 +610,58 @@ pub async fn find_usage_logs(pool: &PgPool, qr_code_id: Uuid) -> AppResult<Vec<Q
 }
 
 // ============================================================================
-// Delete Operations
+// Soft Delete Operations
 // ============================================================================
 
-/// Deleta QR Code (apenas se inactive e sem historico)
-pub async fn delete(pool: &PgPool, id: Uuid, tenant_id: Uuid) -> AppResult<()> {
-    // Verificar se tem logs de uso
-    let (log_count,): (i64,) =
-        sqlx::query_as("SELECT COUNT(*) FROM qr_code_usage_logs WHERE qr_code_id = $1")
-            .bind(id)
-            .fetch_one(pool)
-            .await?;
+/// Soft delete de QR Code (marca deleted_at)
+/// QR Codes com historico de uso nao podem ser hard deleted, apenas soft deleted
+pub async fn soft_delete(
+    pool: &PgPool,
+    id: Uuid,
+    tenant_id: Uuid,
+    user_id: Uuid,
+) -> AppResult<QrCode> {
+    // Verificar se QR code existe e nao esta em uso
+    let qr_code = find_by_id_and_tenant(pool, id, tenant_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("QR Code nao encontrado".to_string()))?;
 
-    if log_count > 0 {
-        return Err(AppError::Conflict(
-            "Nao e possivel deletar QR Code com historico de uso".to_string(),
+    if qr_code.status == "in_use" {
+        return Err(AppError::BadRequest(
+            "Nao e possivel deletar QR Code em uso. Desvincule primeiro.".to_string(),
         ));
     }
 
-    let result = sqlx::query(
-        "DELETE FROM qr_codes WHERE id = $1 AND tenant_id = $2 AND status = 'inactive'",
+    // Soft delete
+    let deleted_qr = sqlx::query_as::<_, QrCode>(
+        r#"
+        UPDATE qr_codes
+        SET deleted_at = NOW(), updated_at = NOW()
+        WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL
+        RETURNING *
+        "#,
     )
     .bind(id)
     .bind(tenant_id)
-    .execute(pool)
-    .await?;
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("QR Code nao encontrado".to_string()))?;
 
-    if result.rows_affected() == 0 {
-        return Err(AppError::BadRequest(
-            "QR Code nao encontrado ou nao esta inativo".to_string(),
-        ));
-    }
+    // Registrar log de delete
+    create_usage_log(pool, id, None, "deleted", user_id, None, None).await?;
 
-    Ok(())
+    Ok(deleted_qr)
 }
 
-/// Verifica se codigo ja existe na unit
+/// Verifica se codigo ja existe na unit (exclui soft deleted)
 pub async fn code_exists_in_unit(pool: &PgPool, unit_id: Uuid, code: &str) -> AppResult<bool> {
-    let (count,): (i64,) =
-        sqlx::query_as("SELECT COUNT(*) FROM qr_codes WHERE unit_id = $1 AND code = $2")
-            .bind(unit_id)
-            .bind(code)
-            .fetch_one(pool)
-            .await?;
+    let (count,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM qr_codes WHERE unit_id = $1 AND code = $2 AND deleted_at IS NULL",
+    )
+    .bind(unit_id)
+    .bind(code)
+    .fetch_one(pool)
+    .await?;
 
     Ok(count > 0)
 }

@@ -191,7 +191,7 @@ pub async fn get_qr_code_history(
 }
 
 /// DELETE /units/{unit_id}/qr-codes/{qr_code_id}
-/// Deleta QR Code (apenas se inactive e sem historico)
+/// Soft delete de QR Code (mantém histórico)
 pub async fn delete_qr_code(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -200,8 +200,9 @@ pub async fn delete_qr_code(
     auth.require_tenant_admin()?;
 
     let tenant_id = auth.require_tenant_id()?;
+    let user_id = auth.user_id;
 
-    qr_code_service::delete_qr_code(&state.pool, tenant_id, unit_id, qr_code_id).await?;
+    qr_code_service::delete_qr_code(&state.pool, tenant_id, unit_id, qr_code_id, user_id).await?;
 
     Ok(StatusCode::NO_CONTENT)
 }
