@@ -79,12 +79,20 @@ pub mod fixtures {
     pub const USER_PUB_EMPLOYEE_WAITER: Uuid =
         Uuid::from_u128(0x22222222_0000_0000_0000_000000000003);
 
-    // Tables
+    // Tables - Salão Principal
     pub const TABLE_01: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000001);
     pub const TABLE_02: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000002);
     pub const TABLE_03: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000003);
     pub const TABLE_04: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000004);
     pub const TABLE_05: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000005);
+    // Tables - Varanda
+    pub const TABLE_V1: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000006);
+    pub const TABLE_V2: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000007);
+    // Tables - VIP
+    pub const TABLE_VIP1: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000008);
+    // Tables - Bar
+    pub const TABLE_BAR1: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000009);
+    pub const TABLE_BAR2: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_00000000000a);
 
     // Table QR Hashes
     pub const TABLE_01_HASH: &str = "qr_table_01_abc123";
@@ -106,6 +114,10 @@ pub mod fixtures {
     pub const SESSION_AWAITING: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000002);
     pub const SESSION_CLOSED: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000003);
     pub const SESSION_OLD: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000004);
+    pub const SESSION_ANONYMOUS: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000005);
+    // Dedicated sessions for isolated tests
+    pub const SESSION_FOR_TRANSFER: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000010);
+    pub const SESSION_FOR_STATUS: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000011);
 
     pub const SESSION_TOKEN_ACTIVE: &str = "active_session_token_abc123def456";
     pub const SESSION_TOKEN_AWAITING: &str = "awaiting_session_token_ghi789jkl012";

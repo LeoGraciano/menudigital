@@ -12,6 +12,7 @@ mod invites;
 mod menu_items;
 mod personas;
 mod qr_codes;
+mod table_sessions;
 mod tables;
 mod tags;
 mod tenants;
@@ -46,6 +47,15 @@ pub fn api_routes() -> Router<AppState> {
         // Tenant routes (authenticated)
         .nest("/units", units::routes())
         .nest("/units/{unit_id}/tables", tables::routes())
+        .nest(
+            "/units/{unit_id}/tables/{table_id}/sessions",
+            table_sessions::table_nested_routes(),
+        )
+        .nest(
+            "/units/{unit_id}/sessions",
+            table_sessions::unit_sessions_routes(),
+        )
+        .nest("/sessions", table_sessions::session_routes())
         .nest("/units/{unit_id}/areas", areas::routes())
         .nest("/units/{unit_id}/qr-codes", qr_codes::unit_routes())
         .nest("/qr-codes", qr_codes::global_routes())

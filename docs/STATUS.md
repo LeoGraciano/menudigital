@@ -19,12 +19,12 @@
 | **Tags** | OK | OK | OK | OK | OK | OK |
 | **Invites** | OK | OK | OK | OK | OK | OK |
 | **Personas** | OK | OK | OK | OK | OK | OK |
+| **QR Codes** | OK | OK | OK | OK | OK | OK |
 
 ### Pendente de Implementacao
 
 | Componente | Status | Prioridade | Descricao |
 |------------|--------|------------|-----------|
-| **QR Codes** | Planejado | Alta | Gestao de pulseiras/cartoes/QR de mesa |
 | **Table Sessions** | Planejado | Alta | Sessoes de ocupacao de mesa |
 | **Tabs** | Planejado | Alta | Comandas (session e standalone) |
 | **Orders** | Planejado | Alta | Sistema de pedidos |
@@ -74,16 +74,18 @@
 | Tags | OK | OK | OK | OK | OK | OK |
 | Invites | OK | OK | OK | OK | OK | OK |
 | Personas | OK | OK | OK | OK | OK | OK |
+| QR Codes | OK | OK | OK | OK | OK | OK |
 
 ---
 
 ## Proximos Passos
 
-### Fase 1: QR Codes
-- [ ] Migration create_qr_codes.sql
-- [ ] Model qr_code.rs
-- [ ] Repository, Service, Controller
-- [ ] Testes HTTP
+### Fase 1: QR Codes ✅ CONCLUIDO
+- [x] Migration create_qr_codes.sql
+- [x] Model qr_code.rs
+- [x] Repository, Service, Controller
+- [x] Testes HTTP (34 testes)
+- [x] Soft delete com deleted_at
 
 ### Fase 2: Sessions e Tabs
 - [ ] Migration create_table_sessions.sql

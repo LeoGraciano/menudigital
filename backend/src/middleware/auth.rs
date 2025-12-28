@@ -46,6 +46,29 @@ impl AuthUser {
         )
     }
 
+    /// Verifica se é cashier ou superior
+    pub fn is_cashier(&self) -> bool {
+        matches!(
+            self.role.as_str(),
+            "super_admin" | "staff_admin" | "tenant_admin" | "manager" | "cashier"
+        )
+    }
+
+    /// Verifica se é staff (funcionário, garçom, caixa, cozinha ou superior)
+    pub fn is_staff(&self) -> bool {
+        matches!(
+            self.role.as_str(),
+            "super_admin"
+                | "staff_admin"
+                | "tenant_admin"
+                | "manager"
+                | "employee"
+                | "waiter"
+                | "cashier"
+                | "kitchen"
+        )
+    }
+
     /// Verifica se pode gerenciar usuários
     pub fn can_manage_users(&self) -> bool {
         self.is_manager()
@@ -80,6 +103,28 @@ impl AuthUser {
         } else {
             Err(AppError::Forbidden(
                 "Acesso restrito a gerentes".to_string(),
+            ))
+        }
+    }
+
+    /// Requer ser cashier ou retorna erro
+    pub fn require_cashier(&self) -> Result<(), AppError> {
+        if self.is_cashier() {
+            Ok(())
+        } else {
+            Err(AppError::Forbidden(
+                "Acesso restrito a caixas ou superior".to_string(),
+            ))
+        }
+    }
+
+    /// Requer ser staff ou retorna erro
+    pub fn require_staff(&self) -> Result<(), AppError> {
+        if self.is_staff() {
+            Ok(())
+        } else {
+            Err(AppError::Forbidden(
+                "Acesso restrito a funcionários".to_string(),
             ))
         }
     }

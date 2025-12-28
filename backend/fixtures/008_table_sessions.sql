@@ -13,9 +13,9 @@
 
 -- Sessão ATIVA na Mesa 01 (cliente pode fazer pedidos)
 INSERT INTO table_sessions (
-    id, tenant_id, unit_id, table_id,
+    id, tenant_id, unit_id, table_id, original_table_id,
     session_token, status,
-    guests_count, customer_name,
+    guests_count, customer_name, notes,
     started_at, created_at, updated_at
 )
 VALUES (
@@ -23,10 +23,12 @@ VALUES (
     '11111111-1111-1111-1111-111111111111',
     'aaaa1111-1111-1111-1111-111111111111',
     'aabb1111-1111-1111-1111-000000000001',
+    'aabb1111-1111-1111-1111-000000000001',
     'active_session_token_abc123def456',
     'active',
     2,
     'João Silva',
+    NULL,
     NOW() - INTERVAL '30 minutes',
     NOW() - INTERVAL '30 minutes',
     NOW() - INTERVAL '30 minutes'
@@ -35,10 +37,12 @@ ON CONFLICT (id) DO UPDATE SET
     tenant_id = EXCLUDED.tenant_id,
     unit_id = EXCLUDED.unit_id,
     table_id = EXCLUDED.table_id,
+    original_table_id = EXCLUDED.original_table_id,
     session_token = EXCLUDED.session_token,
     status = EXCLUDED.status,
     guests_count = EXCLUDED.guests_count,
     customer_name = EXCLUDED.customer_name,
+    notes = EXCLUDED.notes,
     started_at = EXCLUDED.started_at,
     updated_at = NOW();
 
@@ -48,9 +52,9 @@ WHERE id = 'aabb1111-1111-1111-1111-000000000001';
 
 -- Sessão AGUARDANDO PAGAMENTO na Mesa 02 (cliente NÃO pode fazer pedidos)
 INSERT INTO table_sessions (
-    id, tenant_id, unit_id, table_id,
+    id, tenant_id, unit_id, table_id, original_table_id,
     session_token, status,
-    guests_count, customer_name,
+    guests_count, customer_name, notes,
     started_at, created_at, updated_at
 )
 VALUES (
@@ -58,10 +62,12 @@ VALUES (
     '11111111-1111-1111-1111-111111111111',
     'aaaa1111-1111-1111-1111-111111111111',
     'aabb1111-1111-1111-1111-000000000002',
+    'aabb1111-1111-1111-1111-000000000002',
     'awaiting_session_token_ghi789jkl012',
     'awaiting_payment',
     4,
     'Maria Santos',
+    'Aniversário',
     NOW() - INTERVAL '2 hours',
     NOW() - INTERVAL '2 hours',
     NOW() - INTERVAL '10 minutes'
@@ -70,10 +76,12 @@ ON CONFLICT (id) DO UPDATE SET
     tenant_id = EXCLUDED.tenant_id,
     unit_id = EXCLUDED.unit_id,
     table_id = EXCLUDED.table_id,
+    original_table_id = EXCLUDED.original_table_id,
     session_token = EXCLUDED.session_token,
     status = EXCLUDED.status,
     guests_count = EXCLUDED.guests_count,
     customer_name = EXCLUDED.customer_name,
+    notes = EXCLUDED.notes,
     started_at = EXCLUDED.started_at,
     updated_at = NOW();
 
@@ -83,9 +91,9 @@ WHERE id = 'aabb1111-1111-1111-1111-000000000002';
 
 -- Sessão FECHADA na Mesa 03 (histórico - mesa livre agora)
 INSERT INTO table_sessions (
-    id, tenant_id, unit_id, table_id,
+    id, tenant_id, unit_id, table_id, original_table_id,
     session_token, status,
-    guests_count, customer_name,
+    guests_count, customer_name, notes,
     started_at, ended_at, created_at, updated_at
 )
 VALUES (
@@ -93,10 +101,12 @@ VALUES (
     '11111111-1111-1111-1111-111111111111',
     'aaaa1111-1111-1111-1111-111111111111',
     'aabb1111-1111-1111-1111-000000000003',
+    'aabb1111-1111-1111-1111-000000000003',
     'closed_session_token_mno345pqr678',
     'closed',
     2,
     'Pedro Oliveira',
+    NULL,
     NOW() - INTERVAL '5 hours',
     NOW() - INTERVAL '3 hours',
     NOW() - INTERVAL '5 hours',
@@ -106,10 +116,12 @@ ON CONFLICT (id) DO UPDATE SET
     tenant_id = EXCLUDED.tenant_id,
     unit_id = EXCLUDED.unit_id,
     table_id = EXCLUDED.table_id,
+    original_table_id = EXCLUDED.original_table_id,
     session_token = EXCLUDED.session_token,
     status = EXCLUDED.status,
     guests_count = EXCLUDED.guests_count,
     customer_name = EXCLUDED.customer_name,
+    notes = EXCLUDED.notes,
     started_at = EXCLUDED.started_at,
     ended_at = EXCLUDED.ended_at,
     updated_at = NOW();
@@ -119,9 +131,9 @@ ON CONFLICT (id) DO UPDATE SET
 -- Sessão ANTIGA FECHADA na Mesa 01 (token antigo - NÃO pode ser usado)
 -- Isso testa que mesmo com token válido de sessão anterior, não funciona
 INSERT INTO table_sessions (
-    id, tenant_id, unit_id, table_id,
+    id, tenant_id, unit_id, table_id, original_table_id,
     session_token, status,
-    guests_count, customer_name,
+    guests_count, customer_name, notes,
     started_at, ended_at, created_at, updated_at
 )
 VALUES (
@@ -129,10 +141,12 @@ VALUES (
     '11111111-1111-1111-1111-111111111111',
     'aaaa1111-1111-1111-1111-111111111111',
     'aabb1111-1111-1111-1111-000000000001',
+    'aabb1111-1111-1111-1111-000000000001',
     'old_session_token_expired_xyz999',
     'closed',
     3,
     'Cliente Anterior',
+    NULL,
     NOW() - INTERVAL '1 day',
     NOW() - INTERVAL '23 hours',
     NOW() - INTERVAL '1 day',
@@ -142,19 +156,21 @@ ON CONFLICT (id) DO UPDATE SET
     tenant_id = EXCLUDED.tenant_id,
     unit_id = EXCLUDED.unit_id,
     table_id = EXCLUDED.table_id,
+    original_table_id = EXCLUDED.original_table_id,
     session_token = EXCLUDED.session_token,
     status = EXCLUDED.status,
     guests_count = EXCLUDED.guests_count,
     customer_name = EXCLUDED.customer_name,
+    notes = EXCLUDED.notes,
     started_at = EXCLUDED.started_at,
     ended_at = EXCLUDED.ended_at,
     updated_at = NOW();
 
 -- Sessão ATIVA na Mesa 04 (sem nome do cliente - anônimo)
 INSERT INTO table_sessions (
-    id, tenant_id, unit_id, table_id,
+    id, tenant_id, unit_id, table_id, original_table_id,
     session_token, status,
-    guests_count, customer_name,
+    guests_count, customer_name, notes,
     started_at, created_at, updated_at
 )
 VALUES (
@@ -162,9 +178,11 @@ VALUES (
     '11111111-1111-1111-1111-111111111111',
     'aaaa1111-1111-1111-1111-111111111111',
     'aabb1111-1111-1111-1111-000000000004',
+    'aabb1111-1111-1111-1111-000000000004',
     'anonymous_session_token_abc999xyz',
     'active',
     1,
+    NULL,
     NULL,
     NOW() - INTERVAL '15 minutes',
     NOW() - INTERVAL '15 minutes',
@@ -174,13 +192,97 @@ ON CONFLICT (id) DO UPDATE SET
     tenant_id = EXCLUDED.tenant_id,
     unit_id = EXCLUDED.unit_id,
     table_id = EXCLUDED.table_id,
+    original_table_id = EXCLUDED.original_table_id,
     session_token = EXCLUDED.session_token,
     status = EXCLUDED.status,
     guests_count = EXCLUDED.guests_count,
     customer_name = EXCLUDED.customer_name,
+    notes = EXCLUDED.notes,
     started_at = EXCLUDED.started_at,
     updated_at = NOW();
 
 -- Atualizar Mesa 04 para occupied
 UPDATE tables SET status = 'occupied', updated_at = NOW()
 WHERE id = 'aabb1111-1111-1111-1111-000000000004';
+
+-- ============================================================================
+-- SESSÕES DEDICADAS PARA TESTES (isolamento entre testes paralelos)
+-- ============================================================================
+
+-- Sessão ATIVA na Mesa V2 (dedicada para teste de TRANSFER)
+INSERT INTO table_sessions (
+    id, tenant_id, unit_id, table_id, original_table_id,
+    session_token, status,
+    guests_count, customer_name, notes,
+    started_at, created_at, updated_at
+)
+VALUES (
+    'eeee1111-1111-1111-1111-000000000010',
+    '11111111-1111-1111-1111-111111111111',
+    'aaaa1111-1111-1111-1111-111111111111',
+    'aabb1111-1111-1111-1111-000000000007',  -- V2
+    'aabb1111-1111-1111-1111-000000000007',
+    'transfer_test_session_token_v2abc',
+    'active',
+    2,
+    'Cliente Transfer Test',
+    NULL,
+    NOW() - INTERVAL '20 minutes',
+    NOW() - INTERVAL '20 minutes',
+    NOW() - INTERVAL '20 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    tenant_id = EXCLUDED.tenant_id,
+    unit_id = EXCLUDED.unit_id,
+    table_id = EXCLUDED.table_id,
+    original_table_id = EXCLUDED.original_table_id,
+    session_token = EXCLUDED.session_token,
+    status = EXCLUDED.status,
+    guests_count = EXCLUDED.guests_count,
+    customer_name = EXCLUDED.customer_name,
+    notes = EXCLUDED.notes,
+    started_at = EXCLUDED.started_at,
+    updated_at = NOW();
+
+-- Atualizar Mesa V2 para occupied
+UPDATE tables SET status = 'occupied', updated_at = NOW()
+WHERE id = 'aabb1111-1111-1111-1111-000000000007';
+
+-- Sessão ATIVA na Mesa VIP1 (dedicada para teste de STATUS TRANSITION)
+INSERT INTO table_sessions (
+    id, tenant_id, unit_id, table_id, original_table_id,
+    session_token, status,
+    guests_count, customer_name, notes,
+    started_at, created_at, updated_at
+)
+VALUES (
+    'eeee1111-1111-1111-1111-000000000011',
+    '11111111-1111-1111-1111-111111111111',
+    'aaaa1111-1111-1111-1111-111111111111',
+    'aabb1111-1111-1111-1111-000000000008',  -- VIP1
+    'aabb1111-1111-1111-1111-000000000008',
+    'status_test_session_token_vip1ab',
+    'active',
+    6,
+    'Cliente Status Test',
+    'VIP - Status Transition Test',
+    NOW() - INTERVAL '10 minutes',
+    NOW() - INTERVAL '10 minutes',
+    NOW() - INTERVAL '10 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    tenant_id = EXCLUDED.tenant_id,
+    unit_id = EXCLUDED.unit_id,
+    table_id = EXCLUDED.table_id,
+    original_table_id = EXCLUDED.original_table_id,
+    session_token = EXCLUDED.session_token,
+    status = EXCLUDED.status,
+    guests_count = EXCLUDED.guests_count,
+    customer_name = EXCLUDED.customer_name,
+    notes = EXCLUDED.notes,
+    started_at = EXCLUDED.started_at,
+    updated_at = NOW();
+
+-- Atualizar Mesa VIP1 para occupied
+UPDATE tables SET status = 'occupied', updated_at = NOW()
+WHERE id = 'aabb1111-1111-1111-1111-000000000008';

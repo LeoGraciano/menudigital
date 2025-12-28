@@ -7,6 +7,7 @@ pub mod menu_item_service;
 pub mod persona_service;
 pub mod qr_code_service;
 pub mod table_service;
+pub mod table_session_service;
 pub mod tag_service;
 pub mod tenant_service;
 pub mod unit_service;
