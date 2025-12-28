@@ -162,6 +162,9 @@ pub mod fixtures {
     pub const TAB_FOR_STATUS: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000010);
     pub const TAB_MERGE_TARGET: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000011);
     pub const TAB_MERGE_SOURCE: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000012);
+    // Tabs - Dedicated ONLY for merge tests (complete isolation)
+    pub const TAB_FOR_MERGE_TARGET: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000020);
+    pub const TAB_FOR_MERGE_SOURCE: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000021);
 
     // Tabs - GastroBar Hybrid (session tabs - modo restaurante)
     pub const TAB_GASTRO_SESSION_G01: Uuid =

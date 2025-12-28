@@ -389,6 +389,91 @@ ON CONFLICT (id) DO UPDATE SET
     updated_at = NOW();
 
 -- ============================================================================
+-- TABS DEDICADAS PARA TESTE DE MERGE (isolamento total)
+-- Usadas APENAS pelo teste de merge para evitar conflitos com outros testes
+-- ============================================================================
+
+-- Tab TARGET para teste de MERGE (sessão VIP1 - dedicada)
+INSERT INTO tabs (
+    id, tenant_id, unit_id, session_id, current_table_id,
+    tab_number, type, customer_name,
+    status, subtotal, service_fee, service_fee_pct, include_service_fee, total,
+    opened_at, created_at, updated_at
+)
+VALUES (
+    'ffff1111-1111-1111-1111-000000000020',
+    '11111111-1111-1111-1111-111111111111',
+    'aaaa1111-1111-1111-1111-111111111111',
+    'eeee1111-1111-1111-1111-000000000011',  -- SESSION_FOR_STATUS (VIP1)
+    'aabb1111-1111-1111-1111-000000000008',  -- TABLE_VIP1
+    'VIP1-MERGE-A',
+    'session',
+    'Cliente Merge Target Dedicado',
+    'open',
+    150.00,
+    15.00,
+    10.00,
+    true,
+    165.00,
+    NOW() - INTERVAL '25 minutes',
+    NOW() - INTERVAL '25 minutes',
+    NOW() - INTERVAL '25 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    tenant_id = EXCLUDED.tenant_id,
+    unit_id = EXCLUDED.unit_id,
+    session_id = EXCLUDED.session_id,
+    current_table_id = EXCLUDED.current_table_id,
+    tab_number = EXCLUDED.tab_number,
+    type = EXCLUDED.type,
+    customer_name = EXCLUDED.customer_name,
+    status = EXCLUDED.status,
+    subtotal = EXCLUDED.subtotal,
+    service_fee = EXCLUDED.service_fee,
+    total = EXCLUDED.total,
+    updated_at = NOW();
+
+-- Tab SOURCE para teste de MERGE (mesma sessão VIP1)
+INSERT INTO tabs (
+    id, tenant_id, unit_id, session_id, current_table_id,
+    tab_number, type, customer_name,
+    status, subtotal, service_fee, service_fee_pct, include_service_fee, total,
+    opened_at, created_at, updated_at
+)
+VALUES (
+    'ffff1111-1111-1111-1111-000000000021',
+    '11111111-1111-1111-1111-111111111111',
+    'aaaa1111-1111-1111-1111-111111111111',
+    'eeee1111-1111-1111-1111-000000000011',  -- SESSION_FOR_STATUS (VIP1) - MESMA SESSÃO
+    'aabb1111-1111-1111-1111-000000000008',  -- TABLE_VIP1
+    'VIP1-MERGE-B',
+    'session',
+    'Cliente Merge Source Dedicado',
+    'open',
+    75.00,
+    7.50,
+    10.00,
+    true,
+    82.50,
+    NOW() - INTERVAL '22 minutes',
+    NOW() - INTERVAL '22 minutes',
+    NOW() - INTERVAL '22 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    tenant_id = EXCLUDED.tenant_id,
+    unit_id = EXCLUDED.unit_id,
+    session_id = EXCLUDED.session_id,
+    current_table_id = EXCLUDED.current_table_id,
+    tab_number = EXCLUDED.tab_number,
+    type = EXCLUDED.type,
+    customer_name = EXCLUDED.customer_name,
+    status = EXCLUDED.status,
+    subtotal = EXCLUDED.subtotal,
+    service_fee = EXCLUDED.service_fee,
+    total = EXCLUDED.total,
+    updated_at = NOW();
+
+-- ============================================================================
 -- TABS DO GASTROBAR CENTRAL (Híbrido - tenant 33333...)
 -- Demonstra AMBOS os modelos: session tabs (restaurante) + standalone (bar)
 -- ============================================================================

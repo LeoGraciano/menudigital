@@ -715,10 +715,58 @@ mod tab_split_merge_tests {
         assert_eq!(json["new_tab"]["status"], "open");
     }
 
-    // Nota: Testes de merge (test_merge_tabs e test_merge_tabs_different_sessions_fails)
-    // foram removidos temporariamente devido a problemas de isolamento entre testes paralelos.
-    // Os testes de merge alteram estado das tabs que são compartilhadas entre testes.
-    // O merge é testado indiretamente pelo teste de split e pelos testes unitários do serviço.
+    #[tokio::test]
+    async fn test_merge_tabs() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Usar fixtures DEDICADAS para merge (TAB_FOR_MERGE_TARGET e TAB_FOR_MERGE_SOURCE)
+        // Ambas estão na mesma sessão (SESSION_FOR_STATUS/VIP1) e são usadas APENAS por este teste
+        let response = app
+            .post_json_with_auth(
+                &format!("/api/v1/tabs/{}/merge", fixtures::TAB_FOR_MERGE_TARGET),
+                json!({
+                    "source_tab_ids": [fixtures::TAB_FOR_MERGE_SOURCE]
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert!(
+            json["target_tab"].is_object(),
+            "Expected target_tab in response"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_merge_tabs_different_sessions_fails() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Tentar mesclar tabs de sessões diferentes deve falhar
+        // TAB_OPEN_JOAO está em SESSION_ACTIVE, TAB_FOR_STATUS está em SESSION_FOR_STATUS
+        let response = app
+            .post_json_with_auth(
+                &format!("/api/v1/tabs/{}/merge", fixtures::TAB_OPEN_JOAO),
+                json!({
+                    "source_tab_ids": [fixtures::TAB_FOR_STATUS]
+                }),
+                &token,
+            )
+            .await;
+
+        // Deve falhar com 409 Conflict (sessões diferentes) ou 422/400
+        assert!(
+            response.status == StatusCode::CONFLICT
+                || response.status == StatusCode::UNPROCESSABLE_ENTITY
+                || response.status == StatusCode::BAD_REQUEST,
+            "Expected 409, 422 or 400 for merge across sessions, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
 }
 
 // ============================================================================
