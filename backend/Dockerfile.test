@@ -1,0 +1,50 @@
+# Test Dockerfile for backend
+FROM rust:1.83-alpine
+
+WORKDIR /app
+
+# Install build dependencies
+RUN apk add --no-cache musl-dev openssl-dev openssl-libs-static pkgconfig postgresql-client
+
+# Copy manifests
+COPY Cargo.toml Cargo.lock ./
+
+# Create dummy main.rs to cache dependencies
+RUN mkdir src && echo "fn main() {}" > src/main.rs
+
+# Build dependencies only
+RUN cargo build --release && cargo test --no-run 2>/dev/null || true
+RUN rm -rf src
+
+# Copy source code
+COPY src ./src
+COPY migrations ./migrations
+
+# Create test runner script
+RUN echo '#!/bin/sh' > /app/run-tests.sh && \
+    echo 'set -e' >> /app/run-tests.sh && \
+    echo '' >> /app/run-tests.sh && \
+    echo 'echo "Waiting for database..."' >> /app/run-tests.sh && \
+    echo 'until pg_isready -h postgres -U menudigital_test -d menudigital_test; do' >> /app/run-tests.sh && \
+    echo '  sleep 1' >> /app/run-tests.sh && \
+    echo 'done' >> /app/run-tests.sh && \
+    echo '' >> /app/run-tests.sh && \
+    echo 'echo "Running backend tests..."' >> /app/run-tests.sh && \
+    echo 'cargo test --release 2>&1 | tee /app/logs/backend-test-output.log' >> /app/run-tests.sh && \
+    echo 'TEST_EXIT_CODE=${PIPESTATUS[0]}' >> /app/run-tests.sh && \
+    echo '' >> /app/run-tests.sh && \
+    echo 'if [ $TEST_EXIT_CODE -eq 0 ]; then' >> /app/run-tests.sh && \
+    echo '  echo "SUCCESS: All backend tests passed" > /app/logs/backend-test-result.log' >> /app/run-tests.sh && \
+    echo '  echo "$(date): Backend tests PASSED" >> /app/logs/backend-test-result.log' >> /app/run-tests.sh && \
+    echo 'else' >> /app/run-tests.sh && \
+    echo '  echo "FAILURE: Backend tests failed" > /app/logs/backend-test-result.log' >> /app/run-tests.sh && \
+    echo '  echo "$(date): Backend tests FAILED with exit code $TEST_EXIT_CODE" >> /app/logs/backend-test-result.log' >> /app/run-tests.sh && \
+    echo '  echo "" >> /app/logs/backend-test-result.log' >> /app/run-tests.sh && \
+    echo '  echo "=== ERROR DETAILS ===" >> /app/logs/backend-test-result.log' >> /app/run-tests.sh && \
+    echo '  grep -A 5 "FAILED\|error\[E" /app/logs/backend-test-output.log >> /app/logs/backend-test-result.log 2>/dev/null || true' >> /app/run-tests.sh && \
+    echo 'fi' >> /app/run-tests.sh && \
+    echo '' >> /app/run-tests.sh && \
+    echo 'exit $TEST_EXIT_CODE' >> /app/run-tests.sh && \
+    chmod +x /app/run-tests.sh
+
+CMD ["/app/run-tests.sh"]

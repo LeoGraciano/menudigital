@@ -1,0 +1,533 @@
+//! Common test utilities
+//!
+//! Provides database setup, fixtures, and HTTP test helpers.
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Method, Request, StatusCode, header},
+};
+use http_body_util::BodyExt;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+// Re-export for tests
+pub use sqlx;
+
+/// Setup test database connection
+/// The database is created and managed by the test.sh script
+pub async fn setup_test_db() -> PgPool {
+    let database_url = std::env::var("DATABASE_URL")
+        .expect("DATABASE_URL must be set - run tests via scripts/test.sh");
+
+    PgPool::connect(&database_url)
+        .await
+        .expect("Failed to connect to test database")
+}
+
+/// Load fixtures into the database
+pub async fn load_fixtures(pool: &PgPool) {
+    // Fixtures are loaded by the test.sh script
+    // This function is kept for backward compatibility
+    let _ = pool;
+}
+
+/// Cleanup test database (no-op, managed by test.sh)
+pub async fn cleanup_test_db(_pool: &PgPool) {
+    // Cleanup is handled by test.sh script
+    // This function is kept for backward compatibility
+}
+
+/// Test fixture UUIDs for easy reference
+pub mod fixtures {
+    use uuid::Uuid;
+
+    // Tenants
+    pub const TENANT_RESTAURANT: Uuid = Uuid::from_u128(0x11111111_1111_1111_1111_111111111111);
+    pub const TENANT_PUB: Uuid = Uuid::from_u128(0x22222222_2222_2222_2222_222222222222);
+    pub const TENANT_HYBRID: Uuid = Uuid::from_u128(0x33333333_3333_3333_3333_333333333333);
+
+    // Units
+    pub const UNIT_RESTAURANT_CENTRO: Uuid =
+        Uuid::from_u128(0xaaaa1111_1111_1111_1111_111111111111);
+    pub const UNIT_RESTAURANT_SHOPPING: Uuid =
+        Uuid::from_u128(0xaaaa2222_2222_2222_2222_222222222222);
+    pub const UNIT_PUB: Uuid = Uuid::from_u128(0xbbbb1111_1111_1111_1111_111111111111);
+
+    // Users - Platform
+    pub const USER_SUPER_ADMIN: Uuid = Uuid::from_u128(0x00000000_0000_0000_0000_000000000001);
+    pub const USER_STAFF_ADMIN: Uuid = Uuid::from_u128(0x00000000_0000_0000_0000_000000000002);
+
+    // Users - Restaurant
+    pub const USER_RESTAURANT_ADMIN: Uuid = Uuid::from_u128(0x11111111_0000_0000_0000_000000000001);
+    pub const USER_RESTAURANT_MANAGER: Uuid =
+        Uuid::from_u128(0x11111111_0000_0000_0000_000000000002);
+    pub const USER_RESTAURANT_EMPLOYEE_WAITER: Uuid =
+        Uuid::from_u128(0x11111111_0000_0000_0000_000000000003);
+    pub const USER_RESTAURANT_EMPLOYEE_KITCHEN: Uuid =
+        Uuid::from_u128(0x11111111_0000_0000_0000_000000000004);
+    pub const USER_RESTAURANT_EMPLOYEE_CASHIER: Uuid =
+        Uuid::from_u128(0x11111111_0000_0000_0000_000000000005);
+    pub const USER_INACTIVE: Uuid = Uuid::from_u128(0x11111111_0000_0000_0000_000000000099);
+
+    // Users - Pub
+    pub const USER_PUB_ADMIN: Uuid = Uuid::from_u128(0x22222222_0000_0000_0000_000000000001);
+    pub const USER_PUB_EMPLOYEE_RECEPTION: Uuid =
+        Uuid::from_u128(0x22222222_0000_0000_0000_000000000002);
+    pub const USER_PUB_EMPLOYEE_WAITER: Uuid =
+        Uuid::from_u128(0x22222222_0000_0000_0000_000000000003);
+
+    // Tables
+    pub const TABLE_01: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000001);
+    pub const TABLE_02: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000002);
+    pub const TABLE_03: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000003);
+    pub const TABLE_04: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000004);
+    pub const TABLE_05: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000005);
+
+    // Table QR Hashes
+    pub const TABLE_01_HASH: &str = "qr_table_01_abc123";
+    pub const TABLE_02_HASH: &str = "qr_table_02_def456";
+
+    // Tables - Pub Irlandês (tenant 22222...)
+    pub const TABLE_PUB_01: Uuid = Uuid::from_u128(0xaabb2222_2222_2222_2222_000000000001);
+    pub const TABLE_PUB_02: Uuid = Uuid::from_u128(0xaabb2222_2222_2222_2222_000000000002);
+    pub const TABLE_PUB_03: Uuid = Uuid::from_u128(0xaabb2222_2222_2222_2222_000000000003);
+
+    // Areas (Pub)
+    pub const AREA_BAR: Uuid = Uuid::from_u128(0xccdd2222_2222_2222_2222_000000000001);
+    pub const AREA_MAIN_HALL: Uuid = Uuid::from_u128(0xccdd2222_2222_2222_2222_000000000002);
+    pub const AREA_VIP: Uuid = Uuid::from_u128(0xccdd2222_2222_2222_2222_000000000003);
+    pub const AREA_DANCE_FLOOR: Uuid = Uuid::from_u128(0xccdd2222_2222_2222_2222_000000000004);
+
+    // Table Sessions
+    pub const SESSION_ACTIVE: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000001);
+    pub const SESSION_AWAITING: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000002);
+    pub const SESSION_CLOSED: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000003);
+    pub const SESSION_OLD: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000004);
+
+    pub const SESSION_TOKEN_ACTIVE: &str = "active_session_token_abc123def456";
+    pub const SESSION_TOKEN_AWAITING: &str = "awaiting_session_token_ghi789jkl012";
+    pub const SESSION_TOKEN_CLOSED: &str = "closed_session_token_mno345pqr678";
+    pub const SESSION_TOKEN_OLD: &str = "old_session_token_expired_xyz999";
+    pub const SESSION_TOKEN_INVALID: &str = "invalid_session_token_does_not_exist";
+
+    // Test password (for all fixture users)
+    pub const TEST_PASSWORD: &str = "Test@123";
+
+    // Emails (devem corresponder aos valores em fixtures/003a_users.sql)
+    pub const EMAIL_SUPER_ADMIN: &str = "admin@menudigital.com";
+    pub const EMAIL_STAFF_ADMIN: &str = "staff@menudigital.com";
+    pub const EMAIL_RESTAURANT_ADMIN: &str = "joao@bomsabor.com";
+    pub const EMAIL_RESTAURANT_MANAGER: &str = "maria@bomsabor.com";
+    pub const EMAIL_RESTAURANT_WAITER: &str = "pedro@bomsabor.com";
+    pub const EMAIL_INACTIVE: &str = "inativo@bomsabor.com";
+    pub const EMAIL_PUB_ADMIN: &str = "patrick@pubirlandes.com";
+
+    // Personas (Restaurant)
+    pub const PERSONA_WAITER: Uuid = Uuid::from_u128(0xdddd1111_1111_1111_1111_000000000001);
+    pub const PERSONA_KITCHEN: Uuid = Uuid::from_u128(0xdddd1111_1111_1111_1111_000000000002);
+    pub const PERSONA_BAR: Uuid = Uuid::from_u128(0xdddd1111_1111_1111_1111_000000000003);
+    pub const PERSONA_CASHIER: Uuid = Uuid::from_u128(0xdddd1111_1111_1111_1111_000000000004);
+
+    // Personas (Pub)
+    pub const PERSONA_PUB_WAITER: Uuid = Uuid::from_u128(0xdddd2222_2222_2222_2222_000000000001);
+    pub const PERSONA_PUB_BAR: Uuid = Uuid::from_u128(0xdddd2222_2222_2222_2222_000000000002);
+
+    // Invites
+    pub const INVITE_PENDING: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000001);
+    pub const INVITE_ACCEPTED: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000002);
+    pub const INVITE_EXPIRED: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000003);
+
+    // Invite tokens
+    pub const INVITE_TOKEN_PENDING: &str = "pending_invite_token_abc123def456ghi789";
+    pub const INVITE_TOKEN_EXPIRED: &str = "expired_invite_token_stu901vwx234yz5678";
+
+    // Employee users (have personas) - aliases for backward compatibility
+    pub const USER_EMPLOYEE: Uuid = USER_RESTAURANT_EMPLOYEE_WAITER;
+
+    // Tags - Restaurant (UUIDs: 0x + 32 hex chars)
+    // tag11111-1111-1111-1111-000000000001 -> 0xfab11111_1111_1111_1111_000000000001
+    pub const TAG_VEGANO: Uuid = Uuid::from_u128(0xfab11111_1111_1111_1111_000000000001);
+    pub const TAG_VEGETARIANO: Uuid = Uuid::from_u128(0xfab11111_1111_1111_1111_000000000002);
+    pub const TAG_SEM_GLUTEN: Uuid = Uuid::from_u128(0xfab11111_1111_1111_1111_000000000003);
+    pub const TAG_PICANTE: Uuid = Uuid::from_u128(0xfab11111_1111_1111_1111_000000000004);
+    pub const TAG_PROMOCAO: Uuid = Uuid::from_u128(0xfab11111_1111_1111_1111_000000000005);
+    pub const TAG_NOVIDADE: Uuid = Uuid::from_u128(0xfab11111_1111_1111_1111_000000000006);
+    pub const TAG_FAVORITO: Uuid = Uuid::from_u128(0xfab11111_1111_1111_1111_000000000007);
+    pub const TAG_INATIVA: Uuid = Uuid::from_u128(0xfab11111_1111_1111_1111_000000000099);
+
+    // Tags - Pub
+    pub const TAG_PUB_ARTESANAL: Uuid = Uuid::from_u128(0xfab22222_2222_2222_2222_000000000001);
+    pub const TAG_PUB_IMPORTADO: Uuid = Uuid::from_u128(0xfab22222_2222_2222_2222_000000000002);
+    pub const TAG_PUB_PREMIUM: Uuid = Uuid::from_u128(0xfab22222_2222_2222_2222_000000000003);
+    pub const TAG_PUB_HAPPY_HOUR: Uuid = Uuid::from_u128(0xfab22222_2222_2222_2222_000000000004);
+    pub const TAG_PUB_DRINK_DO_DIA: Uuid = Uuid::from_u128(0xfab22222_2222_2222_2222_000000000005);
+
+    // Categories - Restaurant
+    pub const CATEGORY_ENTRADAS: Uuid = Uuid::from_u128(0xca111111_1111_1111_1111_000000000001);
+    pub const CATEGORY_PRATOS_PRINCIPAIS: Uuid =
+        Uuid::from_u128(0xca111111_1111_1111_1111_000000000002);
+    pub const CATEGORY_SOBREMESAS: Uuid = Uuid::from_u128(0xca111111_1111_1111_1111_000000000003);
+    pub const CATEGORY_BEBIDAS: Uuid = Uuid::from_u128(0xca111111_1111_1111_1111_000000000004);
+    pub const CATEGORY_BEBIDAS_ALCOOLICAS: Uuid =
+        Uuid::from_u128(0xca111111_1111_1111_1111_000000000005);
+
+    // Categories - Pub
+    pub const CATEGORY_PUB_PETISCOS: Uuid = Uuid::from_u128(0xca222222_2222_2222_2222_000000000001);
+    pub const CATEGORY_PUB_CERVEJAS: Uuid = Uuid::from_u128(0xca222222_2222_2222_2222_000000000002);
+    pub const CATEGORY_PUB_WHISKEYS: Uuid = Uuid::from_u128(0xca222222_2222_2222_2222_000000000003);
+    pub const CATEGORY_PUB_DRINKS: Uuid = Uuid::from_u128(0xca222222_2222_2222_2222_000000000004);
+    pub const CATEGORY_PUB_SEM_ALCOOL: Uuid =
+        Uuid::from_u128(0xca222222_2222_2222_2222_000000000005);
+
+    // Menu Items - Restaurant (Entradas)
+    pub const ITEM_BOLINHO_BACALHAU: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_000000000001);
+    pub const ITEM_CARPACCIO: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_000000000002);
+    pub const ITEM_BRUSCHETTA: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_000000000003);
+
+    // Menu Items - Restaurant (Pratos Principais)
+    pub const ITEM_FILE_MIGNON: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_000000000004);
+    pub const ITEM_SALMAO: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_000000000005);
+    pub const ITEM_RISOTO: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_000000000006);
+
+    // Menu Items - Restaurant (Sobremesas)
+    pub const ITEM_PETIT_GATEAU: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_000000000007);
+    pub const ITEM_CHEESECAKE: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_000000000008);
+
+    // Menu Items - Restaurant (Bebidas)
+    pub const ITEM_AGUA: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_000000000009);
+    pub const ITEM_REFRIGERANTE: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_00000000000a);
+    pub const ITEM_SUCO: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_00000000000b);
+
+    // Menu Items - Restaurant (Bebidas Alcoólicas)
+    pub const ITEM_CERVEJA: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_00000000000c);
+    pub const ITEM_VINHO: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_00000000000d);
+
+    // Menu Items - Pub (Petiscos)
+    pub const ITEM_PUB_FISH_CHIPS: Uuid = Uuid::from_u128(0x1a222222_2222_2222_2222_000000000001);
+    pub const ITEM_PUB_ONION_RINGS: Uuid = Uuid::from_u128(0x1a222222_2222_2222_2222_000000000002);
+    pub const ITEM_PUB_CHICKEN_WINGS: Uuid =
+        Uuid::from_u128(0x1a222222_2222_2222_2222_000000000003);
+
+    // Menu Items - Pub (Cervejas)
+    pub const ITEM_PUB_GUINNESS: Uuid = Uuid::from_u128(0x1a222222_2222_2222_2222_000000000004);
+    pub const ITEM_PUB_KILKENNY: Uuid = Uuid::from_u128(0x1a222222_2222_2222_2222_000000000005);
+    pub const ITEM_PUB_IPA: Uuid = Uuid::from_u128(0x1a222222_2222_2222_2222_000000000006);
+
+    // Menu Items - Pub (Whiskeys)
+    pub const ITEM_PUB_JAMESON: Uuid = Uuid::from_u128(0x1a222222_2222_2222_2222_000000000007);
+    pub const ITEM_PUB_BUSHMILLS: Uuid = Uuid::from_u128(0x1a222222_2222_2222_2222_000000000008);
+    pub const ITEM_PUB_REDBREAST: Uuid = Uuid::from_u128(0x1a222222_2222_2222_2222_000000000009);
+}
+
+// ============================================================================
+// HTTP Test Infrastructure
+// ============================================================================
+
+use menudigital_backend::config::Config;
+use menudigital_backend::routes::{AppState, api_routes};
+use std::sync::Arc;
+
+/// Test application wrapper for HTTP testing
+pub struct TestApp {
+    pub router: Router,
+    pub pool: PgPool,
+}
+
+impl TestApp {
+    /// Create a new test app with database connection
+    pub async fn new() -> Self {
+        let pool = setup_test_db().await;
+
+        let config = Config {
+            database_url: std::env::var("DATABASE_URL").unwrap(),
+            jwt_secret: "test_secret_key_for_testing_only_32chars!".to_string(),
+            jwt_access_expires_in: 900,
+            jwt_refresh_expires_in: 604800,
+            storage_path: "./test_storage".to_string(),
+            host: "127.0.0.1".to_string(),
+            port: 3001,
+        };
+
+        let app_state = AppState::new(pool.clone(), config);
+
+        let router = Router::new()
+            .nest("/api/v1", api_routes())
+            .with_state(app_state);
+
+        Self { router, pool }
+    }
+
+    /// Make a request and return response
+    pub async fn request(&self, request: Request<Body>) -> TestResponse {
+        let response = self
+            .router
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("Failed to execute request");
+
+        let status = response.status();
+        let headers = response.headers().clone();
+        let body = response.into_body();
+        let bytes = body
+            .collect()
+            .await
+            .expect("Failed to read body")
+            .to_bytes();
+        let body_str = String::from_utf8_lossy(&bytes).to_string();
+
+        TestResponse {
+            status,
+            headers,
+            body: body_str,
+        }
+    }
+
+    /// POST JSON request
+    pub async fn post_json(&self, uri: &str, body: Value) -> TestResponse {
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri(uri)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+
+        self.request(request).await
+    }
+
+    /// POST JSON with auth cookie
+    pub async fn post_json_with_auth(&self, uri: &str, body: Value, token: &str) -> TestResponse {
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri(uri)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, format!("access_token={}", token))
+            .body(Body::from(body.to_string()))
+            .unwrap();
+
+        self.request(request).await
+    }
+
+    /// GET request with auth cookie
+    pub async fn get_with_auth(&self, uri: &str, token: &str) -> TestResponse {
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri(uri)
+            .header(header::COOKIE, format!("access_token={}", token))
+            .body(Body::empty())
+            .unwrap();
+
+        self.request(request).await
+    }
+
+    /// GET request without auth
+    pub async fn get(&self, uri: &str) -> TestResponse {
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri(uri)
+            .body(Body::empty())
+            .unwrap();
+
+        self.request(request).await
+    }
+
+    /// PUT JSON with auth cookie
+    pub async fn put_json_with_auth(&self, uri: &str, body: Value, token: &str) -> TestResponse {
+        let request = Request::builder()
+            .method(Method::PUT)
+            .uri(uri)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, format!("access_token={}", token))
+            .body(Body::from(body.to_string()))
+            .unwrap();
+
+        self.request(request).await
+    }
+
+    /// DELETE request with auth cookie
+    pub async fn delete_with_auth(&self, uri: &str, token: &str) -> TestResponse {
+        let request = Request::builder()
+            .method(Method::DELETE)
+            .uri(uri)
+            .header(header::COOKIE, format!("access_token={}", token))
+            .body(Body::empty())
+            .unwrap();
+
+        self.request(request).await
+    }
+
+    /// PATCH JSON with auth cookie
+    pub async fn patch_json_with_auth(&self, uri: &str, body: Value, token: &str) -> TestResponse {
+        let request = Request::builder()
+            .method(Method::PATCH)
+            .uri(uri)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, format!("access_token={}", token))
+            .body(Body::from(body.to_string()))
+            .unwrap();
+
+        self.request(request).await
+    }
+
+    /// Login and get access token
+    pub async fn login(&self, email: &str, password: &str) -> Option<String> {
+        let response = self
+            .post_json(
+                "/api/v1/auth/login",
+                json!({
+                    "email": email,
+                    "password": password
+                }),
+            )
+            .await;
+
+        if response.status != StatusCode::OK {
+            return None;
+        }
+
+        response.get_cookie("access_token")
+    }
+
+    /// Login with fixture user and get access token
+    pub async fn login_as_restaurant_admin(&self) -> String {
+        self.login(fixtures::EMAIL_RESTAURANT_ADMIN, fixtures::TEST_PASSWORD)
+            .await
+            .expect("Failed to login as restaurant admin")
+    }
+
+    /// Login as pub admin
+    pub async fn login_as_pub_admin(&self) -> String {
+        self.login(fixtures::EMAIL_PUB_ADMIN, fixtures::TEST_PASSWORD)
+            .await
+            .expect("Failed to login as pub admin")
+    }
+
+    /// Login as super admin
+    pub async fn login_as_super_admin(&self) -> String {
+        self.login(fixtures::EMAIL_SUPER_ADMIN, fixtures::TEST_PASSWORD)
+            .await
+            .expect("Failed to login as super admin")
+    }
+
+    /// Login as restaurant manager
+    pub async fn login_as_restaurant_manager(&self) -> String {
+        self.login(fixtures::EMAIL_RESTAURANT_MANAGER, fixtures::TEST_PASSWORD)
+            .await
+            .expect("Failed to login as restaurant manager")
+    }
+
+    /// Login as restaurant waiter (employee)
+    pub async fn login_as_restaurant_waiter(&self) -> String {
+        self.login(fixtures::EMAIL_RESTAURANT_WAITER, fixtures::TEST_PASSWORD)
+            .await
+            .expect("Failed to login as restaurant waiter")
+    }
+}
+
+/// Response wrapper for easier assertions
+#[derive(Debug)]
+pub struct TestResponse {
+    pub status: StatusCode,
+    pub headers: axum::http::HeaderMap,
+    pub body: String,
+}
+
+impl TestResponse {
+    /// Parse body as JSON
+    pub fn json<T: DeserializeOwned>(&self) -> T {
+        serde_json::from_str(&self.body).expect("Failed to parse JSON body")
+    }
+
+    /// Parse body as generic JSON Value
+    pub fn json_value(&self) -> Value {
+        serde_json::from_str(&self.body).unwrap_or(Value::Null)
+    }
+
+    /// Get a cookie value from Set-Cookie header
+    pub fn get_cookie(&self, name: &str) -> Option<String> {
+        self.headers
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .find_map(|cookie| {
+                let cookie_str = cookie.to_str().ok()?;
+                if cookie_str.starts_with(&format!("{}=", name)) {
+                    let value = cookie_str
+                        .split(';')
+                        .next()?
+                        .strip_prefix(&format!("{}=", name))?;
+                    Some(value.to_string())
+                } else {
+                    None
+                }
+            })
+    }
+
+    /// Assert status is OK (200)
+    pub fn assert_ok(&self) {
+        assert_eq!(
+            self.status,
+            StatusCode::OK,
+            "Expected 200 OK, got {}: {}",
+            self.status,
+            self.body
+        );
+    }
+
+    /// Assert status is CREATED (201)
+    pub fn assert_created(&self) {
+        assert_eq!(
+            self.status,
+            StatusCode::CREATED,
+            "Expected 201 CREATED, got {}: {}",
+            self.status,
+            self.body
+        );
+    }
+
+    /// Assert status is UNAUTHORIZED (401)
+    pub fn assert_unauthorized(&self) {
+        assert_eq!(
+            self.status,
+            StatusCode::UNAUTHORIZED,
+            "Expected 401 UNAUTHORIZED, got {}: {}",
+            self.status,
+            self.body
+        );
+    }
+
+    /// Assert status is FORBIDDEN (403)
+    pub fn assert_forbidden(&self) {
+        assert_eq!(
+            self.status,
+            StatusCode::FORBIDDEN,
+            "Expected 403 FORBIDDEN, got {}: {}",
+            self.status,
+            self.body
+        );
+    }
+
+    /// Assert status is NOT_FOUND (404)
+    pub fn assert_not_found(&self) {
+        assert_eq!(
+            self.status,
+            StatusCode::NOT_FOUND,
+            "Expected 404 NOT_FOUND, got {}: {}",
+            self.status,
+            self.body
+        );
+    }
+
+    /// Assert status is BAD_REQUEST (400)
+    pub fn assert_bad_request(&self) {
+        assert_eq!(
+            self.status,
+            StatusCode::BAD_REQUEST,
+            "Expected 400 BAD_REQUEST, got {}: {}",
+            self.status,
+            self.body
+        );
+    }
+}

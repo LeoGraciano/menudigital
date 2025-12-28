@@ -1,0 +1,97 @@
+# Test Dockerfile for frontend
+FROM node:22-alpine
+
+WORKDIR /app
+
+# Install dependencies
+COPY package.json package-lock.json* ./
+RUN npm ci
+
+# Copy source code
+COPY . .
+
+# Create test runner script
+COPY <<'EOF' /app/run-tests.sh
+#!/bin/sh
+set -e
+
+mkdir -p /app/logs
+
+echo "Running frontend tests..."
+echo ""
+
+# Run linting
+echo ">>> Running ESLint..."
+if npm run lint 2>&1 | tee /app/logs/frontend-lint-output.log; then
+    LINT_EXIT_CODE=0
+else
+    LINT_EXIT_CODE=1
+fi
+
+# Run type checking
+echo ""
+echo ">>> Running TypeScript check..."
+if npm run typecheck 2>&1 | tee /app/logs/frontend-tsc-output.log; then
+    TSC_EXIT_CODE=0
+else
+    TSC_EXIT_CODE=1
+fi
+
+# Run unit tests
+echo ""
+echo ">>> Running unit tests..."
+if npm run test:run 2>&1 | tee /app/logs/frontend-test-output.log; then
+    TEST_EXIT_CODE=0
+else
+    TEST_EXIT_CODE=1
+fi
+
+# Build check
+echo ""
+echo ">>> Running build check..."
+if npm run build 2>&1 | tee /app/logs/frontend-build-output.log; then
+    BUILD_EXIT_CODE=0
+else
+    BUILD_EXIT_CODE=1
+fi
+
+# Determine final result
+echo ""
+echo "=============================================="
+echo "                  RESULTS"
+echo "=============================================="
+
+FINAL_EXIT_CODE=0
+
+if [ $LINT_EXIT_CODE -ne 0 ] || [ $TSC_EXIT_CODE -ne 0 ] || [ $TEST_EXIT_CODE -ne 0 ] || [ $BUILD_EXIT_CODE -ne 0 ]; then
+    FINAL_EXIT_CODE=1
+    echo "FAILURE: Frontend tests failed" > /app/logs/frontend-test-result.log
+    echo "$(date): Frontend tests FAILED" >> /app/logs/frontend-test-result.log
+    echo "" >> /app/logs/frontend-test-result.log
+    echo "=== RESULTS ===" >> /app/logs/frontend-test-result.log
+    echo "Lint: $([ $LINT_EXIT_CODE -eq 0 ] && echo PASS || echo FAIL)" >> /app/logs/frontend-test-result.log
+    echo "TypeScript: $([ $TSC_EXIT_CODE -eq 0 ] && echo PASS || echo FAIL)" >> /app/logs/frontend-test-result.log
+    echo "Tests: $([ $TEST_EXIT_CODE -eq 0 ] && echo PASS || echo FAIL)" >> /app/logs/frontend-test-result.log
+    echo "Build: $([ $BUILD_EXIT_CODE -eq 0 ] && echo PASS || echo FAIL)" >> /app/logs/frontend-test-result.log
+
+    echo "Lint:       $([ $LINT_EXIT_CODE -eq 0 ] && echo '✓ PASS' || echo '✗ FAIL')"
+    echo "TypeScript: $([ $TSC_EXIT_CODE -eq 0 ] && echo '✓ PASS' || echo '✗ FAIL')"
+    echo "Tests:      $([ $TEST_EXIT_CODE -eq 0 ] && echo '✓ PASS' || echo '✗ FAIL')"
+    echo "Build:      $([ $BUILD_EXIT_CODE -eq 0 ] && echo '✓ PASS' || echo '✗ FAIL')"
+else
+    echo "SUCCESS: All frontend tests passed" > /app/logs/frontend-test-result.log
+    echo "$(date): Frontend tests PASSED" >> /app/logs/frontend-test-result.log
+
+    echo "Lint:       ✓ PASS"
+    echo "TypeScript: ✓ PASS"
+    echo "Tests:      ✓ PASS"
+    echo "Build:      ✓ PASS"
+fi
+
+echo ""
+exit $FINAL_EXIT_CODE
+EOF
+
+RUN chmod +x /app/run-tests.sh
+
+CMD ["/app/run-tests.sh"]

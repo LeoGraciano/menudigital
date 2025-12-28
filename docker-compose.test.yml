@@ -1,0 +1,48 @@
+include:
+  - docker-compose.yml
+
+services:
+  # Override postgres for testing
+  postgres:
+    container_name: menudigital-postgres-test
+    environment:
+      POSTGRES_USER: menudigital_test
+      POSTGRES_PASSWORD: menudigital_test
+      POSTGRES_DB: menudigital_test
+    volumes: []  # No persistent volume for tests
+    tmpfs:
+      - /var/lib/postgresql/data  # Use RAM for speed
+
+  # Backend test runner
+  backend-test:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.test
+    container_name: menudigital-backend-test
+    environment:
+      DATABASE_URL: postgres://menudigital_test:menudigital_test@postgres:5432/menudigital_test
+      JWT_SECRET: test-secret-key-for-testing-only
+      JWT_ACCESS_EXPIRES_IN: 900
+      JWT_REFRESH_EXPIRES_IN: 604800
+      STORAGE_PATH: /tmp/storage
+      RUST_LOG: debug
+      RUST_BACKTRACE: 1
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Frontend test runner
+  frontend-test:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.test
+    container_name: menudigital-frontend-test
+    environment:
+      NEXT_PUBLIC_API_URL: http://backend:3001
+      CI: true
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      - backend-test

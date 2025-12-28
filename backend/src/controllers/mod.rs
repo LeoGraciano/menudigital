@@ -1,0 +1,12 @@
+pub mod area_controller;
+pub mod auth_controller;
+pub mod category_controller;
+pub mod health_controller;
+pub mod invite_controller;
+pub mod menu_item_controller;
+pub mod persona_controller;
+pub mod table_controller;
+pub mod tag_controller;
+pub mod tenant_controller;
+pub mod unit_controller;
+pub mod user_controller;

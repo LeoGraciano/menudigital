@@ -1,0 +1,60 @@
+use axum::Router;
+use sqlx::PgPool;
+use std::sync::Arc;
+
+use crate::config::Config;
+
+mod areas;
+mod auth;
+mod categories;
+mod health;
+mod invites;
+mod menu_items;
+mod personas;
+mod tables;
+mod tags;
+mod tenants;
+mod units;
+mod users;
+
+#[derive(Clone)]
+pub struct AppState {
+    pub pool: PgPool,
+    pub config: Arc<Config>,
+}
+
+impl AppState {
+    pub fn new(pool: PgPool, config: Config) -> Self {
+        Self {
+            pool,
+            config: Arc::new(config),
+        }
+    }
+}
+
+pub fn api_routes() -> Router<AppState> {
+    Router::new()
+        .merge(health::routes())
+        .nest("/auth", auth::routes())
+        // Public invite routes (no auth)
+        .nest("/invites", invites::public_routes())
+        // Admin routes (Super Admin)
+        .nest("/admin/tenants", tenants::routes())
+        .nest("/admin/tenants/{tenant_id}/units", units::admin_routes())
+        .nest("/admin/units", units::admin_unit_routes())
+        // Tenant routes (authenticated)
+        .nest("/units", units::routes())
+        .nest("/units/{unit_id}/tables", tables::routes())
+        .nest("/units/{unit_id}/areas", areas::routes())
+        .nest("/users", users::routes())
+        .nest("/invites", invites::routes())
+        .nest("/personas", personas::routes())
+        // Menu routes
+        .nest("/categories", categories::routes())
+        .nest(
+            "/categories/{category_id}",
+            menu_items::category_items_routes(),
+        )
+        .nest("/menu-items", menu_items::routes())
+        .nest("/tags", tags::routes())
+}
