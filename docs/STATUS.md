@@ -21,12 +21,12 @@
 | **Personas** | OK | OK | OK | OK | OK | OK |
 | **QR Codes** | OK | OK | OK | OK | OK | OK |
 | **Table Sessions** | OK | OK | OK | OK | OK | OK |
+| **Tabs** | OK | OK | OK | OK | OK | OK |
 
 ### Pendente de Implementacao
 
 | Componente | Status | Prioridade | Descricao |
 |------------|--------|------------|-----------|
-| **Tabs** | Planejado | Alta | Comandas (session e standalone) |
 | **Orders** | Planejado | Alta | Sistema de pedidos |
 | **Order Items** | Planejado | Alta | Itens dos pedidos |
 | **KDS** | Planejado | Alta | Kitchen Display System + WebSocket |
@@ -76,6 +76,7 @@
 | Personas | OK | OK | OK | OK | OK | OK |
 | QR Codes | OK | OK | OK | OK | OK | OK |
 | Table Sessions | OK | OK | OK | OK | OK | OK |
+| Tabs | OK | OK | OK | OK | OK | OK |
 
 ---
 
@@ -88,14 +89,17 @@
 - [x] Testes HTTP (34 testes)
 - [x] Soft delete com deleted_at
 
-### Fase 2: Sessions e Tabs
+### Fase 2: Sessions e Tabs ✅ CONCLUIDO
 - [x] Migration update_table_sessions.sql
 - [x] Migration create_session_table_transfers.sql
 - [x] Table Sessions (Model, Repository, Service, Controller, Routes)
-- [x] 25 Testes HTTP (100% pass rate)
-- [ ] Migration create_tabs.sql
-- [ ] Tabs (Models, Repositories, Services)
-- [ ] Testes HTTP para Tabs
+- [x] 25 Testes HTTP Table Sessions (100% pass rate)
+- [x] Migration update_tabs.sql
+- [x] Migration create_tab_history_tables.sql
+- [x] Tabs (Model, Repository, Service, Controller, Routes)
+- [x] 32 Testes HTTP Tabs (100% pass rate)
+- [x] Fixtures para 3 tenants (Restaurant, Pub, Hybrid)
+- [x] Suporte a session tabs (restaurante) e standalone tabs (bar/pub)
 
 ### Fase 3: Orders
 - [ ] Migration (ajustar existente)

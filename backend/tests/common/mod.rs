@@ -79,6 +79,9 @@ pub mod fixtures {
     pub const USER_PUB_EMPLOYEE_WAITER: Uuid =
         Uuid::from_u128(0x22222222_0000_0000_0000_000000000003);
 
+    // Users - Hybrid (GastroBar)
+    pub const USER_HYBRID_ADMIN: Uuid = Uuid::from_u128(0x33333333_0000_0000_0000_000000000001);
+
     // Tables - Salão Principal
     pub const TABLE_01: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000001);
     pub const TABLE_02: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000002);
@@ -109,6 +112,23 @@ pub mod fixtures {
     pub const AREA_VIP: Uuid = Uuid::from_u128(0xccdd2222_2222_2222_2222_000000000003);
     pub const AREA_DANCE_FLOOR: Uuid = Uuid::from_u128(0xccdd2222_2222_2222_2222_000000000004);
 
+    // Unit - Hybrid (GastroBar)
+    pub const UNIT_HYBRID: Uuid = Uuid::from_u128(0xcccc1111_1111_1111_1111_111111111111);
+
+    // Tables - GastroBar (Hybrid - tenant 33333...)
+    pub const TABLE_GASTRO_G01: Uuid = Uuid::from_u128(0xaabb3333_3333_3333_3333_000000000001);
+    pub const TABLE_GASTRO_G02: Uuid = Uuid::from_u128(0xaabb3333_3333_3333_3333_000000000002);
+    pub const TABLE_GASTRO_G03: Uuid = Uuid::from_u128(0xaabb3333_3333_3333_3333_000000000003);
+    pub const TABLE_GASTRO_G04: Uuid = Uuid::from_u128(0xaabb3333_3333_3333_3333_000000000004);
+    pub const TABLE_GASTRO_B01: Uuid = Uuid::from_u128(0xaabb3333_3333_3333_3333_000000000005);
+    pub const TABLE_GASTRO_B02: Uuid = Uuid::from_u128(0xaabb3333_3333_3333_3333_000000000006);
+    pub const TABLE_GASTRO_VIP: Uuid = Uuid::from_u128(0xaabb3333_3333_3333_3333_000000000007);
+
+    // Areas - GastroBar (Hybrid)
+    pub const AREA_GASTRO_BAR: Uuid = Uuid::from_u128(0xccdd3333_3333_3333_3333_000000000001);
+    pub const AREA_GASTRO_LOUNGE: Uuid = Uuid::from_u128(0xccdd3333_3333_3333_3333_000000000002);
+    pub const AREA_GASTRO_TERRACO: Uuid = Uuid::from_u128(0xccdd3333_3333_3333_3333_000000000003);
+
     // Table Sessions
     pub const SESSION_ACTIVE: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000001);
     pub const SESSION_AWAITING: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000002);
@@ -119,11 +139,44 @@ pub mod fixtures {
     pub const SESSION_FOR_TRANSFER: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000010);
     pub const SESSION_FOR_STATUS: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000011);
 
+    // Sessions - GastroBar (Hybrid - tenant 33333...)
+    pub const SESSION_GASTRO_G01: Uuid = Uuid::from_u128(0xeeee3333_3333_3333_3333_000000000001);
+    pub const SESSION_GASTRO_G02: Uuid = Uuid::from_u128(0xeeee3333_3333_3333_3333_000000000002);
+    pub const SESSION_GASTRO_B01: Uuid = Uuid::from_u128(0xeeee3333_3333_3333_3333_000000000003);
+
     pub const SESSION_TOKEN_ACTIVE: &str = "active_session_token_abc123def456";
     pub const SESSION_TOKEN_AWAITING: &str = "awaiting_session_token_ghi789jkl012";
     pub const SESSION_TOKEN_CLOSED: &str = "closed_session_token_mno345pqr678";
     pub const SESSION_TOKEN_OLD: &str = "old_session_token_expired_xyz999";
     pub const SESSION_TOKEN_INVALID: &str = "invalid_session_token_does_not_exist";
+
+    // Tabs - Restaurant (session tabs)
+    pub const TAB_OPEN_JOAO: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000001);
+    pub const TAB_OPEN_MARIA: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000002);
+    pub const TAB_AWAITING: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000003);
+    pub const TAB_PAID: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000004);
+    // Tabs - Pub (standalone tabs)
+    pub const TAB_PUB_PATRICK: Uuid = Uuid::from_u128(0xffff2222_2222_2222_2222_000000000001);
+    pub const TAB_PUB_SEAMUS: Uuid = Uuid::from_u128(0xffff2222_2222_2222_2222_000000000002);
+    // Tabs - Dedicated for isolated tests
+    pub const TAB_FOR_STATUS: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000010);
+    pub const TAB_MERGE_TARGET: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000011);
+    pub const TAB_MERGE_SOURCE: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000012);
+
+    // Tabs - GastroBar Hybrid (session tabs - modo restaurante)
+    pub const TAB_GASTRO_SESSION_G01: Uuid =
+        Uuid::from_u128(0xffff3333_3333_3333_3333_000000000001);
+    pub const TAB_GASTRO_SESSION_G02: Uuid =
+        Uuid::from_u128(0xffff3333_3333_3333_3333_000000000002);
+    pub const TAB_GASTRO_SESSION_B01: Uuid =
+        Uuid::from_u128(0xffff3333_3333_3333_3333_000000000003);
+    // Tabs - GastroBar Hybrid (standalone tabs - modo bar/noite)
+    pub const TAB_GASTRO_STANDALONE_LOUNGE: Uuid =
+        Uuid::from_u128(0xffff3333_3333_3333_3333_000000000004);
+    pub const TAB_GASTRO_STANDALONE_BAR: Uuid =
+        Uuid::from_u128(0xffff3333_3333_3333_3333_000000000005);
+    pub const TAB_GASTRO_STANDALONE_PAID: Uuid =
+        Uuid::from_u128(0xffff3333_3333_3333_3333_000000000006);
 
     // Test password (for all fixture users)
     pub const TEST_PASSWORD: &str = "Test@123";
@@ -136,6 +189,7 @@ pub mod fixtures {
     pub const EMAIL_RESTAURANT_WAITER: &str = "pedro@bomsabor.com";
     pub const EMAIL_INACTIVE: &str = "inativo@bomsabor.com";
     pub const EMAIL_PUB_ADMIN: &str = "patrick@pubirlandes.com";
+    pub const EMAIL_HYBRID_ADMIN: &str = "roberto@gastrobar.com";
 
     // Personas (Restaurant)
     pub const PERSONA_WAITER: Uuid = Uuid::from_u128(0xdddd1111_1111_1111_1111_000000000001);
@@ -415,6 +469,13 @@ impl TestApp {
         self.login(fixtures::EMAIL_PUB_ADMIN, fixtures::TEST_PASSWORD)
             .await
             .expect("Failed to login as pub admin")
+    }
+
+    /// Login as hybrid (gastrobar) admin
+    pub async fn login_as_hybrid_admin(&self) -> String {
+        self.login(fixtures::EMAIL_HYBRID_ADMIN, fixtures::TEST_PASSWORD)
+            .await
+            .expect("Failed to login as hybrid admin")
     }
 
     /// Login as super admin

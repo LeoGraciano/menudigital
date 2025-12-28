@@ -286,3 +286,125 @@ ON CONFLICT (id) DO UPDATE SET
 -- Atualizar Mesa VIP1 para occupied
 UPDATE tables SET status = 'occupied', updated_at = NOW()
 WHERE id = 'aabb1111-1111-1111-1111-000000000008';
+
+-- ============================================================================
+-- SESSÕES DO GASTROBAR CENTRAL (Híbrido - tenant 33333...)
+-- Testa o modelo híbrido: Restaurante + Bar
+-- ============================================================================
+
+-- Sessão ATIVA no GastroBar - Mesa G01 (modo restaurante durante almoço)
+INSERT INTO table_sessions (
+    id, tenant_id, unit_id, table_id, original_table_id,
+    session_token, status,
+    guests_count, customer_name, notes,
+    started_at, created_at, updated_at
+)
+VALUES (
+    'eeee3333-3333-3333-3333-000000000001',
+    '33333333-3333-3333-3333-333333333333',
+    'cccc1111-1111-1111-1111-111111111111',
+    'aabb3333-3333-3333-3333-000000000001',  -- G01
+    'aabb3333-3333-3333-3333-000000000001',
+    'gastro_session_token_g01_abc123',
+    'active',
+    2,
+    'Carlos Gourmet',
+    'Cliente frequente',
+    NOW() - INTERVAL '45 minutes',
+    NOW() - INTERVAL '45 minutes',
+    NOW() - INTERVAL '45 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    tenant_id = EXCLUDED.tenant_id,
+    unit_id = EXCLUDED.unit_id,
+    table_id = EXCLUDED.table_id,
+    original_table_id = EXCLUDED.original_table_id,
+    session_token = EXCLUDED.session_token,
+    status = EXCLUDED.status,
+    guests_count = EXCLUDED.guests_count,
+    customer_name = EXCLUDED.customer_name,
+    notes = EXCLUDED.notes,
+    started_at = EXCLUDED.started_at,
+    updated_at = NOW();
+
+-- Atualizar Mesa G01 para occupied
+UPDATE tables SET status = 'occupied', updated_at = NOW()
+WHERE id = 'aabb3333-3333-3333-3333-000000000001';
+
+-- Sessão AWAITING_PAYMENT no GastroBar - Mesa G02
+INSERT INTO table_sessions (
+    id, tenant_id, unit_id, table_id, original_table_id,
+    session_token, status,
+    guests_count, customer_name, notes,
+    started_at, created_at, updated_at
+)
+VALUES (
+    'eeee3333-3333-3333-3333-000000000002',
+    '33333333-3333-3333-3333-333333333333',
+    'cccc1111-1111-1111-1111-111111111111',
+    'aabb3333-3333-3333-3333-000000000002',  -- G02
+    'aabb3333-3333-3333-3333-000000000002',
+    'gastro_session_token_g02_def456',
+    'awaiting_payment',
+    4,
+    'Família Souza',
+    'Almoço de domingo',
+    NOW() - INTERVAL '2 hours',
+    NOW() - INTERVAL '2 hours',
+    NOW() - INTERVAL '15 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    tenant_id = EXCLUDED.tenant_id,
+    unit_id = EXCLUDED.unit_id,
+    table_id = EXCLUDED.table_id,
+    original_table_id = EXCLUDED.original_table_id,
+    session_token = EXCLUDED.session_token,
+    status = EXCLUDED.status,
+    guests_count = EXCLUDED.guests_count,
+    customer_name = EXCLUDED.customer_name,
+    notes = EXCLUDED.notes,
+    started_at = EXCLUDED.started_at,
+    updated_at = NOW();
+
+-- Atualizar Mesa G02 para occupied
+UPDATE tables SET status = 'occupied', updated_at = NOW()
+WHERE id = 'aabb3333-3333-3333-3333-000000000002';
+
+-- Sessão ATIVA no GastroBar - Mesa Bar B01 (modo bar à noite)
+INSERT INTO table_sessions (
+    id, tenant_id, unit_id, table_id, original_table_id,
+    session_token, status,
+    guests_count, customer_name, notes,
+    started_at, created_at, updated_at
+)
+VALUES (
+    'eeee3333-3333-3333-3333-000000000003',
+    '33333333-3333-3333-3333-333333333333',
+    'cccc1111-1111-1111-1111-111111111111',
+    'aabb3333-3333-3333-3333-000000000005',  -- B01
+    'aabb3333-3333-3333-3333-000000000005',
+    'gastro_session_token_b01_ghi789',
+    'active',
+    4,
+    'Turma do Happy Hour',
+    NULL,
+    NOW() - INTERVAL '1 hour',
+    NOW() - INTERVAL '1 hour',
+    NOW() - INTERVAL '30 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    tenant_id = EXCLUDED.tenant_id,
+    unit_id = EXCLUDED.unit_id,
+    table_id = EXCLUDED.table_id,
+    original_table_id = EXCLUDED.original_table_id,
+    session_token = EXCLUDED.session_token,
+    status = EXCLUDED.status,
+    guests_count = EXCLUDED.guests_count,
+    customer_name = EXCLUDED.customer_name,
+    notes = EXCLUDED.notes,
+    started_at = EXCLUDED.started_at,
+    updated_at = NOW();
+
+-- Atualizar Mesa B01 para occupied
+UPDATE tables SET status = 'occupied', updated_at = NOW()
+WHERE id = 'aabb3333-3333-3333-3333-000000000005';

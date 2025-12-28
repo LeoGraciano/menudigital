@@ -58,3 +58,51 @@ ON CONFLICT (id) DO UPDATE SET
     display_order = EXCLUDED.display_order,
     is_active = EXCLUDED.is_active,
     updated_at = NOW();
+
+-- ============================================================================
+-- GASTROBAR CENTRAL (Híbrido - tenant 33333...)
+-- Modelo: Restaurante durante o dia, Bar à noite
+-- Suporta AMBOS: session tabs (mesas) E standalone tabs (comandas CPF)
+-- ============================================================================
+
+-- Mesas do GastroBar (área restaurante)
+INSERT INTO tables (id, tenant_id, unit_id, number, display_name, capacity, location, qr_code_hash, status, is_active)
+VALUES
+    -- Mesas do restaurante (almoço/jantar)
+    ('aabb3333-3333-3333-3333-000000000001', '33333333-3333-3333-3333-333333333333', 'cccc1111-1111-1111-1111-111111111111', 'G01', 'Mesa 01 - Entrada', 4, 'Restaurante', 'qr_gastro_01_abc123', 'available', true),
+    ('aabb3333-3333-3333-3333-000000000002', '33333333-3333-3333-3333-333333333333', 'cccc1111-1111-1111-1111-111111111111', 'G02', 'Mesa 02 - Janela', 4, 'Restaurante', 'qr_gastro_02_def456', 'available', true),
+    ('aabb3333-3333-3333-3333-000000000003', '33333333-3333-3333-3333-333333333333', 'cccc1111-1111-1111-1111-111111111111', 'G03', 'Mesa 03 - Casal', 2, 'Restaurante', 'qr_gastro_03_ghi789', 'available', true),
+    ('aabb3333-3333-3333-3333-000000000004', '33333333-3333-3333-3333-333333333333', 'cccc1111-1111-1111-1111-111111111111', 'G04', 'Mesa 04 - Grupo', 6, 'Restaurante', 'qr_gastro_04_jkl012', 'available', true),
+    -- Mesas do bar (noite)
+    ('aabb3333-3333-3333-3333-000000000005', '33333333-3333-3333-3333-333333333333', 'cccc1111-1111-1111-1111-111111111111', 'B01', 'Bar 01 - Alta', 4, 'Bar', 'qr_gastro_b01_mno345', 'available', true),
+    ('aabb3333-3333-3333-3333-000000000006', '33333333-3333-3333-3333-333333333333', 'cccc1111-1111-1111-1111-111111111111', 'B02', 'Bar 02 - Alta', 4, 'Bar', 'qr_gastro_b02_pqr678', 'available', true),
+    -- Lounge VIP
+    ('aabb3333-3333-3333-3333-000000000007', '33333333-3333-3333-3333-333333333333', 'cccc1111-1111-1111-1111-111111111111', 'VIP', 'Lounge VIP', 8, 'VIP', 'qr_gastro_vip_stu901', 'available', true)
+ON CONFLICT (id) DO UPDATE SET
+    tenant_id = EXCLUDED.tenant_id,
+    unit_id = EXCLUDED.unit_id,
+    number = EXCLUDED.number,
+    display_name = EXCLUDED.display_name,
+    capacity = EXCLUDED.capacity,
+    location = EXCLUDED.location,
+    qr_code_hash = EXCLUDED.qr_code_hash,
+    status = EXCLUDED.status,
+    is_active = EXCLUDED.is_active,
+    updated_at = NOW();
+
+-- Áreas do GastroBar (para comandas standalone à noite)
+INSERT INTO areas (id, tenant_id, unit_id, name_pt, name_en, description_pt, max_capacity, display_order, is_active)
+VALUES
+    ('ccdd3333-3333-3333-3333-000000000001', '33333333-3333-3333-3333-333333333333', 'cccc1111-1111-1111-1111-111111111111', 'Bar', 'Bar', 'Área do bar com drinks', 30, 1, true),
+    ('ccdd3333-3333-3333-3333-000000000002', '33333333-3333-3333-3333-333333333333', 'cccc1111-1111-1111-1111-111111111111', 'Lounge', 'Lounge', 'Área lounge com sofás', 40, 2, true),
+    ('ccdd3333-3333-3333-3333-000000000003', '33333333-3333-3333-3333-333333333333', 'cccc1111-1111-1111-1111-111111111111', 'Terraço', 'Terrace', 'Terraço ao ar livre', 25, 3, true)
+ON CONFLICT (id) DO UPDATE SET
+    tenant_id = EXCLUDED.tenant_id,
+    unit_id = EXCLUDED.unit_id,
+    name_pt = EXCLUDED.name_pt,
+    name_en = EXCLUDED.name_en,
+    description_pt = EXCLUDED.description_pt,
+    max_capacity = EXCLUDED.max_capacity,
+    display_order = EXCLUDED.display_order,
+    is_active = EXCLUDED.is_active,
+    updated_at = NOW();

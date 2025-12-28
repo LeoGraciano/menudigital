@@ -2,6 +2,7 @@ pub mod area_repository;
 pub mod category_repository;
 pub mod menu_item_repository;
 pub mod qr_code_repository;
+pub mod tab_repository;
 pub mod table_repository;
 pub mod table_session_repository;
 pub mod tag_repository;

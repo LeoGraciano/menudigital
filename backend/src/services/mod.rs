@@ -6,6 +6,7 @@ pub mod jwt_service;
 pub mod menu_item_service;
 pub mod persona_service;
 pub mod qr_code_service;
+pub mod tab_service;
 pub mod table_service;
 pub mod table_session_service;
 pub mod tag_service;
