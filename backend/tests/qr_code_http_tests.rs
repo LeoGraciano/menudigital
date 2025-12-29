@@ -1405,3 +1405,293 @@ mod soft_delete_tests {
         );
     }
 }
+
+// ============================================================================
+// Inactive State Tests
+// ============================================================================
+
+mod inactive_state_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_cannot_create_qr_code_in_inactive_unit() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .post_json_with_auth(
+                &format!("/api/v1/units/{}/qr-codes", fixtures::UNIT_INACTIVE),
+                json!({
+                    "code": "INACTIVE001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        // Deve retornar 404 (unit inativa não é encontrada) ou 403/422
+        assert!(
+            response.status == StatusCode::NOT_FOUND
+                || response.status == StatusCode::FORBIDDEN
+                || response.status == StatusCode::UNPROCESSABLE_ENTITY,
+            "Criar QR code em unit inativa deve falhar, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_cannot_activate_qr_code_in_inactive_unit() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Tentar ativar QR codes em unit inativa
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/activate",
+                    fixtures::UNIT_INACTIVE
+                ),
+                json!({
+                    "qr_code_ids": []
+                }),
+                &token,
+            )
+            .await;
+
+        assert!(
+            response.status == StatusCode::NOT_FOUND
+                || response.status == StatusCode::FORBIDDEN
+                || response.status == StatusCode::UNPROCESSABLE_ENTITY
+                || response.status == StatusCode::OK, // OK se lista vazia é aceita
+            "Ativar QR codes em unit inativa pode falhar ou aceitar lista vazia, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_deactivated_qr_code_not_usable() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "DEACT_TEST001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(create_response.status, StatusCode::CREATED);
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+        let qr_hash = created["qr_code"]["qr_hash"].as_str().unwrap();
+
+        // Ativar primeiro
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/activate",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({
+                "qr_code_ids": [qr_id]
+            }),
+            &token,
+        )
+        .await;
+
+        // Desativar
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/deactivate",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({
+                "qr_code_ids": [qr_id]
+            }),
+            &token,
+        )
+        .await;
+
+        // Verificar via lookup que está inativo
+        let lookup_response = app
+            .get_with_auth(&format!("/api/v1/qr-codes/{}/lookup", qr_hash), &token)
+            .await;
+
+        // Pode retornar dados com status='inactive' ou bloquear acesso
+        if lookup_response.status == StatusCode::OK {
+            let json: Value = lookup_response.json_value();
+            let status = json["qr_code"]["status"].as_str().unwrap_or("");
+            assert_eq!(
+                status, "inactive",
+                "QR code desativado deve ter status 'inactive'"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_lost_qr_code_not_usable() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "LOST_TEST001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        // Marcar como perdido
+        let status_response = app
+            .patch_json_with_auth(
+                &format!("/api/v1/qr-codes/{}/status", qr_id),
+                json!({
+                    "status": "lost",
+                    "notes": "Teste de QR perdido"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            status_response.status,
+            StatusCode::OK,
+            "Body: {}",
+            status_response.body
+        );
+
+        let json: Value = status_response.json_value();
+        assert_eq!(json["qr_code"]["status"], "lost");
+    }
+
+    #[tokio::test]
+    async fn test_suspended_tenant_employee_cannot_manage_qr_codes() {
+        let app = TestApp::new().await;
+        let token = app.login_as_suspended_tenant_employee().await;
+
+        let response = app
+            .get_with_auth(
+                &format!("/api/v1/units/{}/qr-codes", fixtures::UNIT_SUSPENDED_TENANT),
+                &token,
+            )
+            .await;
+
+        // Funcionários de tenant suspenso não podem acessar recursos operacionais
+        assert!(
+            response.status == StatusCode::NOT_FOUND || response.status == StatusCode::FORBIDDEN,
+            "Funcionário de tenant suspenso deve ser bloqueado, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_inactive_qr_code_stats_separation() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Verificar que stats separam QR codes por status
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/stats",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK);
+        let json: Value = response.json_value();
+
+        // Stats deve ter contagem por status
+        assert!(
+            json["stats"]["by_status"].is_object(),
+            "Stats deve ter contagem por status"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_reactivate_inactive_qr_code() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "REACT_TEST001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        // Ativar
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/activate",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({ "qr_code_ids": [qr_id] }),
+            &token,
+        )
+        .await;
+
+        // Desativar
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/deactivate",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({ "qr_code_ids": [qr_id] }),
+            &token,
+        )
+        .await;
+
+        // Reativar
+        let reactivate_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes/activate",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({ "qr_code_ids": [qr_id] }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            reactivate_response.status,
+            StatusCode::OK,
+            "Deve poder reativar QR code: {}",
+            reactivate_response.body
+        );
+    }
+}

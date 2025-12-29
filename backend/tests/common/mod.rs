@@ -222,9 +222,18 @@ pub mod fixtures {
     pub const EMAIL_RESTAURANT_ADMIN: &str = "joao@bomsabor.com";
     pub const EMAIL_RESTAURANT_MANAGER: &str = "maria@bomsabor.com";
     pub const EMAIL_RESTAURANT_WAITER: &str = "pedro@bomsabor.com";
+    pub const EMAIL_RESTAURANT_KITCHEN: &str = "cozinha@bomsabor.com";
+    pub const EMAIL_RESTAURANT_CASHIER: &str = "caixa@bomsabor.com";
     pub const EMAIL_INACTIVE: &str = "inativo@bomsabor.com";
     pub const EMAIL_PUB_ADMIN: &str = "patrick@pubirlandes.com";
     pub const EMAIL_HYBRID_ADMIN: &str = "roberto@gastrobar.com";
+
+    // Aliases for suspended tenant emails (for easier use)
+    pub const EMAIL_SUSPENDED_ADMIN: &str = EMAIL_SUSPENDED_TENANT_ADMIN;
+    pub const EMAIL_SUSPENDED_EMPLOYEE: &str = EMAIL_SUSPENDED_TENANT_EMPLOYEE;
+
+    // Default password for all test users
+    pub const DEFAULT_PASSWORD: &str = TEST_PASSWORD;
 
     // Personas (Restaurant)
     pub const PERSONA_WAITER: Uuid = Uuid::from_u128(0xdddd1111_1111_1111_1111_000000000001);
@@ -236,6 +245,9 @@ pub mod fixtures {
     pub const PERSONA_PUB_WAITER: Uuid = Uuid::from_u128(0xdddd2222_2222_2222_2222_000000000001);
     pub const PERSONA_PUB_BAR: Uuid = Uuid::from_u128(0xdddd2222_2222_2222_2222_000000000002);
 
+    // Persona INATIVA - para testes de bloqueio de operações
+    pub const PERSONA_INACTIVE: Uuid = Uuid::from_u128(0xdddd1111_1111_1111_1111_000000000099);
+
     // Invites
     pub const INVITE_PENDING: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000001);
     pub const INVITE_ACCEPTED: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000002);
@@ -244,6 +256,7 @@ pub mod fixtures {
     // Invite tokens
     pub const INVITE_TOKEN_PENDING: &str = "pending_invite_token_abc123def456ghi789";
     pub const INVITE_TOKEN_EXPIRED: &str = "expired_invite_token_stu901vwx234yz5678";
+    pub const INVITE_TOKEN_ACCEPTED: &str = "accepted_invite_token_jkl012mno345pqr678";
 
     // Employee users (have personas) - aliases for backward compatibility
     pub const USER_EMPLOYEE: Uuid = USER_RESTAURANT_EMPLOYEE_WAITER;

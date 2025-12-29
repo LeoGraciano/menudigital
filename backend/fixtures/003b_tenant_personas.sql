@@ -205,3 +205,26 @@ ON CONFLICT (id) DO UPDATE SET
     permissions = EXCLUDED.permissions,
     is_active = EXCLUDED.is_active,
     updated_at = NOW();
+
+-- ============================================================================
+-- Personas INATIVAS para testes
+-- ============================================================================
+
+-- Persona inativa do Restaurante (para testes de inactive_state)
+INSERT INTO tenant_personas (id, tenant_id, name, display_name, description, permissions, is_active)
+VALUES (
+    'dddd1111-1111-1111-1111-000000000099',
+    '11111111-1111-1111-1111-111111111111',
+    'inactive_persona',
+    'Persona Inativa',
+    'Persona desativada para testes',
+    '["test:permission"]'::jsonb,
+    false
+)
+ON CONFLICT (id) DO UPDATE SET
+    name = EXCLUDED.name,
+    display_name = EXCLUDED.display_name,
+    description = EXCLUDED.description,
+    permissions = EXCLUDED.permissions,
+    is_active = EXCLUDED.is_active,
+    updated_at = NOW();

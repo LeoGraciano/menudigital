@@ -1150,3 +1150,240 @@ mod response_structure_tests {
         assert_eq!(created["name_pt"], "Response Test Area");
     }
 }
+
+// ============================================================================
+// Inactive State Tests
+// ============================================================================
+
+mod inactive_state_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_inactive_area_not_in_active_list() {
+        let app = TestApp::new().await;
+        let token = app.login_as_pub_admin().await;
+
+        // Criar área e desativar
+        let create_response = app
+            .post_json_with_auth(
+                &format!("/api/v1/units/{}/areas", fixtures::UNIT_PUB),
+                json!({
+                    "name_pt": "Área Para Desativar"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(create_response.status, StatusCode::CREATED);
+        let created: Value = create_response.json_value();
+        let area_id = created["id"].as_str().unwrap();
+
+        // Desativar
+        app.patch_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/areas/{}/status",
+                fixtures::UNIT_PUB,
+                area_id
+            ),
+            json!({"is_active": false}),
+            &token,
+        )
+        .await;
+
+        // Listar áreas ativas (se existir endpoint específico)
+        // ou verificar que a área aparece com is_active=false na lista geral
+        let list_response = app
+            .get_with_auth(
+                &format!("/api/v1/units/{}/areas", fixtures::UNIT_PUB),
+                &token,
+            )
+            .await;
+
+        assert_eq!(list_response.status, StatusCode::OK);
+        let areas: Vec<Value> = list_response.json();
+
+        // Encontrar a área desativada
+        let inactive_area = areas.iter().find(|a| a["id"].as_str() == Some(area_id));
+        if let Some(area) = inactive_area {
+            assert_eq!(
+                area["is_active"], false,
+                "Área desativada deve ter is_active=false"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_cannot_create_area_in_inactive_unit() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Tentar criar área em unit inativa
+        let response = app
+            .post_json_with_auth(
+                &format!("/api/v1/units/{}/areas", fixtures::UNIT_INACTIVE),
+                json!({
+                    "name_pt": "Área em Unit Inativa"
+                }),
+                &token,
+            )
+            .await;
+
+        // Deve retornar 404 (unit inativa não é encontrada) ou 403/422
+        assert!(
+            response.status == StatusCode::NOT_FOUND
+                || response.status == StatusCode::FORBIDDEN
+                || response.status == StatusCode::UNPROCESSABLE_ENTITY,
+            "Criar área em unit inativa deve falhar, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_reactivate_area() {
+        let app = TestApp::new().await;
+        let token = app.login_as_pub_admin().await;
+
+        // Criar e desativar área
+        let create_response = app
+            .post_json_with_auth(
+                &format!("/api/v1/units/{}/areas", fixtures::UNIT_PUB),
+                json!({
+                    "name_pt": "Área Para Reativar"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let area_id = created["id"].as_str().unwrap();
+
+        // Desativar
+        app.patch_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/areas/{}/status",
+                fixtures::UNIT_PUB,
+                area_id
+            ),
+            json!({"is_active": false}),
+            &token,
+        )
+        .await;
+
+        // Reativar
+        let reactivate_response = app
+            .patch_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/areas/{}/status",
+                    fixtures::UNIT_PUB,
+                    area_id
+                ),
+                json!({"is_active": true}),
+                &token,
+            )
+            .await;
+
+        assert_eq!(reactivate_response.status, StatusCode::OK);
+        let reactivated: Value = reactivate_response.json_value();
+        assert_eq!(reactivated["is_active"], true);
+    }
+
+    #[tokio::test]
+    async fn test_suspended_tenant_employee_cannot_create_area() {
+        let app = TestApp::new().await;
+        let token = app.login_as_suspended_tenant_employee().await;
+
+        let response = app
+            .post_json_with_auth(
+                &format!("/api/v1/units/{}/areas", fixtures::UNIT_SUSPENDED_TENANT),
+                json!({
+                    "name_pt": "Área Tentativa"
+                }),
+                &token,
+            )
+            .await;
+
+        // Funcionários de tenant suspenso não podem operar
+        assert!(
+            response.status == StatusCode::NOT_FOUND || response.status == StatusCode::FORBIDDEN,
+            "Funcionário de tenant suspenso deve ser bloqueado, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_deactivated_area_can_still_be_viewed_by_admin() {
+        let app = TestApp::new().await;
+        let token = app.login_as_pub_admin().await;
+
+        // Usar a área inativa das fixtures se existir, ou criar uma
+        let create_response = app
+            .post_json_with_auth(
+                &format!("/api/v1/units/{}/areas", fixtures::UNIT_PUB),
+                json!({
+                    "name_pt": "Área Admin Pode Ver"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let area_id = created["id"].as_str().unwrap();
+
+        // Desativar
+        app.patch_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/areas/{}/status",
+                fixtures::UNIT_PUB,
+                area_id
+            ),
+            json!({"is_active": false}),
+            &token,
+        )
+        .await;
+
+        // Admin ainda pode ver área inativa
+        let get_response = app
+            .get_with_auth(
+                &format!("/api/v1/units/{}/areas/{}", fixtures::UNIT_PUB, area_id),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            get_response.status,
+            StatusCode::OK,
+            "Admin deve poder ver área inativa"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_inactive_area_tables_behavior() {
+        let app = TestApp::new().await;
+        let token = app.login_as_pub_admin().await;
+
+        // Verificar comportamento de mesas em área inativa
+        // Se a área está inativa, as mesas associadas também devem ter comportamento restrito
+
+        // Usar AREA_INACTIVE das fixtures se existir
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/areas/{}/tables",
+                    fixtures::UNIT_PUB,
+                    fixtures::AREA_INACTIVE
+                ),
+                &token,
+            )
+            .await;
+
+        // Pode retornar lista vazia, 404 se área não existe, ou lista com mesas
+        // O importante é não retornar erro 500
+        assert!(
+            response.status != StatusCode::INTERNAL_SERVER_ERROR,
+            "Não deve retornar erro interno: {}",
+            response.body
+        );
+    }
+}
