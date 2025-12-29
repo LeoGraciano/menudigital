@@ -18,9 +18,9 @@
 //! - Listar/Buscar: todos os funcionários do tenant
 
 use axum::{
+    Json,
     extract::{Path, Query, State},
     http::StatusCode,
-    Json,
 };
 use uuid::Uuid;
 
@@ -31,7 +31,7 @@ use crate::models::table::{
     UpdateTableStatusRequest,
 };
 use crate::routes::AppState;
-use crate::services::table_service;
+use crate::services::{table_service, unit_service};
 
 /// POST /units/{unit_id}/tables
 /// Cria uma nova mesa
@@ -46,6 +46,9 @@ pub async fn create_table(
 
     let tenant_id = auth.require_tenant_id()?;
 
+    // Verificar se a unit existe e está ativa (retorna 404 se inativa)
+    unit_service::get_active_unit_by_id(&state.pool, tenant_id, unit_id).await?;
+
     let table = table_service::create_table(&state.pool, tenant_id, unit_id, request).await?;
 
     Ok((StatusCode::CREATED, Json(table)))
@@ -53,6 +56,7 @@ pub async fn create_table(
 
 /// GET /units/{unit_id}/tables
 /// Lista mesas da unit
+/// Admins veem todas as mesas, funcionários veem apenas mesas ativas
 pub async fn list_tables(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -60,6 +64,12 @@ pub async fn list_tables(
     Query(filters): Query<TableFilters>,
 ) -> AppResult<Json<TablesListResponse>> {
     let tenant_id = auth.require_tenant_id()?;
+
+    // Funcionários só veem mesas ativas
+    let mut filters = filters;
+    if !auth.can_see_inactive() {
+        filters.is_active = Some(true);
+    }
 
     let tables = table_service::list_tables(&state.pool, tenant_id, unit_id, filters).await?;
 

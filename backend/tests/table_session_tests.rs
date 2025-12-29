@@ -26,36 +26,36 @@ mod access_tests {
         let pool = setup_test_db().await;
         load_fixtures(&pool).await;
 
-        // TABLE_05 não tem sessão ativa nas fixtures, podemos criar uma
-        // Primeiro verificar que não existe sessão ativa para TABLE_05
+        // TABLE_UNIT_SESSION não tem sessão ativa nas fixtures, podemos criar uma
+        // Primeiro verificar que não existe sessão ativa
         let existing: Option<(Uuid,)> = sqlx::query_as(
             r#"
             SELECT id FROM table_sessions
             WHERE table_id = $1 AND status = 'active'
             "#,
         )
-        .bind(fixtures::TABLE_05)
+        .bind(fixtures::TABLE_UNIT_SESSION)
         .fetch_optional(&pool)
         .await
         .expect("Query should succeed");
 
         assert!(
             existing.is_none(),
-            "TABLE_05 should not have an active session initially"
+            "TABLE_UNIT_SESSION should not have an active session initially"
         );
 
-        // Criar uma nova sessão para TABLE_05
+        // Criar uma nova sessão para TABLE_UNIT_SESSION
         let new_session_id = Uuid::new_v4();
         sqlx::query(
             r#"
-            INSERT INTO table_sessions (id, tenant_id, unit_id, table_id, session_token, status, guests_count)
-            VALUES ($1, $2, $3, $4, $5, 'active', 2)
+            INSERT INTO table_sessions (id, tenant_id, unit_id, table_id, original_table_id, session_token, status, guests_count)
+            VALUES ($1, $2, $3, $4, $4, $5, 'active', 2)
             "#,
         )
         .bind(new_session_id)
         .bind(fixtures::TENANT_RESTAURANT)
         .bind(fixtures::UNIT_RESTAURANT_CENTRO)
-        .bind(fixtures::TABLE_05)
+        .bind(fixtures::TABLE_UNIT_SESSION)
         .bind("new_test_session_token_xyz")
         .execute(&pool)
         .await
@@ -81,7 +81,8 @@ mod access_tests {
         let pool = setup_test_db().await;
         load_fixtures(&pool).await;
 
-        // Mesa 01 tem sessão ativa
+        // TABLE_UNIT_ACTIVE_SESSION tem sessão ativa dedicada para este teste
+        // (não é modificada por testes HTTP)
         let session: Option<(String, String)> = sqlx::query_as(
             r#"
             SELECT session_token, status
@@ -89,14 +90,14 @@ mod access_tests {
             WHERE table_id = $1 AND status = 'active'
             "#,
         )
-        .bind(fixtures::TABLE_01)
+        .bind(fixtures::TABLE_UNIT_ACTIVE_SESSION)
         .fetch_optional(&pool)
         .await
         .expect("Query should succeed");
 
         assert!(session.is_some(), "Should have active session");
         let (token, status) = session.unwrap();
-        assert_eq!(token, fixtures::SESSION_TOKEN_ACTIVE);
+        assert_eq!(token, fixtures::SESSION_TOKEN_UNIT_ACTIVE);
         assert_eq!(status, "active");
     }
 
@@ -105,7 +106,7 @@ mod access_tests {
         let pool = setup_test_db().await;
         load_fixtures(&pool).await;
 
-        // Mesa 02 tem sessão aguardando pagamento
+        // TABLE_UNIT_LIFECYCLE tem sessão aguardando pagamento (dedicada para testes de unidade)
         let session: Option<(String, String)> = sqlx::query_as(
             r#"
             SELECT session_token, status
@@ -113,14 +114,14 @@ mod access_tests {
             WHERE table_id = $1 AND status = 'awaiting_payment'
             "#,
         )
-        .bind(fixtures::TABLE_02)
+        .bind(fixtures::TABLE_UNIT_LIFECYCLE)
         .fetch_optional(&pool)
         .await
         .expect("Query should succeed");
 
         assert!(session.is_some(), "Should have awaiting session");
         let (token, status) = session.unwrap();
-        assert_eq!(token, fixtures::SESSION_TOKEN_AWAITING);
+        assert_eq!(token, fixtures::SESSION_TOKEN_UNIT_AWAITING);
         assert_eq!(status, "awaiting_payment");
     }
 
@@ -196,6 +197,7 @@ mod validation_tests {
         load_fixtures(&pool).await;
 
         // Token de sessão aguardando pagamento existe mas status bloqueia
+        // Usar sessão dedicada para testes de unidade (não modificada por testes HTTP)
         let session: Option<(Uuid, String)> = sqlx::query_as(
             r#"
             SELECT id, status
@@ -203,7 +205,7 @@ mod validation_tests {
             WHERE session_token = $1
             "#,
         )
-        .bind(fixtures::SESSION_TOKEN_AWAITING)
+        .bind(fixtures::SESSION_TOKEN_UNIT_AWAITING)
         .fetch_optional(&pool)
         .await
         .expect("Query should succeed");
@@ -320,12 +322,41 @@ mod validation_tests {
         let pool = setup_test_db().await;
         load_fixtures(&pool).await;
 
-        // Desativar tenant
-        sqlx::query("UPDATE tenants SET status = 'suspended' WHERE id = $1")
-            .bind(fixtures::TENANT_RESTAURANT)
-            .execute(&pool)
-            .await
-            .expect("Update should succeed");
+        // Usar TENANT_SUSPENDED que já está com status 'suspended' nas fixtures
+        // Criar uma sessão temporária neste tenant para testar
+        let session_id = Uuid::new_v4();
+        let test_token = "test_suspended_tenant_token_abc";
+
+        // Inserir sessão no tenant suspenso (precisa criar table temporária também)
+        let table_id = Uuid::new_v4();
+        sqlx::query(
+            r#"
+            INSERT INTO tables (id, tenant_id, unit_id, number, qr_code_hash)
+            VALUES ($1, $2, $3, 'TEMP', $4)
+            "#,
+        )
+        .bind(table_id)
+        .bind(fixtures::TENANT_SUSPENDED)
+        .bind(fixtures::UNIT_SUSPENDED_TENANT)
+        .bind(format!("temp_qr_{}", session_id))
+        .execute(&pool)
+        .await
+        .expect("Insert temp table should succeed");
+
+        sqlx::query(
+            r#"
+            INSERT INTO table_sessions (id, tenant_id, unit_id, table_id, original_table_id, session_token, status)
+            VALUES ($1, $2, $3, $4, $4, $5, 'active')
+            "#,
+        )
+        .bind(session_id)
+        .bind(fixtures::TENANT_SUSPENDED)
+        .bind(fixtures::UNIT_SUSPENDED_TENANT)
+        .bind(table_id)
+        .bind(test_token)
+        .execute(&pool)
+        .await
+        .expect("Insert should succeed");
 
         // Token ativo não deve funcionar com tenant suspenso
         let session: Option<(Uuid,)> = sqlx::query_as(
@@ -337,7 +368,7 @@ mod validation_tests {
               AND tn.status IN ('active', 'trial')
             "#,
         )
-        .bind(fixtures::SESSION_TOKEN_ACTIVE)
+        .bind(test_token)
         .fetch_optional(&pool)
         .await
         .expect("Query should succeed");
@@ -353,12 +384,41 @@ mod validation_tests {
         let pool = setup_test_db().await;
         load_fixtures(&pool).await;
 
-        // Desativar unit
-        sqlx::query("UPDATE units SET is_active = false WHERE id = $1")
-            .bind(fixtures::UNIT_RESTAURANT_CENTRO)
-            .execute(&pool)
-            .await
-            .expect("Update should succeed");
+        // Usar UNIT_INACTIVE que já está com is_active=false nas fixtures
+        // Criar uma sessão temporária nesta unit para testar
+        let session_id = Uuid::new_v4();
+        let test_token = "test_inactive_unit_token_abc";
+
+        // Inserir table e sessão na unit inativa
+        let table_id = Uuid::new_v4();
+        sqlx::query(
+            r#"
+            INSERT INTO tables (id, tenant_id, unit_id, number, qr_code_hash)
+            VALUES ($1, $2, $3, 'TEMP', $4)
+            "#,
+        )
+        .bind(table_id)
+        .bind(fixtures::TENANT_RESTAURANT)
+        .bind(fixtures::UNIT_INACTIVE)
+        .bind(format!("temp_qr_unit_{}", session_id))
+        .execute(&pool)
+        .await
+        .expect("Insert temp table should succeed");
+
+        sqlx::query(
+            r#"
+            INSERT INTO table_sessions (id, tenant_id, unit_id, table_id, original_table_id, session_token, status)
+            VALUES ($1, $2, $3, $4, $4, $5, 'active')
+            "#,
+        )
+        .bind(session_id)
+        .bind(fixtures::TENANT_RESTAURANT)
+        .bind(fixtures::UNIT_INACTIVE)
+        .bind(table_id)
+        .bind(test_token)
+        .execute(&pool)
+        .await
+        .expect("Insert should succeed");
 
         // Token ativo não deve funcionar com unit desativada
         let session: Option<(Uuid,)> = sqlx::query_as(
@@ -370,7 +430,7 @@ mod validation_tests {
               AND u.is_active = true
             "#,
         )
-        .bind(fixtures::SESSION_TOKEN_ACTIVE)
+        .bind(test_token)
         .fetch_optional(&pool)
         .await
         .expect("Query should succeed");
@@ -491,8 +551,25 @@ mod lifecycle_tests {
         let pool = setup_test_db().await;
         load_fixtures(&pool).await;
 
-        // Mesa 03 tem sessão fechada, está disponível
-        let old_token = fixtures::SESSION_TOKEN_CLOSED;
+        // Usar TABLE_UNIT_SESSION que não tem sessões pré-existentes
+        // Primeiro criar uma sessão fechada
+        let old_token = "old_closed_session_token_abc123";
+        let old_session_id = Uuid::new_v4();
+
+        sqlx::query(
+            r#"
+            INSERT INTO table_sessions (id, tenant_id, unit_id, table_id, original_table_id, session_token, status, started_at, ended_at)
+            VALUES ($1, $2, $3, $4, $4, $5, 'closed', NOW() - INTERVAL '2 hours', NOW() - INTERVAL '1 hour')
+            "#,
+        )
+        .bind(old_session_id)
+        .bind(fixtures::TENANT_RESTAURANT)
+        .bind(fixtures::UNIT_RESTAURANT_CENTRO)
+        .bind(fixtures::TABLE_UNIT_SESSION)
+        .bind(old_token)
+        .execute(&pool)
+        .await
+        .expect("Insert old session should succeed");
 
         // Criar nova sessão
         let new_token = "new_session_token_xyz789abc123";
@@ -500,14 +577,14 @@ mod lifecycle_tests {
 
         sqlx::query(
             r#"
-            INSERT INTO table_sessions (id, tenant_id, unit_id, table_id, session_token, status, started_at)
-            VALUES ($1, $2, $3, $4, $5, 'active', NOW())
+            INSERT INTO table_sessions (id, tenant_id, unit_id, table_id, original_table_id, session_token, status, started_at)
+            VALUES ($1, $2, $3, $4, $4, $5, 'active', NOW())
             "#,
         )
         .bind(new_session_id)
         .bind(fixtures::TENANT_RESTAURANT)
         .bind(fixtures::UNIT_RESTAURANT_CENTRO)
-        .bind(fixtures::TABLE_03)
+        .bind(fixtures::TABLE_UNIT_SESSION)
         .bind(new_token)
         .execute(&pool)
         .await
@@ -516,29 +593,41 @@ mod lifecycle_tests {
         // Verificar que tokens são diferentes
         assert_ne!(old_token, new_token);
 
-        // Verificar que apenas nova sessão está ativa
-        let sessions: Vec<(Uuid, String, String)> = sqlx::query_as(
+        // Verificar que a nova sessão está ativa
+        let new_session: Option<(String, String)> = sqlx::query_as(
             r#"
-            SELECT id, session_token, status
+            SELECT session_token, status
             FROM table_sessions
-            WHERE table_id = $1
-            ORDER BY started_at DESC
+            WHERE id = $1
             "#,
         )
-        .bind(fixtures::TABLE_03)
-        .fetch_all(&pool)
+        .bind(new_session_id)
+        .fetch_optional(&pool)
         .await
         .expect("Query should succeed");
 
-        assert_eq!(sessions.len(), 2, "Should have 2 sessions (old + new)");
+        assert!(new_session.is_some(), "New session should exist");
+        let (token, status) = new_session.unwrap();
+        assert_eq!(token, new_token);
+        assert_eq!(status, "active");
 
-        let (_, token1, status1) = &sessions[0]; // Mais recente
-        let (_, token2, status2) = &sessions[1]; // Mais antiga
+        // Verificar que a sessão antiga continua fechada
+        let old_session: Option<(String, String)> = sqlx::query_as(
+            r#"
+            SELECT session_token, status
+            FROM table_sessions
+            WHERE id = $1
+            "#,
+        )
+        .bind(old_session_id)
+        .fetch_optional(&pool)
+        .await
+        .expect("Query should succeed");
 
-        assert_eq!(token1, new_token);
-        assert_eq!(status1, "active");
-        assert_eq!(token2, old_token);
-        assert_eq!(status2, "closed");
+        assert!(old_session.is_some(), "Old session should exist");
+        let (old_token_check, old_status) = old_session.unwrap();
+        assert_eq!(old_token_check, old_token);
+        assert_eq!(old_status, "closed");
     }
 }
 
@@ -557,8 +646,8 @@ mod constraint_tests {
         // Tentar criar sessão com token duplicado
         let result = sqlx::query(
             r#"
-            INSERT INTO table_sessions (tenant_id, unit_id, table_id, session_token, status, started_at)
-            VALUES ($1, $2, $3, $4, 'active', NOW())
+            INSERT INTO table_sessions (tenant_id, unit_id, table_id, original_table_id, session_token, status, started_at)
+            VALUES ($1, $2, $3, $3, $4, 'active', NOW())
             "#,
         )
         .bind(fixtures::TENANT_RESTAURANT)
@@ -579,8 +668,8 @@ mod constraint_tests {
         // Tentar criar sessão com status inválido
         let result = sqlx::query(
             r#"
-            INSERT INTO table_sessions (tenant_id, unit_id, table_id, session_token, status, started_at)
-            VALUES ($1, $2, $3, $4, $5, NOW())
+            INSERT INTO table_sessions (tenant_id, unit_id, table_id, original_table_id, session_token, status, started_at)
+            VALUES ($1, $2, $3, $3, $4, $5, NOW())
             "#,
         )
         .bind(fixtures::TENANT_RESTAURANT)
@@ -603,8 +692,8 @@ mod constraint_tests {
 
         let result = sqlx::query(
             r#"
-            INSERT INTO table_sessions (tenant_id, unit_id, table_id, session_token, status, started_at)
-            VALUES ($1, $2, $3, $4, 'active', NOW())
+            INSERT INTO table_sessions (tenant_id, unit_id, table_id, original_table_id, session_token, status, started_at)
+            VALUES ($1, $2, $3, $3, $4, 'active', NOW())
             "#,
         )
         .bind(fixtures::TENANT_RESTAURANT)
@@ -653,7 +742,7 @@ mod constraint_tests {
         .expect("Insert table");
 
         sqlx::query(
-            "INSERT INTO table_sessions (tenant_id, unit_id, table_id, session_token, status, started_at) VALUES ($1, $2, $3, 'token1', 'active', NOW())",
+            "INSERT INTO table_sessions (tenant_id, unit_id, table_id, original_table_id, session_token, status, started_at) VALUES ($1, $2, $3, $3, 'token1', 'active', NOW())",
         )
         .bind(tenant_id)
         .bind(unit_id)

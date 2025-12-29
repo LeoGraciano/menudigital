@@ -4,10 +4,10 @@
 //! Units belong to tenants and can be managed by tenant admins and managers.
 
 use axum::{
+    Json,
     extract::{Path, Query, State},
     http::StatusCode,
     response::IntoResponse,
-    Json,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -107,6 +107,7 @@ pub async fn create_unit_for_tenant(
 }
 
 /// List units for the authenticated user's tenant
+/// Admins see all units (active and inactive), employees see only active units by default
 pub async fn list_units(
     State(state): State<AppState>,
     auth_user: AuthUser,
@@ -119,7 +120,15 @@ pub async fn list_units(
     let limit = query.limit.unwrap_or(20).min(100);
     let offset = query.offset.unwrap_or(0);
 
-    if query.active_only.unwrap_or(false) {
+    // Funcionários só veem unidades ativas por padrão
+    // Admins veem todas, mas podem filtrar com active_only=true
+    let show_active_only = if auth_user.can_see_inactive() {
+        query.active_only.unwrap_or(false)
+    } else {
+        true // Funcionários sempre veem apenas ativas
+    };
+
+    if show_active_only {
         let units = unit_service::list_active_units(&state.pool, tenant_id).await?;
         let unit_responses: Vec<UnitResponse> = units.into_iter().map(UnitResponse::from).collect();
 

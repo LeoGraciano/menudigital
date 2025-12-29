@@ -196,12 +196,13 @@ mod crud_tests {
         let app = TestApp::new().await;
         let token = app.login_as_restaurant_admin().await;
 
+        // Usar TABLE_TEST_ACTIVATION que não tem sessão ativa e é dedicada para este teste
         let response = app
             .post_json_with_auth(
                 &format!(
                     "/api/v1/units/{}/tables/{}/deactivate",
                     fixtures::UNIT_RESTAURANT_CENTRO,
-                    fixtures::TABLE_03
+                    fixtures::TABLE_TEST_ACTIVATION
                 ),
                 json!({}),
                 &token,
@@ -1053,5 +1054,221 @@ mod response_structure_tests {
         // Should return the created table directly
         assert!(json.get("id").is_some(), "Response should have id");
         assert_eq!(json["number"], "T-RESPONSE-TEST");
+    }
+}
+
+// ============================================================================
+// Inactive State Tests - Role-based visibility
+// ============================================================================
+
+mod inactive_state_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_employee_cannot_see_inactive_tables() {
+        let app = TestApp::new().await;
+        // Funcionário (waiter) não deve ver mesas inativas
+        let token = app.login_as_restaurant_waiter().await;
+
+        let response = app
+            .get_with_auth(
+                &format!("/api/v1/units/{}/tables", fixtures::UNIT_RESTAURANT_CENTRO),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        let tables = json["tables"].as_array().unwrap();
+
+        // Verificar que nenhuma mesa inativa é retornada para funcionários
+        for table in tables {
+            assert_eq!(
+                table["is_active"], true,
+                "Inactive table should not be visible to employee: {:?}",
+                table
+            );
+        }
+
+        // Verificar que a mesa inativa NÃO está na lista
+        let inactive_found = tables
+            .iter()
+            .any(|t| t["id"] == fixtures::TABLE_INACTIVE.to_string());
+        assert!(
+            !inactive_found,
+            "TABLE_INACTIVE should not be visible to employee"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_admin_can_see_inactive_tables() {
+        let app = TestApp::new().await;
+        // Admin deve ver todas as mesas, incluindo inativas
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .get_with_auth(
+                &format!("/api/v1/units/{}/tables", fixtures::UNIT_RESTAURANT_CENTRO),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        let tables = json["tables"].as_array().unwrap();
+
+        // Verificar que a mesa inativa está na lista para admin
+        let inactive_found = tables
+            .iter()
+            .any(|t| t["id"] == fixtures::TABLE_INACTIVE.to_string());
+        assert!(inactive_found, "TABLE_INACTIVE should be visible to admin");
+    }
+
+    #[tokio::test]
+    async fn test_admin_can_filter_active_only() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Admin pode filtrar para ver apenas mesas ativas
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables?is_active=true",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        let tables = json["tables"].as_array().unwrap();
+
+        // Verificar que nenhuma mesa inativa é retornada com filtro
+        for table in tables {
+            assert_eq!(
+                table["is_active"], true,
+                "Inactive table should not be in is_active=true listing: {:?}",
+                table
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_get_inactive_table_by_id_succeeds() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Admin deve conseguir ver mesa inativa por ID
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fixtures::TABLE_INACTIVE
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert_eq!(json["is_active"], false);
+    }
+
+    #[tokio::test]
+    async fn test_cannot_create_session_on_inactive_table() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Tentar criar sessão em mesa inativa
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/sessions",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fixtures::TABLE_INACTIVE
+                ),
+                json!({
+                    "guests_count": 4
+                }),
+                &token,
+            )
+            .await;
+
+        // Deve falhar - mesa inativa não aceita novas sessões
+        assert!(
+            response.status == StatusCode::BAD_REQUEST
+                || response.status == StatusCode::CONFLICT
+                || response.status == StatusCode::UNPROCESSABLE_ENTITY,
+            "Expected 400/409/422 for inactive table, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_cannot_transfer_session_to_inactive_table() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Tentar transferir sessão ativa para mesa inativa
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/sessions/{}/transfer-table",
+                    fixtures::SESSION_ACTIVE
+                ),
+                json!({
+                    "new_table_id": fixtures::TABLE_INACTIVE.to_string()
+                }),
+                &token,
+            )
+            .await;
+
+        // Deve falhar - mesa inativa não pode receber transferências
+        assert!(
+            response.status == StatusCode::BAD_REQUEST
+                || response.status == StatusCode::CONFLICT
+                || response.status == StatusCode::UNPROCESSABLE_ENTITY,
+            "Expected 400/409/422 for transfer to inactive table, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_activate_inactive_table() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Ativar mesa inativa
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/activate",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fixtures::TABLE_INACTIVE
+                ),
+                json!({}),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert_eq!(json["is_active"], true);
+
+        // Restaurar estado original
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/tables/{}/deactivate",
+                fixtures::UNIT_RESTAURANT_CENTRO,
+                fixtures::TABLE_INACTIVE
+            ),
+            json!({}),
+            &token,
+        )
+        .await;
     }
 }

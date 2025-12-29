@@ -8,26 +8,31 @@ use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
 
-/// Valida se unit pertence ao tenant (seguranca multi-tenant)
+/// Valida se unit pertence ao tenant E está ativa (seguranca multi-tenant)
 ///
 /// CRITICAL: Esta validacao DEVE ser chamada em TODA operacao que recebe
 /// unit_id como parametro para garantir isolamento entre tenants.
+/// Retorna 404 se a unidade não existe, não pertence ao tenant ou está inativa.
 pub async fn validate_unit_belongs_to_tenant(
     pool: &PgPool,
     unit_id: Uuid,
     tenant_id: Uuid,
 ) -> AppResult<()> {
-    let exists: Option<(Uuid,)> =
-        sqlx::query_as("SELECT id FROM units WHERE id = $1 AND tenant_id = $2")
+    let result: Option<(Uuid, bool)> =
+        sqlx::query_as("SELECT id, is_active FROM units WHERE id = $1 AND tenant_id = $2")
             .bind(unit_id)
             .bind(tenant_id)
             .fetch_optional(pool)
             .await?;
 
-    if exists.is_none() {
-        return Err(AppError::Forbidden(
-            "Unidade não pertence ao seu tenant".to_string(),
-        ));
+    match result {
+        None => {
+            return Err(AppError::NotFound("Unit not found".to_string()));
+        }
+        Some((_, is_active)) if !is_active => {
+            return Err(AppError::NotFound("Unit not found".to_string()));
+        }
+        _ => {}
     }
 
     Ok(())

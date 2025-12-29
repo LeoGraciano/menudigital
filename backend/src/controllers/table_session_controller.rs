@@ -32,7 +32,7 @@ use crate::models::table_session::{
     TransferSessionResponse, UpdateSessionStatusRequest, UpdateSessionStatusResponse,
 };
 use crate::routes::AppState;
-use crate::services::table_session_service;
+use crate::services::{table_session_service, unit_service};
 
 /// POST /units/{unit_id}/tables/{table_id}/sessions
 /// Abre uma nova sessão na mesa
@@ -46,6 +46,9 @@ pub async fn create_session(
     auth.require_staff()?;
 
     let tenant_id = auth.require_tenant_id()?;
+
+    // Verificar se a unit existe e está ativa (retorna 404 se inativa)
+    unit_service::get_active_unit_by_id(&state.pool, tenant_id, unit_id).await?;
 
     let response =
         table_session_service::create_session(&state.pool, tenant_id, unit_id, table_id, request)

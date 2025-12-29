@@ -85,6 +85,7 @@ pub async fn create_category(
 
 /// GET /api/v1/categories
 /// List all categories
+/// Admins veem todas as categorias, funcionários veem apenas categorias ativas
 pub async fn list_categories(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -95,7 +96,13 @@ pub async fn list_categories(
         .ok_or_else(|| AppError::Forbidden("Tenant context required".to_string()))?;
 
     let lang = query.lang.as_deref().unwrap_or("pt");
-    let active_only = query.active_only.unwrap_or(false);
+
+    // Funcionários só veem categorias ativas
+    let active_only = if auth.can_see_inactive() {
+        query.active_only.unwrap_or(false)
+    } else {
+        true
+    };
 
     // Filter by tag if provided
     let categories = if let Some(tag_id) = query.tag_id {
@@ -143,6 +150,7 @@ pub async fn get_category(
 
 /// GET /api/v1/categories/:id/subcategories
 /// Get subcategories of a category
+/// Admins veem todas, funcionários veem apenas ativas
 pub async fn get_subcategories(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -154,7 +162,14 @@ pub async fn get_subcategories(
         .ok_or_else(|| AppError::Forbidden("Tenant context required".to_string()))?;
 
     let lang = query.lang.as_deref().unwrap_or("pt");
-    let active_only = query.active_only.unwrap_or(false);
+
+    // Funcionários só veem subcategorias ativas
+    let active_only = if auth.can_see_inactive() {
+        query.active_only.unwrap_or(false)
+    } else {
+        true
+    };
+
     let subcategories =
         category_service::list_subcategories(&state.pool, id, tenant_id, active_only).await?;
 

@@ -29,7 +29,24 @@ for arg in "$@"; do
     esac
 done
 
-# Cleanup function
+# Full cleanup function - removes container and temp files only (preserves images)
+full_cleanup() {
+    echo -e "${YELLOW}Performing full cleanup...${NC}"
+
+    # Stop container if running
+    docker stop ${CONTAINER_NAME} 2>/dev/null || true
+
+    # Remove container (force)
+    docker rm -f ${CONTAINER_NAME} 2>/dev/null || true
+
+    # Prune temporary resources (stopped containers, unused networks, build cache)
+    # Does NOT remove images to avoid re-downloading postgres:16-alpine
+    docker system prune -f 2>/dev/null || true
+
+    echo -e "${GREEN}Full cleanup complete${NC}"
+}
+
+# Cleanup function for exit
 cleanup() {
     if [ "$KEEP_ALIVE" = true ]; then
         echo -e "${YELLOW}Keeping container alive (--keep-alive)${NC}"
@@ -37,23 +54,19 @@ cleanup() {
         echo -e "${YELLOW}Connection: postgres://${DB_USER}:${DB_PASSWORD}@localhost:${DB_PORT}/${DB_NAME}${NC}"
         echo -e "${YELLOW}To stop: docker stop ${CONTAINER_NAME} && docker rm ${CONTAINER_NAME}${NC}"
     else
-        echo -e "${YELLOW}Cleaning up...${NC}"
-        docker stop ${CONTAINER_NAME} 2>/dev/null || true
-        docker rm ${CONTAINER_NAME} 2>/dev/null || true
-        echo -e "${GREEN}Cleanup complete${NC}"
+        full_cleanup
     fi
 }
 
-# Trap to ensure cleanup on exit
-trap cleanup EXIT
+# Trap to ensure cleanup on exit (including errors and interrupts)
+trap cleanup EXIT INT TERM
 
 echo -e "${YELLOW}Starting test environment...${NC}"
 
-# Stop and remove existing container if exists
-docker stop ${CONTAINER_NAME} 2>/dev/null || true
-docker rm ${CONTAINER_NAME} 2>/dev/null || true
+# ALWAYS clean up before starting to ensure fresh state
+full_cleanup
 
-# Start PostgreSQL container
+# Start PostgreSQL container with tmpfs for ephemeral data
 echo -e "${YELLOW}Starting PostgreSQL container...${NC}"
 docker run -d \
     --name ${CONTAINER_NAME} \
@@ -66,7 +79,14 @@ docker run -d \
 
 # Wait for PostgreSQL to be ready
 echo -e "${YELLOW}Waiting for PostgreSQL to be ready...${NC}"
+MAX_RETRIES=30
+RETRY_COUNT=0
 until docker exec ${CONTAINER_NAME} pg_isready -U ${DB_USER} -d ${DB_NAME} > /dev/null 2>&1; do
+    RETRY_COUNT=$((RETRY_COUNT + 1))
+    if [ $RETRY_COUNT -ge $MAX_RETRIES ]; then
+        echo -e "${RED}PostgreSQL failed to start after ${MAX_RETRIES} attempts${NC}"
+        exit 1
+    fi
     sleep 1
 done
 echo -e "${GREEN}PostgreSQL is ready${NC}"

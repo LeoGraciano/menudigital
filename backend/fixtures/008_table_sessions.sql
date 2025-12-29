@@ -408,3 +408,87 @@ ON CONFLICT (id) DO UPDATE SET
 -- Atualizar Mesa B01 para occupied
 UPDATE tables SET status = 'occupied', updated_at = NOW()
 WHERE id = 'aabb3333-3333-3333-3333-000000000005';
+
+-- ============================================================================
+-- SESSÕES DEDICADAS PARA TESTES DE UNIDADE (table_session_tests.rs)
+-- Estas sessões NÃO devem ser modificadas por testes HTTP
+-- ============================================================================
+
+-- Sessão AWAITING_PAYMENT dedicada para testes de unidade (TABLE_UNIT_LIFECYCLE)
+INSERT INTO table_sessions (
+    id, tenant_id, unit_id, table_id, original_table_id,
+    session_token, status,
+    guests_count, customer_name, notes,
+    started_at, created_at, updated_at
+)
+VALUES (
+    'eeee1111-1111-1111-1111-000000000020',
+    '11111111-1111-1111-1111-111111111111',
+    'aaaa1111-1111-1111-1111-111111111111',
+    'aabb1111-1111-1111-1111-000000000013',  -- TABLE_UNIT_LIFECYCLE
+    'aabb1111-1111-1111-1111-000000000013',
+    'unit_test_awaiting_token_xyz789',
+    'awaiting_payment',
+    2,
+    'Unit Test Awaiting',
+    'Sessão dedicada para testes de unidade',
+    NOW() - INTERVAL '1 hour',
+    NOW() - INTERVAL '1 hour',
+    NOW() - INTERVAL '5 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    tenant_id = EXCLUDED.tenant_id,
+    unit_id = EXCLUDED.unit_id,
+    table_id = EXCLUDED.table_id,
+    original_table_id = EXCLUDED.original_table_id,
+    session_token = EXCLUDED.session_token,
+    status = EXCLUDED.status,
+    guests_count = EXCLUDED.guests_count,
+    customer_name = EXCLUDED.customer_name,
+    notes = EXCLUDED.notes,
+    started_at = EXCLUDED.started_at,
+    updated_at = NOW();
+
+-- Atualizar TABLE_UNIT_LIFECYCLE para occupied
+UPDATE tables SET status = 'occupied', updated_at = NOW()
+WHERE id = 'aabb1111-1111-1111-1111-000000000013';
+
+-- Sessão ATIVA dedicada para testes de unidade (TABLE_UNIT_ACTIVE_SESSION)
+-- Esta sessão NÃO deve ser modificada por testes HTTP
+INSERT INTO table_sessions (
+    id, tenant_id, unit_id, table_id, original_table_id,
+    session_token, status,
+    guests_count, customer_name, notes,
+    started_at, created_at, updated_at
+)
+VALUES (
+    'eeee1111-1111-1111-1111-000000000021',
+    '11111111-1111-1111-1111-111111111111',
+    'aaaa1111-1111-1111-1111-111111111111',
+    'aabb1111-1111-1111-1111-000000000014',  -- TABLE_UNIT_ACTIVE_SESSION
+    'aabb1111-1111-1111-1111-000000000014',
+    'unit_test_active_token_abc123xyz',
+    'active',
+    2,
+    'Unit Test Active Session',
+    'Sessão dedicada para testes de unidade - NÃO MODIFICAR',
+    NOW() - INTERVAL '30 minutes',
+    NOW() - INTERVAL '30 minutes',
+    NOW() - INTERVAL '30 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    tenant_id = EXCLUDED.tenant_id,
+    unit_id = EXCLUDED.unit_id,
+    table_id = EXCLUDED.table_id,
+    original_table_id = EXCLUDED.original_table_id,
+    session_token = EXCLUDED.session_token,
+    status = EXCLUDED.status,
+    guests_count = EXCLUDED.guests_count,
+    customer_name = EXCLUDED.customer_name,
+    notes = EXCLUDED.notes,
+    started_at = EXCLUDED.started_at,
+    updated_at = NOW();
+
+-- Atualizar TABLE_UNIT_ACTIVE_SESSION para occupied
+UPDATE tables SET status = 'occupied', updated_at = NOW()
+WHERE id = 'aabb1111-1111-1111-1111-000000000014';

@@ -18,6 +18,7 @@ mod common;
 use axum::http::StatusCode;
 use common::{TestApp, fixtures};
 use serde_json::{Value, json};
+use serial_test::serial;
 
 // ============================================================================
 // SESSION TAB TESTS (Restaurant Model)
@@ -62,9 +63,10 @@ mod session_tab_tests {
         let token = app.login_as_restaurant_admin().await;
 
         // Criar tab apenas com customer_name (campos opcionais vazios)
+        // Usa SESSION_ANONYMOUS para evitar conflito com test_create_session_tab que usa SESSION_ACTIVE
         let response = app
             .post_json_with_auth(
-                &format!("/api/v1/sessions/{}/tabs", fixtures::SESSION_ACTIVE),
+                &format!("/api/v1/sessions/{}/tabs", fixtures::SESSION_ANONYMOUS),
                 json!({
                     "customer_name": "Cliente Mínimo"
                 }),
@@ -142,6 +144,7 @@ mod standalone_tab_tests {
     use super::*;
 
     #[tokio::test]
+    #[serial]
     async fn test_create_standalone_tab() {
         let app = TestApp::new().await;
         let token = app.login_as_pub_admin().await;
@@ -172,6 +175,7 @@ mod standalone_tab_tests {
     }
 
     #[tokio::test]
+    #[serial]
     async fn test_create_standalone_tab_with_table() {
         let app = TestApp::new().await;
         let token = app.login_as_pub_admin().await;

@@ -102,3 +102,19 @@ ON CONFLICT (id) DO UPDATE SET name_pt = EXCLUDED.name_pt, name_en = EXCLUDED.na
 INSERT INTO menu_items (id, tenant_id, category_id, internal_code, name_pt, name_en, description_pt, price, prep_time_minutes, is_available, display_order, destination)
 VALUES ('1a222222-2222-2222-2222-000000000009', '22222222-2222-2222-2222-222222222222', 'ca222222-2222-2222-2222-000000000003', 'WHI003', 'Redbreast 12', 'Redbreast 12', 'Dose 50ml', 48.90, 1, true, 3, 'bar')
 ON CONFLICT (id) DO UPDATE SET name_pt = EXCLUDED.name_pt, name_en = EXCLUDED.name_en, description_pt = EXCLUDED.description_pt, price = EXCLUDED.price, prep_time_minutes = EXCLUDED.prep_time_minutes, is_available = EXCLUDED.is_available, display_order = EXCLUDED.display_order, destination = EXCLUDED.destination, updated_at = NOW();
+
+-- ============================================================================
+-- ITENS INATIVOS E INDISPONÍVEIS (para testes de bloqueio de operações)
+-- ============================================================================
+
+-- Item INDISPONÍVEL (is_available = false) - existe mas temporariamente sem estoque
+-- Pode ser reativado a qualquer momento
+INSERT INTO menu_items (id, tenant_id, category_id, internal_code, name_pt, name_en, description_pt, price, prep_time_minutes, is_available, display_order, destination)
+VALUES ('1a111111-1111-1111-1111-000000000098', '11111111-1111-1111-1111-111111111111', 'ca111111-1111-1111-1111-000000000002', 'PRI098', 'Lagosta Thermidor', 'Lobster Thermidor', 'Lagosta gratinada - ESGOTADO', 189.90, 35, false, 98, 'kitchen')
+ON CONFLICT (id) DO UPDATE SET name_pt = EXCLUDED.name_pt, name_en = EXCLUDED.name_en, description_pt = EXCLUDED.description_pt, price = EXCLUDED.price, prep_time_minutes = EXCLUDED.prep_time_minutes, is_available = EXCLUDED.is_available, display_order = EXCLUDED.display_order, destination = EXCLUDED.destination, updated_at = NOW();
+
+-- Item em CATEGORIA INATIVA - item ativo mas categoria está desativada
+-- Não deve aparecer no cardápio porque a categoria está inativa
+INSERT INTO menu_items (id, tenant_id, category_id, internal_code, name_pt, name_en, description_pt, price, prep_time_minutes, is_available, display_order, destination)
+VALUES ('1a111111-1111-1111-1111-000000000099', '11111111-1111-1111-1111-111111111111', 'ca111111-1111-1111-1111-000000000099', 'OLD001', 'Prato Descontinuado', 'Discontinued Dish', 'Item do menu antigo - nao disponivel', 99.90, 30, true, 1, 'kitchen')
+ON CONFLICT (id) DO UPDATE SET name_pt = EXCLUDED.name_pt, name_en = EXCLUDED.name_en, description_pt = EXCLUDED.description_pt, price = EXCLUDED.price, prep_time_minutes = EXCLUDED.prep_time_minutes, is_available = EXCLUDED.is_available, display_order = EXCLUDED.display_order, destination = EXCLUDED.destination, updated_at = NOW();

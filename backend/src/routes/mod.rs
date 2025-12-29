@@ -1,8 +1,9 @@
-use axum::Router;
+use axum::{Router, middleware};
 use sqlx::PgPool;
 use std::sync::Arc;
 
 use crate::config::Config;
+use crate::middleware::{IdempotencyCache, idempotency_middleware};
 
 mod areas;
 mod auth;
@@ -24,6 +25,7 @@ mod users;
 pub struct AppState {
     pub pool: PgPool,
     pub config: Arc<Config>,
+    pub idempotency_cache: Arc<IdempotencyCache>,
 }
 
 impl AppState {
@@ -31,16 +33,14 @@ impl AppState {
         Self {
             pool,
             config: Arc::new(config),
+            idempotency_cache: Arc::new(IdempotencyCache::new()),
         }
     }
 }
 
-pub fn api_routes() -> Router<AppState> {
-    Router::new()
-        .merge(health::routes())
-        .nest("/auth", auth::routes())
-        // Public invite routes (no auth)
-        .nest("/invites", invites::public_routes())
+pub fn api_routes(idempotency_cache: Arc<IdempotencyCache>) -> Router<AppState> {
+    // Routes that need idempotency protection (mutating operations)
+    let protected_routes = Router::new()
         // Admin routes (Super Admin)
         .nest("/admin/tenants", tenants::routes())
         .nest("/admin/tenants/{tenant_id}/units", units::admin_routes())
@@ -74,4 +74,17 @@ pub fn api_routes() -> Router<AppState> {
         )
         .nest("/menu-items", menu_items::routes())
         .nest("/tags", tags::routes())
+        // Apply idempotency middleware to all protected routes
+        .layer(middleware::from_fn_with_state(
+            idempotency_cache,
+            idempotency_middleware,
+        ));
+
+    // Combine with routes that don't need idempotency protection
+    Router::new()
+        .merge(health::routes())
+        .nest("/auth", auth::routes())
+        // Public invite routes (no auth)
+        .nest("/invites", invites::public_routes())
+        .merge(protected_routes)
 }

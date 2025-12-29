@@ -48,6 +48,16 @@ pub mod fixtures {
     pub const TENANT_RESTAURANT: Uuid = Uuid::from_u128(0x11111111_1111_1111_1111_111111111111);
     pub const TENANT_PUB: Uuid = Uuid::from_u128(0x22222222_2222_2222_2222_222222222222);
     pub const TENANT_HYBRID: Uuid = Uuid::from_u128(0x33333333_3333_3333_3333_333333333333);
+    // Tenant SUSPENSO - comportamento diferenciado por role
+    // tenant_admin: PODE acessar (relatórios, situação da conta)
+    // employee/waiter/etc: NÃO pode acessar (operacional) - retorna 404
+    pub const TENANT_SUSPENDED: Uuid = Uuid::from_u128(0x99999999_9999_9999_9999_999999999999);
+    pub const USER_SUSPENDED_TENANT_ADMIN: Uuid =
+        Uuid::from_u128(0x99999999_0000_0000_0000_000000000001);
+    pub const USER_SUSPENDED_TENANT_EMPLOYEE: Uuid =
+        Uuid::from_u128(0x99999999_0000_0000_0000_000000000002);
+    pub const EMAIL_SUSPENDED_TENANT_ADMIN: &str = "admin@suspenso.com";
+    pub const EMAIL_SUSPENDED_TENANT_EMPLOYEE: &str = "funcionario@suspenso.com";
 
     // Units
     pub const UNIT_RESTAURANT_CENTRO: Uuid =
@@ -55,6 +65,10 @@ pub mod fixtures {
     pub const UNIT_RESTAURANT_SHOPPING: Uuid =
         Uuid::from_u128(0xaaaa2222_2222_2222_2222_222222222222);
     pub const UNIT_PUB: Uuid = Uuid::from_u128(0xbbbb1111_1111_1111_1111_111111111111);
+    // Unit do TENANT_SUSPENDED - para testes de bloqueio por tenant suspenso
+    pub const UNIT_SUSPENDED_TENANT: Uuid = Uuid::from_u128(0xdddd9999_9999_9999_9999_999999999999);
+    // Unit INATIVA - para testes de bloqueio de operações
+    pub const UNIT_INACTIVE: Uuid = Uuid::from_u128(0xaaaa9999_9999_9999_9999_999999999999);
 
     // Users - Platform
     pub const USER_SUPER_ADMIN: Uuid = Uuid::from_u128(0x00000000_0000_0000_0000_000000000001);
@@ -96,6 +110,16 @@ pub mod fixtures {
     // Tables - Bar
     pub const TABLE_BAR1: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000009);
     pub const TABLE_BAR2: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_00000000000a);
+    // Table dedicada para testes de ativação/desativação (sem sessão)
+    pub const TABLE_TEST_ACTIVATION: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000011);
+    // Tables dedicadas para testes de unidade de sessão (sem sessão)
+    pub const TABLE_UNIT_SESSION: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000012);
+    pub const TABLE_UNIT_LIFECYCLE: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000013);
+    // Table dedicada para testes de sessão ativa (COM sessão ativa - NÃO MODIFICAR)
+    pub const TABLE_UNIT_ACTIVE_SESSION: Uuid =
+        Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000014);
+    // Table INATIVA - para testes de bloqueio de operações
+    pub const TABLE_INACTIVE: Uuid = Uuid::from_u128(0xaabb1111_1111_1111_1111_000000000099);
 
     // Table QR Hashes
     pub const TABLE_01_HASH: &str = "qr_table_01_abc123";
@@ -111,6 +135,8 @@ pub mod fixtures {
     pub const AREA_MAIN_HALL: Uuid = Uuid::from_u128(0xccdd2222_2222_2222_2222_000000000002);
     pub const AREA_VIP: Uuid = Uuid::from_u128(0xccdd2222_2222_2222_2222_000000000003);
     pub const AREA_DANCE_FLOOR: Uuid = Uuid::from_u128(0xccdd2222_2222_2222_2222_000000000004);
+    // Area INATIVA - para testes de bloqueio de operações
+    pub const AREA_INACTIVE: Uuid = Uuid::from_u128(0xccdd2222_2222_2222_2222_000000000099);
 
     // Unit - Hybrid (GastroBar)
     pub const UNIT_HYBRID: Uuid = Uuid::from_u128(0xcccc1111_1111_1111_1111_111111111111);
@@ -138,6 +164,12 @@ pub mod fixtures {
     // Dedicated sessions for isolated tests
     pub const SESSION_FOR_TRANSFER: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000010);
     pub const SESSION_FOR_STATUS: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000011);
+    // Dedicated session for unit tests (not modified by HTTP tests)
+    pub const SESSION_UNIT_AWAITING: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000020);
+    pub const SESSION_TOKEN_UNIT_AWAITING: &str = "unit_test_awaiting_token_xyz789";
+    // Dedicated ACTIVE session for unit tests (not modified by HTTP tests)
+    pub const SESSION_UNIT_ACTIVE: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000021);
+    pub const SESSION_TOKEN_UNIT_ACTIVE: &str = "unit_test_active_token_abc123xyz";
 
     // Sessions - GastroBar (Hybrid - tenant 33333...)
     pub const SESSION_GASTRO_G01: Uuid = Uuid::from_u128(0xeeee3333_3333_3333_3333_000000000001);
@@ -250,6 +282,8 @@ pub mod fixtures {
     pub const CATEGORY_PUB_DRINKS: Uuid = Uuid::from_u128(0xca222222_2222_2222_2222_000000000004);
     pub const CATEGORY_PUB_SEM_ALCOOL: Uuid =
         Uuid::from_u128(0xca222222_2222_2222_2222_000000000005);
+    // Category INATIVA - para testes de bloqueio de operações
+    pub const CATEGORY_INACTIVE: Uuid = Uuid::from_u128(0xca111111_1111_1111_1111_000000000099);
 
     // Menu Items - Restaurant (Entradas)
     pub const ITEM_BOLINHO_BACALHAU: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_000000000001);
@@ -289,6 +323,13 @@ pub mod fixtures {
     pub const ITEM_PUB_JAMESON: Uuid = Uuid::from_u128(0x1a222222_2222_2222_2222_000000000007);
     pub const ITEM_PUB_BUSHMILLS: Uuid = Uuid::from_u128(0x1a222222_2222_2222_2222_000000000008);
     pub const ITEM_PUB_REDBREAST: Uuid = Uuid::from_u128(0x1a222222_2222_2222_2222_000000000009);
+
+    // Menu Items INATIVOS/INDISPONÍVEIS - para testes de bloqueio de operações
+    // Item indisponível (is_available = false) - temporariamente sem estoque
+    pub const ITEM_UNAVAILABLE: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_000000000098);
+    // Item em categoria inativa - item ativo mas categoria desativada
+    pub const ITEM_IN_INACTIVE_CATEGORY: Uuid =
+        Uuid::from_u128(0x1a111111_1111_1111_1111_000000000099);
 }
 
 // ============================================================================
@@ -297,7 +338,6 @@ pub mod fixtures {
 
 use menudigital_backend::config::Config;
 use menudigital_backend::routes::{AppState, api_routes};
-use std::sync::Arc;
 
 /// Test application wrapper for HTTP testing
 pub struct TestApp {
@@ -323,7 +363,7 @@ impl TestApp {
         let app_state = AppState::new(pool.clone(), config);
 
         let router = Router::new()
-            .nest("/api/v1", api_routes())
+            .nest("/api/v1", api_routes(app_state.idempotency_cache.clone()))
             .with_state(app_state);
 
         Self { router, pool }
@@ -500,6 +540,28 @@ impl TestApp {
         self.login(fixtures::EMAIL_RESTAURANT_WAITER, fixtures::TEST_PASSWORD)
             .await
             .expect("Failed to login as restaurant waiter")
+    }
+
+    /// Login as suspended tenant admin (tenant está suspenso, usuário ativo)
+    /// tenant_admin PODE acessar mesmo com tenant suspenso (ver relatórios, situação da conta)
+    pub async fn login_as_suspended_tenant_admin(&self) -> String {
+        self.login(
+            fixtures::EMAIL_SUSPENDED_TENANT_ADMIN,
+            fixtures::TEST_PASSWORD,
+        )
+        .await
+        .expect("Failed to login as suspended tenant admin")
+    }
+
+    /// Login as suspended tenant employee (tenant está suspenso, usuário ativo)
+    /// Funcionários NÃO podem acessar com tenant suspenso - retorna 404
+    pub async fn login_as_suspended_tenant_employee(&self) -> String {
+        self.login(
+            fixtures::EMAIL_SUSPENDED_TENANT_EMPLOYEE,
+            fixtures::TEST_PASSWORD,
+        )
+        .await
+        .expect("Failed to login as suspended tenant employee")
     }
 }
 

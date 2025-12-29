@@ -384,6 +384,40 @@ pub async fn find_featured(pool: &PgPool, tenant_id: Uuid) -> AppResult<Vec<Menu
     Ok(items)
 }
 
+/// List featured menu items with availability filter
+/// available_only=true: only available items, available_only=false: all featured items
+pub async fn find_featured_filtered(
+    pool: &PgPool,
+    tenant_id: Uuid,
+    available_only: bool,
+) -> AppResult<Vec<MenuItem>> {
+    let items = if available_only {
+        sqlx::query_as::<_, MenuItem>(
+            r#"
+            SELECT * FROM menu_items
+            WHERE tenant_id = $1 AND is_featured = true AND is_available = true
+            ORDER BY display_order ASC, name_pt ASC
+            "#,
+        )
+        .bind(tenant_id)
+        .fetch_all(pool)
+        .await?
+    } else {
+        sqlx::query_as::<_, MenuItem>(
+            r#"
+            SELECT * FROM menu_items
+            WHERE tenant_id = $1 AND is_featured = true
+            ORDER BY display_order ASC, name_pt ASC
+            "#,
+        )
+        .bind(tenant_id)
+        .fetch_all(pool)
+        .await?
+    };
+
+    Ok(items)
+}
+
 /// List menu items by destination (kitchen, bar, both)
 pub async fn find_by_destination(
     pool: &PgPool,
@@ -636,6 +670,50 @@ pub async fn search(
     .bind(limit)
     .fetch_all(pool)
     .await?;
+
+    Ok(items)
+}
+
+/// Search menu items by name with availability filter
+pub async fn search_filtered(
+    pool: &PgPool,
+    tenant_id: Uuid,
+    search_term: &str,
+    limit: i64,
+    available_only: bool,
+) -> AppResult<Vec<MenuItem>> {
+    let items = if available_only {
+        sqlx::query_as::<_, MenuItem>(
+            r#"
+            SELECT * FROM menu_items
+            WHERE tenant_id = $1
+            AND (name_pt ILIKE $2 OR name_en ILIKE $2 OR internal_code ILIKE $2)
+            AND is_available = true
+            ORDER BY display_order ASC, name_pt ASC
+            LIMIT $3
+            "#,
+        )
+        .bind(tenant_id)
+        .bind(format!("%{}%", search_term))
+        .bind(limit)
+        .fetch_all(pool)
+        .await?
+    } else {
+        sqlx::query_as::<_, MenuItem>(
+            r#"
+            SELECT * FROM menu_items
+            WHERE tenant_id = $1
+            AND (name_pt ILIKE $2 OR name_en ILIKE $2 OR internal_code ILIKE $2)
+            ORDER BY display_order ASC, name_pt ASC
+            LIMIT $3
+            "#,
+        )
+        .bind(tenant_id)
+        .bind(format!("%{}%", search_term))
+        .bind(limit)
+        .fetch_all(pool)
+        .await?
+    };
 
     Ok(items)
 }

@@ -228,6 +228,24 @@ pub async fn slug_exists(pool: &PgPool, slug: &str, exclude_id: Option<Uuid>) ->
     Ok(exists.0)
 }
 
+/// Verifica se o tenant está ativo (status = 'active' ou 'trial')
+/// Retorna true se o tenant existe E está operacional
+pub async fn is_active(pool: &PgPool, id: Uuid) -> AppResult<bool> {
+    let result: Option<(bool,)> = sqlx::query_as(
+        r#"
+        SELECT status IN ('active', 'trial') as is_active
+        FROM tenants
+        WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    // Se não encontrou o tenant, retorna false
+    Ok(result.map(|(active,)| active).unwrap_or(false))
+}
+
 pub async fn cnpj_exists(pool: &PgPool, cnpj: &str, exclude_id: Option<Uuid>) -> AppResult<bool> {
     let exists: (bool,) = match exclude_id {
         Some(id) => {

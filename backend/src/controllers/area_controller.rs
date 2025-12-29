@@ -23,7 +23,7 @@ use crate::error::AppResult;
 use crate::middleware::AuthUser;
 use crate::models::area::{Area, AreaFilters, CreateAreaRequest, UpdateAreaRequest};
 use crate::routes::AppState;
-use crate::services::area_service;
+use crate::services::{area_service, unit_service};
 
 /// POST /units/{unit_id}/areas
 /// Cria uma nova área
@@ -35,6 +35,9 @@ pub async fn create_area(
 ) -> AppResult<(StatusCode, Json<Area>)> {
     auth.require_manager()?;
     let tenant_id = auth.require_tenant_id()?;
+
+    // Verificar se a unit existe e está ativa (retorna 404 se inativa)
+    unit_service::get_active_unit_by_id(&state.pool, tenant_id, unit_id).await?;
 
     let area = area_service::create_area(&state.pool, tenant_id, unit_id, request).await?;
 

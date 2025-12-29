@@ -187,6 +187,15 @@ pub async fn list_featured_items(pool: &PgPool, tenant_id: Uuid) -> AppResult<Ve
     menu_item_repository::find_featured(pool, tenant_id).await
 }
 
+/// List featured menu items with availability filter
+pub async fn list_featured_items_filtered(
+    pool: &PgPool,
+    tenant_id: Uuid,
+    available_only: bool,
+) -> AppResult<Vec<MenuItem>> {
+    menu_item_repository::find_featured_filtered(pool, tenant_id, available_only).await
+}
+
 /// Search menu items
 pub async fn search_menu_items(
     pool: &PgPool,
@@ -201,6 +210,30 @@ pub async fn search_menu_items(
     }
 
     menu_item_repository::search(pool, tenant_id, search_term, limit.min(50)).await
+}
+
+/// Search menu items with availability filter
+pub async fn search_menu_items_filtered(
+    pool: &PgPool,
+    tenant_id: Uuid,
+    search_term: &str,
+    limit: i64,
+    available_only: bool,
+) -> AppResult<Vec<MenuItem>> {
+    if search_term.trim().is_empty() {
+        return Err(AppError::Validation(
+            "Search term cannot be empty".to_string(),
+        ));
+    }
+
+    menu_item_repository::search_filtered(
+        pool,
+        tenant_id,
+        search_term,
+        limit.min(50),
+        available_only,
+    )
+    .await
 }
 
 /// Update a menu item (returns item with tags)

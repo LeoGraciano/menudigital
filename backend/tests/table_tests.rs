@@ -369,12 +369,13 @@ mod repository_tests {
         let pool = setup_test_db().await;
         load_fixtures(&pool).await;
 
-        let old_hash = fixtures::TABLE_01_HASH;
+        // Usar TABLE_TEST_ACTIVATION que é dedicada para testes e não afeta outros testes
+        let old_hash = "qr_table_test1_abc789"; // Hash original da TABLE_TEST_ACTIVATION
         let new_hash = "new_regenerated_qr_hash_xyz789";
 
         // Regenerate QR hash
         sqlx::query("UPDATE tables SET qr_code_hash = $2, updated_at = NOW() WHERE id = $1")
-            .bind(fixtures::TABLE_01)
+            .bind(fixtures::TABLE_TEST_ACTIVATION)
             .bind(new_hash)
             .execute(&pool)
             .await
@@ -382,21 +383,13 @@ mod repository_tests {
 
         // Verify new hash
         let (qr_hash,): (String,) = sqlx::query_as("SELECT qr_code_hash FROM tables WHERE id = $1")
-            .bind(fixtures::TABLE_01)
+            .bind(fixtures::TABLE_TEST_ACTIVATION)
             .fetch_one(&pool)
             .await
             .expect("Query should succeed");
 
         assert_eq!(qr_hash, new_hash);
         assert_ne!(qr_hash, old_hash);
-
-        // Restore original hash
-        sqlx::query("UPDATE tables SET qr_code_hash = $2 WHERE id = $1")
-            .bind(fixtures::TABLE_01)
-            .bind(old_hash)
-            .execute(&pool)
-            .await
-            .expect("Restore should succeed");
     }
 }
 
@@ -644,8 +637,8 @@ mod business_logic_tests {
         // Create active session
         sqlx::query(
             r#"
-            INSERT INTO table_sessions (tenant_id, unit_id, table_id, session_token, status)
-            VALUES ($1, $2, $3, $4, 'active')
+            INSERT INTO table_sessions (tenant_id, unit_id, table_id, original_table_id, session_token, status)
+            VALUES ($1, $2, $3, $3, $4, 'active')
             "#,
         )
         .bind(fixtures::TENANT_RESTAURANT)

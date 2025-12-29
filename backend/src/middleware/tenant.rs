@@ -20,6 +20,7 @@ impl FromRequestParts<AppState> for TenantContext {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
+        // AuthUser já verifica se o tenant está ativo (retorna 404 se não estiver)
         let auth_user = AuthUser::from_request_parts(parts, state).await?;
 
         let tenant_id = auth_user

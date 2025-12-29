@@ -53,6 +53,45 @@ ON CONFLICT (id) DO UPDATE SET
     settings = EXCLUDED.settings,
     updated_at = NOW();
 
+-- ============================================================================
+-- TENANT SUSPENSO (para testes de bloqueio - todas URLs retornam 404)
+-- IMPORTANTE: Quando tenant está suspenso/cancelado, NUNCA revelar motivo
+-- ao cliente. Retornar sempre 404 genérico para proteger informações.
+-- ============================================================================
+INSERT INTO tenants (
+    id, slug, name, business_type, cnpj, contact_email, phone,
+    subscription_plan, billing_type, payment_mode, default_language, status, settings
+)
+VALUES (
+    '99999999-9999-9999-9999-999999999999',
+    'estabelecimento-suspenso',
+    'Estabelecimento Suspenso',
+    'restaurant',
+    '99.999.999/0001-99',
+    'suspenso@example.com',
+    '(11) 90000-0000',
+    'basic',
+    'per_unit',
+    'manual',
+    'pt-BR',
+    'suspended',
+    '{}'::jsonb
+)
+ON CONFLICT (id) DO UPDATE SET
+    slug = EXCLUDED.slug,
+    name = EXCLUDED.name,
+    business_type = EXCLUDED.business_type,
+    cnpj = EXCLUDED.cnpj,
+    contact_email = EXCLUDED.contact_email,
+    phone = EXCLUDED.phone,
+    subscription_plan = EXCLUDED.subscription_plan,
+    billing_type = EXCLUDED.billing_type,
+    payment_mode = EXCLUDED.payment_mode,
+    default_language = EXCLUDED.default_language,
+    status = EXCLUDED.status,
+    settings = EXCLUDED.settings,
+    updated_at = NOW();
+
 -- Tenant 2: Pub (modelo com comandas/tabs e áreas)
 INSERT INTO tenants (
     id, slug, name, business_type, cnpj, contact_email, phone,

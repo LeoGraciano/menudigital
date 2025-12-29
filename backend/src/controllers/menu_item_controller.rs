@@ -86,6 +86,7 @@ pub async fn create_menu_item(
 
 /// GET /api/v1/menu-items
 /// List all menu items with optional filters
+/// Admins veem todos os itens, funcionários veem apenas itens disponíveis
 pub async fn list_menu_items(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -94,6 +95,12 @@ pub async fn list_menu_items(
     let tenant_id = auth
         .tenant_id
         .ok_or_else(|| AppError::Forbidden("Tenant context required".to_string()))?;
+
+    // Funcionários só veem itens disponíveis por padrão
+    let mut query = query;
+    if !auth.can_see_inactive() && query.is_available.is_none() {
+        query.is_available = Some(true);
+    }
 
     let response = menu_item_service::list_menu_items(&state.pool, tenant_id, query).await?;
 
@@ -129,6 +136,7 @@ pub async fn get_menu_item(
 
 /// GET /api/v1/menu-items/featured
 /// List featured menu items
+/// Funcionários só veem itens disponíveis
 pub async fn list_featured_items(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -139,7 +147,10 @@ pub async fn list_featured_items(
         .ok_or_else(|| AppError::Forbidden("Tenant context required".to_string()))?;
 
     let lang = query.lang.as_deref().unwrap_or("pt");
-    let items = menu_item_service::list_featured_items(&state.pool, tenant_id).await?;
+    let available_only = !auth.can_see_inactive();
+    let items =
+        menu_item_service::list_featured_items_filtered(&state.pool, tenant_id, available_only)
+            .await?;
 
     let response: Vec<_> = items.iter().map(|i| i.to_response(lang)).collect();
 
@@ -151,6 +162,7 @@ pub async fn list_featured_items(
 
 /// GET /api/v1/menu-items/search
 /// Search menu items by name
+/// Funcionários só veem itens disponíveis
 pub async fn search_menu_items(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -167,8 +179,15 @@ pub async fn search_menu_items(
 
     let lang = query.lang.as_deref().unwrap_or("pt");
     let limit = query.limit.unwrap_or(20);
-    let items =
-        menu_item_service::search_menu_items(&state.pool, tenant_id, search_term, limit).await?;
+    let available_only = !auth.can_see_inactive();
+    let items = menu_item_service::search_menu_items_filtered(
+        &state.pool,
+        tenant_id,
+        search_term,
+        limit,
+        available_only,
+    )
+    .await?;
 
     let response: Vec<_> = items.iter().map(|i| i.to_response(lang)).collect();
 
@@ -180,6 +199,7 @@ pub async fn search_menu_items(
 
 /// GET /api/v1/categories/:category_id/items
 /// List menu items by category
+/// Admins veem todos os itens, funcionários veem apenas itens disponíveis
 pub async fn list_items_by_category(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -191,7 +211,14 @@ pub async fn list_items_by_category(
         .ok_or_else(|| AppError::Forbidden("Tenant context required".to_string()))?;
 
     let lang = query.lang.as_deref().unwrap_or("pt");
-    let available_only = query.is_available.unwrap_or(false);
+
+    // Funcionários só veem itens disponíveis por padrão
+    let available_only = if auth.can_see_inactive() {
+        query.is_available.unwrap_or(false)
+    } else {
+        true
+    };
+
     let items = menu_item_service::list_menu_items_by_category(
         &state.pool,
         tenant_id,

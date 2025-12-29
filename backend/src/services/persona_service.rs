@@ -18,6 +18,11 @@ pub async fn create_persona(
     description: Option<&str>,
     permissions: Option<Vec<String>>,
 ) -> AppResult<TenantPersona> {
+    // Validate name is not empty
+    if name.trim().is_empty() {
+        return Err(AppError::Validation("Name cannot be empty".to_string()));
+    }
+
     // Check if name already exists
     if tenant_persona_repository::name_exists_in_tenant(pool, name, tenant_id, None).await? {
         return Err(AppError::Conflict(format!(

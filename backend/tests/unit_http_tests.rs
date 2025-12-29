@@ -590,6 +590,204 @@ mod error_tests {
 }
 
 // ============================================================================
+// Inactive State Tests - Role-based visibility
+// ============================================================================
+
+mod inactive_state_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_employee_cannot_see_inactive_units() {
+        let app = TestApp::new().await;
+        // Funcionário (waiter) não deve ver unidades inativas
+        let token = app.login_as_restaurant_waiter().await;
+
+        let response = app.get_with_auth("/api/v1/units", &token).await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        let units = json["units"].as_array().unwrap();
+
+        // Verificar que nenhuma unidade inativa é retornada para funcionários
+        for unit in units {
+            assert_eq!(
+                unit["is_active"], true,
+                "Inactive unit should not be visible to employee: {:?}",
+                unit
+            );
+        }
+
+        // Verificar que a unidade inativa NÃO está na lista
+        let inactive_found = units
+            .iter()
+            .any(|u| u["id"] == fixtures::UNIT_INACTIVE.to_string());
+        assert!(
+            !inactive_found,
+            "UNIT_INACTIVE should not be visible to employee"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_admin_can_see_inactive_units() {
+        let app = TestApp::new().await;
+        // Admin deve ver todas as unidades, incluindo inativas
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app.get_with_auth("/api/v1/units", &token).await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        let units = json["units"].as_array().unwrap();
+
+        // Verificar que a unidade inativa está na lista para admin
+        let inactive_found = units
+            .iter()
+            .any(|u| u["id"] == fixtures::UNIT_INACTIVE.to_string());
+        assert!(inactive_found, "UNIT_INACTIVE should be visible to admin");
+    }
+
+    #[tokio::test]
+    async fn test_admin_can_filter_active_only() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Admin pode filtrar para ver apenas ativas
+        let response = app
+            .get_with_auth("/api/v1/units?active_only=true", &token)
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        let units = json["units"].as_array().unwrap();
+
+        // Verificar que nenhuma unidade inativa é retornada com filtro
+        for unit in units {
+            assert_eq!(
+                unit["is_active"], true,
+                "Inactive unit should not be in active_only listing: {:?}",
+                unit
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_get_inactive_unit_by_id_succeeds() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Admin deve conseguir ver unidade inativa por ID
+        let response = app
+            .get_with_auth(
+                &format!("/api/v1/units/{}", fixtures::UNIT_INACTIVE),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert_eq!(json["unit"]["is_active"], false);
+    }
+
+    #[tokio::test]
+    async fn test_reactivate_inactive_unit() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Reativar unidade inativa
+        let response = app
+            .patch_json_with_auth(
+                &format!("/api/v1/units/{}/status", fixtures::UNIT_INACTIVE),
+                json!({
+                    "is_active": true
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert_eq!(json["unit"]["is_active"], true);
+
+        // Restaurar estado original
+        app.patch_json_with_auth(
+            &format!("/api/v1/units/{}/status", fixtures::UNIT_INACTIVE),
+            json!({
+                "is_active": false
+            }),
+            &token,
+        )
+        .await;
+    }
+}
+
+// ============================================================================
+// Cascade/Dependency Tests - Impact of inactive units on child entities
+// ============================================================================
+
+mod cascade_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_cannot_create_table_in_inactive_unit() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Tentar criar mesa em unidade inativa
+        let response = app
+            .post_json_with_auth(
+                &format!("/api/v1/units/{}/tables", fixtures::UNIT_INACTIVE),
+                json!({
+                    "number": "T99",
+                    "display_name": "Mesa Teste Inativa",
+                    "capacity": 4
+                }),
+                &token,
+            )
+            .await;
+
+        // Deve falhar - unidade inativa não aceita novas mesas
+        assert!(
+            response.status == StatusCode::BAD_REQUEST
+                || response.status == StatusCode::CONFLICT
+                || response.status == StatusCode::UNPROCESSABLE_ENTITY
+                || response.status == StatusCode::NOT_FOUND,
+            "Expected 400/409/422/404 for inactive unit, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_cannot_create_area_in_inactive_unit() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Tentar criar área em unidade inativa
+        let response = app
+            .post_json_with_auth(
+                &format!("/api/v1/units/{}/areas", fixtures::UNIT_INACTIVE),
+                json!({
+                    "name_pt": "Área Teste",
+                    "max_capacity": 50
+                }),
+                &token,
+            )
+            .await;
+
+        // Deve falhar - unidade inativa não aceita novas áreas
+        assert!(
+            response.status == StatusCode::BAD_REQUEST
+                || response.status == StatusCode::CONFLICT
+                || response.status == StatusCode::UNPROCESSABLE_ENTITY
+                || response.status == StatusCode::NOT_FOUND,
+            "Expected 400/409/422/404 for inactive unit, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+}
+
+// ============================================================================
 // Response Structure Tests
 // ============================================================================
 

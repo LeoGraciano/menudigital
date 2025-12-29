@@ -2,6 +2,51 @@
 
 Este documento define as regras e padrões obrigatórios para todos os testes do sistema.
 
+## Conceitos Fundamentais: Soft Delete vs Inativo
+
+**IMPORTANTE:** Estes são conceitos diferentes e devem ser tratados de forma distinta:
+
+### Soft Delete (`deleted_at`)
+- O registro **"não existe mais"** para o sistema
+- **NUNCA** é listado em nenhuma query padrão
+- É como se tivesse sido removido permanentemente
+- Usado para: QR Codes deletados, registros que precisam de histórico mas não devem aparecer
+- Comportamento: `WHERE deleted_at IS NULL` em todas as queries
+
+### Inativo (`is_active = false`)
+- O registro **existe**, mas está desabilitado temporariamente
+- **PODE** ser listado dependendo do contexto e permissão do usuário
+- Usado para: itens fora do cardápio, mesas em manutenção, usuários de férias
+- Comportamento na UX:
+  - **Cardápio público**: NÃO lista inativos
+  - **Admin/Manager**: Lista inativos, mas no final da lista (ordenação)
+  - **Filtros**: Pode ter `?include_inactive=true` ou `?status=all`
+  
+### Exemplos de Ordenação para UX
+
+```sql
+-- Listagem de categorias para admin (inativos no final)
+SELECT * FROM categories 
+WHERE tenant_id = $1 
+ORDER BY is_active DESC, display_order ASC, name ASC;
+
+-- Listagem de cardápio público (sem inativos)
+SELECT * FROM menu_items 
+WHERE tenant_id = $1 AND is_active = true AND category_id IN (
+    SELECT id FROM categories WHERE is_active = true
+)
+ORDER BY display_order ASC;
+
+-- Listagem de mesas para gerente (inativos por último, com indicador visual)
+SELECT *, 
+    CASE WHEN is_active THEN 0 ELSE 1 END as sort_inactive
+FROM tables 
+WHERE unit_id = $1 
+ORDER BY sort_inactive, location, number;
+```
+
+---
+
 ## Princípios Fundamentais
 
 Todo teste deve validar, no mínimo, os seguintes aspectos:
@@ -887,6 +932,274 @@ Remover testes sem resolver o problema tem consequências graves:
 4. **Adicionar** constantes no `common/mod.rs` com nomes claros
 5. **Atualizar** o teste para usar as fixtures dedicadas
 6. **Validar** que o teste passa de forma isolada e em paralelo
+
+---
+
+## 9. Testes de Transição de Estado e Impacto em Dependências (OBRIGATÓRIO)
+
+Quando uma entidade muda de estado (ativa → inativa, disponível → indisponível), é **OBRIGATÓRIO** testar o comportamento das entidades dependentes.
+
+### Cenários Obrigatórios de Transição
+
+#### 9.1 Tags Desativadas
+
+```rust
+#[tokio::test]
+async fn test_item_with_deactivated_tag_still_listed() {
+    let app = TestApp::new().await;
+    let token = app.login_as_restaurant_admin().await;
+
+    // 1. Verificar que item tem a tag ativa
+    let response = app
+        .get_with_auth(&format!("/api/v1/menu-items/{}", fixtures::ITEM_BOLINHO_BACALHAU), &token)
+        .await;
+    assert_eq!(response.status, StatusCode::OK);
+    let item: Value = response.json();
+    let tags_before = &item["tags"];
+    
+    // 2. Desativar a tag
+    let response = app
+        .patch_json_with_auth(
+            &format!("/api/v1/tags/{}", fixtures::TAG_PROMOCAO),
+            json!({"is_active": false}),
+            &token
+        )
+        .await;
+    assert_eq!(response.status, StatusCode::OK);
+    
+    // 3. Verificar comportamento esperado:
+    // - Item ainda é listado (não desaparece)
+    // - Tag desativada NÃO aparece mais no item
+    let response = app
+        .get_with_auth(&format!("/api/v1/menu-items/{}", fixtures::ITEM_BOLINHO_BACALHAU), &token)
+        .await;
+    assert_eq!(response.status, StatusCode::OK);
+    let item: Value = response.json();
+    let tags_after = &item["tags"];
+    
+    // Tag desativada não deve aparecer no item
+    assert!(!tags_after.as_array().unwrap().iter()
+        .any(|t| t["id"] == fixtures::TAG_PROMOCAO.to_string()));
+}
+
+#[tokio::test]
+async fn test_search_by_deactivated_tag_returns_empty() {
+    let app = TestApp::new().await;
+    let token = app.login_as_restaurant_admin().await;
+    
+    // Buscar items por tag inativa
+    let response = app
+        .get_with_auth(&format!("/api/v1/menu-items?tag_id={}", fixtures::TAG_INATIVA), &token)
+        .await;
+    
+    assert_eq!(response.status, StatusCode::OK);
+    let items: Vec<Value> = response.json();
+    assert!(items.is_empty(), "Busca por tag inativa deve retornar vazio");
+}
+```
+
+#### 9.2 Categorias Desativadas
+
+```rust
+#[tokio::test]
+async fn test_items_in_deactivated_category_not_in_public_menu() {
+    let app = TestApp::new().await;
+    
+    // Menu público (sem autenticação) não deve mostrar items de categoria inativa
+    let response = app.get("/api/v1/public/menu").await;
+    assert_eq!(response.status, StatusCode::OK);
+    
+    let menu: Value = response.json();
+    let categories = menu["categories"].as_array().unwrap();
+    
+    // Categoria inativa não deve aparecer
+    assert!(!categories.iter().any(|c| c["id"] == fixtures::CATEGORY_INACTIVE.to_string()));
+    
+    // Items da categoria inativa não devem aparecer em nenhuma categoria
+    for category in categories {
+        let items = category["items"].as_array().unwrap();
+        assert!(!items.iter().any(|i| i["id"] == fixtures::ITEM_IN_INACTIVE_CATEGORY.to_string()));
+    }
+}
+
+#[tokio::test]
+async fn test_admin_can_see_inactive_category_items() {
+    let app = TestApp::new().await;
+    let token = app.login_as_restaurant_admin().await;
+    
+    // Admin pode ver categoria inativa (com filtro include_inactive=true)
+    let response = app
+        .get_with_auth("/api/v1/categories?include_inactive=true", &token)
+        .await;
+    
+    assert_eq!(response.status, StatusCode::OK);
+    let categories: Vec<Value> = response.json();
+    
+    // Categoria inativa deve aparecer para admin
+    assert!(categories.iter().any(|c| c["id"] == fixtures::CATEGORY_INACTIVE.to_string()));
+}
+```
+
+#### 9.3 Usuário Desativado
+
+```rust
+#[tokio::test]
+async fn test_deactivated_user_sessions_behavior() {
+    let app = TestApp::new().await;
+    let admin_token = app.login_as_restaurant_admin().await;
+    
+    // 1. Verificar sessões criadas pelo usuário antes de desativar
+    let response = app
+        .get_with_auth("/api/v1/sessions?opened_by=USER_TO_DEACTIVATE", &admin_token)
+        .await;
+    let sessions_before: Vec<Value> = response.json();
+    
+    // 2. Desativar usuário
+    let response = app
+        .patch_json_with_auth(
+            &format!("/api/v1/users/{}", fixtures::USER_TO_DEACTIVATE),
+            json!({"is_active": false}),
+            &admin_token
+        )
+        .await;
+    assert_eq!(response.status, StatusCode::OK);
+    
+    // 3. Sessões do usuário desativado:
+    // - Sessões ATIVAS devem continuar funcionando (não interromper atendimento)
+    // - opened_by ainda referencia o usuário (histórico preservado)
+    // - Novas sessões NÃO podem ser criadas por este usuário
+    
+    let response = app
+        .get_with_auth("/api/v1/sessions?opened_by=USER_TO_DEACTIVATE", &admin_token)
+        .await;
+    let sessions_after: Vec<Value> = response.json();
+    
+    assert_eq!(sessions_before.len(), sessions_after.len(), 
+        "Sessões existentes devem ser preservadas após desativar usuário");
+}
+
+#[tokio::test]
+async fn test_deactivated_user_cannot_create_new_session() {
+    let app = TestApp::new().await;
+    
+    // Tentar criar sessão com usuário inativo (se tivesse token)
+    // Isso deve falhar na autenticação, não na criação
+    let response = app
+        .post_json(
+            "/api/v1/auth/login",
+            json!({
+                "email": fixtures::EMAIL_INACTIVE,
+                "password": fixtures::TEST_PASSWORD
+            })
+        )
+        .await;
+    
+    // Login deve falhar para usuário inativo
+    assert!(response.status == StatusCode::UNAUTHORIZED || response.status == StatusCode::FORBIDDEN);
+}
+```
+
+#### 9.4 Unidade Desativada
+
+```rust
+#[tokio::test]
+async fn test_cannot_create_session_in_inactive_unit() {
+    let app = TestApp::new().await;
+    let token = app.login_as_restaurant_admin().await;
+    
+    let response = app
+        .post_json_with_auth(
+            "/api/v1/sessions",
+            json!({
+                "table_id": fixtures::TABLE_01,  // mesa existe
+                "unit_id": fixtures::UNIT_INACTIVE  // mas unidade está inativa
+            }),
+            &token
+        )
+        .await;
+    
+    // Deve falhar com erro claro
+    assert!(response.status == StatusCode::BAD_REQUEST || response.status == StatusCode::CONFLICT);
+    let error: Value = response.json();
+    assert!(error["message"].as_str().unwrap().contains("inativ") 
+        || error["message"].as_str().unwrap().contains("inactive"));
+}
+
+#[tokio::test]
+async fn test_existing_sessions_in_deactivated_unit() {
+    // Se uma unidade for desativada com sessões ativas:
+    // - Sessões existentes devem poder ser FINALIZADAS (não abandonadas)
+    // - Novas sessões não podem ser criadas
+    // - Pedidos em andamento devem ser completados
+}
+```
+
+#### 9.5 Mesa Desativada/Status Inativo
+
+```rust
+#[tokio::test]
+async fn test_table_inactive_vs_status_inactive() {
+    let app = TestApp::new().await;
+    let token = app.login_as_restaurant_admin().await;
+    
+    // Mesa com is_active=false: removida do sistema (manutenção, vendida)
+    // Mesa com status='inactive': temporariamente indisponível (limpeza, reserva)
+    
+    // Ambas não devem aceitar novas sessões
+    // Mas mesa com status='inactive' pode voltar ao normal rapidamente
+}
+
+#[tokio::test]  
+async fn test_session_on_table_that_becomes_inactive() {
+    let app = TestApp::new().await;
+    let token = app.login_as_restaurant_admin().await;
+    
+    // 1. Criar sessão em mesa ativa
+    // 2. Desativar a mesa (emergência, problema estrutural)
+    // 3. Comportamento esperado:
+    //    - Sessão existente deve poder ser TRANSFERIDA para outra mesa
+    //    - Ou sessão deve ser encerrada com flag especial
+    //    - Pedidos não entregues devem ser tratados
+}
+```
+
+### Fixtures Necessárias para Testes de Transição
+
+Para testar transições de estado sem afetar outros testes, crie fixtures dedicadas:
+
+```sql
+-- Fixtures DEDICADAS para testes de transição de estado
+-- Usadas APENAS por testes que modificam estado
+
+-- Tag que será desativada durante teste
+INSERT INTO tags (id, tenant_id, name, ..., is_active)
+VALUES ('...FOR_DEACTIVATION_TEST', ..., true);
+
+-- Usuário que será desativado durante teste  
+INSERT INTO users (id, ..., is_active)
+VALUES ('...FOR_DEACTIVATION_TEST', ..., true);
+
+-- Categoria que será desativada durante teste
+INSERT INTO categories (id, ..., is_active)
+VALUES ('...FOR_DEACTIVATION_TEST', ..., true);
+```
+
+### Padrão de Nomenclatura
+
+- `*_FOR_DEACTIVATION` - fixtures que serão desativadas durante o teste
+- `*_FOR_REACTIVATION` - fixtures inativas que serão reativadas
+- `*_FOR_STATUS_CHANGE` - fixtures que terão status alterado
+
+### Matriz de Comportamento Esperado
+
+| Entidade Desativada | Entidades Dependentes | Comportamento Esperado |
+|---------------------|----------------------|------------------------|
+| Tag | Menu Items com tag | Item continua listado, tag não aparece mais |
+| Categoria | Menu Items da categoria | Items não aparecem no cardápio público |
+| Usuário | Sessões criadas por ele | Sessões existentes preservadas, novas bloqueadas |
+| Unidade | Mesas, Sessões, Tabs | Operações existentes finalizam, novas bloqueadas |
+| Mesa | Sessão ativa | Sessão pode ser transferida ou encerrada |
+| Menu Item | Pedidos com item | Pedidos existentes completam, novos bloqueados |
 
 ---
 

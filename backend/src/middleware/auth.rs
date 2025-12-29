@@ -3,6 +3,7 @@ use axum_extra::extract::CookieJar;
 use uuid::Uuid;
 
 use crate::error::AppError;
+use crate::repositories::tenant_repository;
 use crate::routes::AppState;
 use crate::services::jwt_service;
 
@@ -154,6 +155,12 @@ impl AuthUser {
         // Verifica se é a unit do usuário
         self.unit_id == Some(unit_id)
     }
+
+    /// Determina se o usuário pode ver entidades inativas
+    /// Admins veem tudo, funcionários só veem ativos por padrão
+    pub fn can_see_inactive(&self) -> bool {
+        self.is_tenant_admin()
+    }
 }
 
 impl FromRequestParts<AppState> for AuthUser {
@@ -173,6 +180,24 @@ impl FromRequestParts<AppState> for AuthUser {
             .ok_or_else(|| AppError::Unauthorized("Access token not found".to_string()))?;
 
         let claims = jwt_service::verify_access_token(&state.config, &access_token)?;
+
+        // Verificar se o tenant está ativo para usuários operacionais
+        // - super_admin/staff_admin: Usuários de plataforma, não têm tenant_id
+        // - tenant_admin: Pode acessar mesmo com tenant suspenso (ver relatórios, situação da conta)
+        // - Outros roles: NÃO podem acessar se tenant estiver suspenso (são funcionários operacionais)
+        if let Some(tenant_id) = claims.tenant_id {
+            // tenant_admin pode acessar mesmo com tenant suspenso
+            let is_tenant_admin = claims.role == "tenant_admin";
+
+            if !is_tenant_admin {
+                let is_active = tenant_repository::is_active(&state.pool, tenant_id).await?;
+                if !is_active {
+                    // IMPORTANTE: Retorna 404 genérico - NUNCA revelar que o tenant
+                    // está suspenso/cancelado. Cliente não precisa saber o motivo.
+                    return Err(AppError::NotFound("Resource not found".to_string()));
+                }
+            }
+        }
 
         Ok(AuthUser {
             user_id: claims.sub,

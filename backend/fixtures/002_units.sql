@@ -166,3 +166,82 @@ ON CONFLICT (id) DO UPDATE SET
     settings = EXCLUDED.settings,
     is_active = EXCLUDED.is_active,
     updated_at = NOW();
+
+-- ============================================================================
+-- UNIDADE DO TENANT SUSPENSO (para testes de bloqueio por tenant suspenso)
+-- ============================================================================
+INSERT INTO units (id, tenant_id, name, full_address, city, state, zip_code, phone, operating_hours, settings, is_active)
+VALUES (
+    'dddd9999-9999-9999-9999-999999999999',
+    '99999999-9999-9999-9999-999999999999',
+    'Unidade Tenant Suspenso',
+    'Rua Suspensa, 999 - Centro',
+    'Sao Paulo',
+    'SP',
+    '01310-999',
+    '(11) 0000-0000',
+    '{
+        "monday": {"open": "11:00", "close": "23:00", "is_closed": false},
+        "tuesday": {"open": "11:00", "close": "23:00", "is_closed": false},
+        "wednesday": {"open": "11:00", "close": "23:00", "is_closed": false},
+        "thursday": {"open": "11:00", "close": "23:00", "is_closed": false},
+        "friday": {"open": "11:00", "close": "23:00", "is_closed": false},
+        "saturday": {"open": "11:00", "close": "23:00", "is_closed": false},
+        "sunday": {"open": "11:00", "close": "23:00", "is_closed": false}
+    }'::jsonb,
+    '{
+        "tables_count": 5
+    }'::jsonb,
+    true
+)
+ON CONFLICT (id) DO UPDATE SET
+    name = EXCLUDED.name,
+    full_address = EXCLUDED.full_address,
+    city = EXCLUDED.city,
+    state = EXCLUDED.state,
+    zip_code = EXCLUDED.zip_code,
+    phone = EXCLUDED.phone,
+    operating_hours = EXCLUDED.operating_hours,
+    settings = EXCLUDED.settings,
+    is_active = EXCLUDED.is_active,
+    updated_at = NOW();
+
+-- ============================================================================
+-- UNIDADE INATIVA (para testes de bloqueio de operações)
+-- ============================================================================
+INSERT INTO units (id, tenant_id, name, full_address, city, state, zip_code, phone, operating_hours, settings, is_active)
+VALUES (
+    'aaaa9999-9999-9999-9999-999999999999',
+    '11111111-1111-1111-1111-111111111111',
+    'Unidade Fechada',
+    'Rua Fechada, 999 - Centro',
+    'Sao Paulo',
+    'SP',
+    '01310-999',
+    '(11) 0000-0000',
+    '{
+        "monday": {"is_closed": true},
+        "tuesday": {"is_closed": true},
+        "wednesday": {"is_closed": true},
+        "thursday": {"is_closed": true},
+        "friday": {"is_closed": true},
+        "saturday": {"is_closed": true},
+        "sunday": {"is_closed": true}
+    }'::jsonb,
+    '{
+        "tables_count": 0,
+        "reason_inactive": "Unidade encerrada para reforma"
+    }'::jsonb,
+    false
+)
+ON CONFLICT (id) DO UPDATE SET
+    name = EXCLUDED.name,
+    full_address = EXCLUDED.full_address,
+    city = EXCLUDED.city,
+    state = EXCLUDED.state,
+    zip_code = EXCLUDED.zip_code,
+    phone = EXCLUDED.phone,
+    operating_hours = EXCLUDED.operating_hours,
+    settings = EXCLUDED.settings,
+    is_active = EXCLUDED.is_active,
+    updated_at = NOW();

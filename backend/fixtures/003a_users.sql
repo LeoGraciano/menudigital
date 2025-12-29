@@ -34,6 +34,57 @@ ON CONFLICT (id) DO UPDATE SET
     is_active = EXCLUDED.is_active,
     updated_at = NOW();
 
+-- ============================================================================
+-- Usuarios de tenant SUSPENSO (para testar comportamento de acesso)
+-- IMPORTANTE: Usuários estão ativos (is_active=true) mas TENANT está suspenso
+-- - tenant_admin: PODE acessar (ver relatórios, situação da conta)
+-- - employee/waiter/etc: NÃO pode acessar (funcionários operacionais)
+-- ============================================================================
+
+-- Admin do tenant suspenso - PODE acessar mesmo com tenant suspenso
+INSERT INTO users (id, tenant_id, unit_id, name, email, password_hash, phone, role, is_active)
+VALUES (
+    '99999999-0000-0000-0000-000000000001',
+    '99999999-9999-9999-9999-999999999999',
+    NULL,
+    'Admin Tenant Suspenso',
+    'admin@suspenso.com',
+    '$argon2id$v=19$m=19456,t=2,p=1$XSmM+0bdacXFftegbh9jEg$6InDbHbohoQ9i7ukmG/LPxYATWDWKF5YUus4nAgBQ2U',
+    '(11) 90000-0001',
+    'tenant_admin',
+    true
+)
+ON CONFLICT (id) DO UPDATE SET
+    name = EXCLUDED.name,
+    email = EXCLUDED.email,
+    password_hash = EXCLUDED.password_hash,
+    phone = EXCLUDED.phone,
+    role = EXCLUDED.role,
+    is_active = EXCLUDED.is_active,
+    updated_at = NOW();
+
+-- Funcionário do tenant suspenso - NÃO pode acessar (operacional)
+INSERT INTO users (id, tenant_id, unit_id, name, email, password_hash, phone, role, is_active)
+VALUES (
+    '99999999-0000-0000-0000-000000000002',
+    '99999999-9999-9999-9999-999999999999',
+    NULL,
+    'Funcionario Tenant Suspenso',
+    'funcionario@suspenso.com',
+    '$argon2id$v=19$m=19456,t=2,p=1$XSmM+0bdacXFftegbh9jEg$6InDbHbohoQ9i7ukmG/LPxYATWDWKF5YUus4nAgBQ2U',
+    '(11) 90000-0002',
+    'employee',
+    true
+)
+ON CONFLICT (id) DO UPDATE SET
+    name = EXCLUDED.name,
+    email = EXCLUDED.email,
+    password_hash = EXCLUDED.password_hash,
+    phone = EXCLUDED.phone,
+    role = EXCLUDED.role,
+    is_active = EXCLUDED.is_active,
+    updated_at = NOW();
+
 -- Staff Admin (nivel plataforma)
 INSERT INTO users (id, tenant_id, unit_id, name, email, password_hash, phone, role, is_active)
 VALUES (

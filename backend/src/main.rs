@@ -49,7 +49,10 @@ async fn main() -> anyhow::Result<()> {
 
     // Build router
     let app = Router::new()
-        .nest("/api/v1", routes::api_routes())
+        .nest(
+            "/api/v1",
+            routes::api_routes(app_state.idempotency_cache.clone()),
+        )
         .layer(TraceLayer::new_for_http())
         .layer(CorsLayer::permissive()) // TODO: Configure properly for production
         .with_state(app_state);

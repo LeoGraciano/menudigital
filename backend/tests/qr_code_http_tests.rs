@@ -1254,20 +1254,6 @@ mod soft_delete_tests {
             uuid::Uuid::new_v4().to_string().split('-').next().unwrap()
         );
 
-        // Obter stats iniciais
-        let initial_stats = app
-            .get_with_auth(
-                &format!(
-                    "/api/v1/units/{}/qr-codes/stats",
-                    fixtures::UNIT_RESTAURANT_CENTRO
-                ),
-                &token,
-            )
-            .await;
-
-        let initial_json: Value = initial_stats.json_value();
-        let initial_total = initial_json["stats"]["total"].as_i64().unwrap_or(0);
-
         // Criar QR code
         let create_response = app
             .post_json_with_auth(
@@ -1292,28 +1278,36 @@ mod soft_delete_tests {
         let created: Value = create_response.json_value();
         let qr_id = created["qr_code"]["id"].as_str().unwrap();
 
-        // Verificar stats aumentou (pelo menos 1 a mais que inicial)
-        let after_create_stats = app
+        // Verificar que o QR code aparece na listagem
+        let list_response = app
             .get_with_auth(
                 &format!(
-                    "/api/v1/units/{}/qr-codes/stats",
+                    "/api/v1/units/{}/qr-codes",
                     fixtures::UNIT_RESTAURANT_CENTRO
                 ),
                 &token,
             )
             .await;
 
-        let after_create_json: Value = after_create_stats.json_value();
-        let after_create_total = after_create_json["stats"]["total"].as_i64().unwrap_or(0);
-
+        let list_json: Value = list_response.json_value();
+        let qr_codes = list_json["qr_codes"].as_array().unwrap();
+        let found_before_delete = qr_codes.iter().any(|qr| qr["id"].as_str() == Some(qr_id));
         assert!(
-            after_create_total > initial_total,
-            "Stats should increase after create: initial={}, after={}",
-            initial_total,
-            after_create_total
+            found_before_delete,
+            "QR code should appear in list before soft delete"
         );
 
-        // Deletar
+        // Guardar contagem de QR codes com nosso código específico antes do delete
+        let our_qr_count_before = qr_codes
+            .iter()
+            .filter(|qr| qr["code"].as_str() == Some(&unique_code))
+            .count();
+        assert_eq!(
+            our_qr_count_before, 1,
+            "Should have exactly 1 QR code with our unique code before delete"
+        );
+
+        // Deletar (soft delete)
         let delete_response = app
             .delete_with_auth(
                 &format!(
@@ -1332,25 +1326,35 @@ mod soft_delete_tests {
             delete_response.body
         );
 
-        // Verificar stats diminuiu (soft deleted nao conta)
-        let after_delete_stats = app
+        // Verificar que QR code NAO aparece mais na listagem
+        let list_after_delete = app
             .get_with_auth(
                 &format!(
-                    "/api/v1/units/{}/qr-codes/stats",
+                    "/api/v1/units/{}/qr-codes",
                     fixtures::UNIT_RESTAURANT_CENTRO
                 ),
                 &token,
             )
             .await;
 
-        let after_delete_json: Value = after_delete_stats.json_value();
-        let after_delete_total = after_delete_json["stats"]["total"].as_i64().unwrap_or(0);
-
+        let list_after_json: Value = list_after_delete.json_value();
+        let qr_codes_after = list_after_json["qr_codes"].as_array().unwrap();
+        let found_after_delete = qr_codes_after
+            .iter()
+            .any(|qr| qr["id"].as_str() == Some(qr_id));
         assert!(
-            after_delete_total < after_create_total,
-            "Stats should decrease after soft delete: before_delete={}, after_delete={}",
-            after_create_total,
-            after_delete_total
+            !found_after_delete,
+            "Soft deleted QR code should NOT appear in list"
+        );
+
+        // Verificar que nosso QR code específico não está mais na lista
+        let our_qr_count_after = qr_codes_after
+            .iter()
+            .filter(|qr| qr["code"].as_str() == Some(&unique_code))
+            .count();
+        assert_eq!(
+            our_qr_count_after, 0,
+            "Should have 0 QR codes with our unique code after soft delete"
         );
     }
 

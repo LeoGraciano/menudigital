@@ -467,3 +467,140 @@ mod cross_tenant_modification_tests {
     // They use soft delete via PATCH /users/{id}/status with is_active=false
     // or setting deleted_at timestamp. This is by design for audit trails.
 }
+
+// ============================================================================
+// SUSPENDED TENANT TESTS
+// Quando um tenant está suspenso (status != 'active' e != 'trial'):
+// - tenant_admin: PODE acessar (ver relatórios, situação da conta)
+// - employee/waiter/etc: NÃO pode acessar (operacional) - retorna 404
+// IMPORTANTE: NUNCA revelar motivo ao cliente (pagamento, suspensão, etc.)
+// ============================================================================
+
+mod suspended_tenant_tests {
+    use super::*;
+    use axum::http::StatusCode;
+
+    // ========================================================================
+    // TENANT ADMIN - PODE acessar mesmo com tenant suspenso
+    // ========================================================================
+
+    #[tokio::test]
+    async fn test_suspended_tenant_admin_can_access_users_list() {
+        let app = TestApp::new().await;
+        let token = app.login_as_suspended_tenant_admin().await;
+
+        let response = app.get_with_auth("/api/v1/users", &token).await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::OK,
+            "Suspended tenant ADMIN should be able to access: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_suspended_tenant_admin_can_access_units() {
+        let app = TestApp::new().await;
+        let token = app.login_as_suspended_tenant_admin().await;
+
+        let response = app.get_with_auth("/api/v1/units", &token).await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::OK,
+            "Suspended tenant ADMIN should access units: {}",
+            response.body
+        );
+    }
+
+    // ========================================================================
+    // EMPLOYEE/FUNCIONÁRIOS - NÃO podem acessar com tenant suspenso
+    // ========================================================================
+
+    #[tokio::test]
+    async fn test_suspended_tenant_employee_gets_404_on_users_list() {
+        let app = TestApp::new().await;
+        let token = app.login_as_suspended_tenant_employee().await;
+
+        let response = app.get_with_auth("/api/v1/users", &token).await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Suspended tenant EMPLOYEE should get 404: {}",
+            response.body
+        );
+
+        // Mensagem deve ser genérica - NUNCA mencionar suspensão/pagamento
+        assert!(!response.body.to_lowercase().contains("suspend"));
+        assert!(!response.body.to_lowercase().contains("payment"));
+        assert!(!response.body.to_lowercase().contains("billing"));
+    }
+
+    #[tokio::test]
+    async fn test_suspended_tenant_employee_gets_404_on_units() {
+        let app = TestApp::new().await;
+        let token = app.login_as_suspended_tenant_employee().await;
+
+        let response = app.get_with_auth("/api/v1/units", &token).await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Suspended tenant employee should get 404: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_suspended_tenant_employee_gets_404_on_categories() {
+        let app = TestApp::new().await;
+        let token = app.login_as_suspended_tenant_employee().await;
+
+        let response = app.get_with_auth("/api/v1/categories", &token).await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Suspended tenant employee should get 404: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_suspended_tenant_employee_gets_404_on_menu_items() {
+        let app = TestApp::new().await;
+        let token = app.login_as_suspended_tenant_employee().await;
+
+        let response = app.get_with_auth("/api/v1/menu-items", &token).await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Suspended tenant employee should get 404: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_suspended_tenant_employee_cannot_create_resources() {
+        let app = TestApp::new().await;
+        let token = app.login_as_suspended_tenant_employee().await;
+
+        let response = app
+            .post_json_with_auth(
+                "/api/v1/categories",
+                json!({"name_pt": "Teste", "name_en": "Test"}),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Suspended tenant employee should get 404 on POST: {}",
+            response.body
+        );
+    }
+}

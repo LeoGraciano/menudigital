@@ -68,6 +68,20 @@ pub async fn get_unit_by_id(pool: &PgPool, tenant_id: Uuid, id: Uuid) -> AppResu
         .ok_or_else(|| AppError::NotFound("Unit not found".to_string()))
 }
 
+/// Get an ACTIVE unit by ID (scoped by tenant)
+/// Returns 404 if unit doesn't exist OR is inactive
+pub async fn get_active_unit_by_id(pool: &PgPool, tenant_id: Uuid, id: Uuid) -> AppResult<Unit> {
+    let unit = unit_repository::find_by_id(pool, tenant_id, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Unit not found".to_string()))?;
+
+    if !unit.is_active {
+        return Err(AppError::NotFound("Unit not found".to_string()));
+    }
+
+    Ok(unit)
+}
+
 /// Get a unit by ID (for super admin - any tenant)
 pub async fn get_unit_by_id_any_tenant(pool: &PgPool, id: Uuid) -> AppResult<Unit> {
     unit_repository::find_by_id_any_tenant(pool, id)

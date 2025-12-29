@@ -584,13 +584,20 @@ impl TabRepository {
     }
 
     /// Generate next standalone tab number for today
+    /// Uses MAX to find the highest number used, avoiding conflicts with gaps
     pub async fn generate_standalone_tab_number(
         pool: &PgPool,
         unit_id: Uuid,
     ) -> Result<String, sqlx::Error> {
-        let count: (i64,) = sqlx::query_as(
+        let result: (Option<i32>,) = sqlx::query_as(
             r#"
-            SELECT COUNT(*) FROM tabs
+            SELECT MAX(
+                CASE
+                    WHEN tab_number ~ '^\d+$' THEN tab_number::INTEGER
+                    ELSE 0
+                END
+            )
+            FROM tabs
             WHERE unit_id = $1
               AND type = 'standalone'
               AND timezone('UTC', opened_at)::DATE = CURRENT_DATE
@@ -600,6 +607,7 @@ impl TabRepository {
         .fetch_one(pool)
         .await?;
 
-        Ok(format!("{:04}", count.0 + 1))
+        let next_number = result.0.unwrap_or(0) + 1;
+        Ok(format!("{:04}", next_number))
     }
 }

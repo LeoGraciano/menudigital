@@ -46,3 +46,11 @@ ON CONFLICT (id) DO UPDATE SET name_pt = EXCLUDED.name_pt, name_en = EXCLUDED.na
 INSERT INTO categories (id, tenant_id, unit_id, name_pt, name_en, description_pt, display_order, is_active)
 VALUES ('ca222222-2222-2222-2222-000000000005', '22222222-2222-2222-2222-222222222222', NULL, 'Sem Alcool', 'Non-Alcoholic', 'Bebidas sem alcool', 5, true)
 ON CONFLICT (id) DO UPDATE SET name_pt = EXCLUDED.name_pt, name_en = EXCLUDED.name_en, description_pt = EXCLUDED.description_pt, display_order = EXCLUDED.display_order, is_active = EXCLUDED.is_active, updated_at = NOW();
+
+-- ============================================================================
+-- CATEGORIA INATIVA (para testes de bloqueio de operações)
+-- Items desta categoria não devem aparecer no cardápio público
+-- ============================================================================
+INSERT INTO categories (id, tenant_id, unit_id, name_pt, name_en, description_pt, display_order, is_active)
+VALUES ('ca111111-1111-1111-1111-000000000099', '11111111-1111-1111-1111-111111111111', NULL, 'Menu Antigo', 'Old Menu', 'Categoria descontinuada - itens fora do cardapio', 99, false)
+ON CONFLICT (id) DO UPDATE SET name_pt = EXCLUDED.name_pt, name_en = EXCLUDED.name_en, description_pt = EXCLUDED.description_pt, display_order = EXCLUDED.display_order, is_active = EXCLUDED.is_active, updated_at = NOW();

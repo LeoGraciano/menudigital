@@ -511,6 +511,9 @@ mod service_tests {
         let pool = setup_test_db().await;
         cleanup_test_db(&pool).await;
 
+        // Use a unique CNPJ that doesn't exist in fixtures
+        let unique_cnpj = "88.888.888/0001-88";
+
         // Create tenant with CNPJ
         let (tenant_id,): (Uuid,) = sqlx::query_as(
             r#"
@@ -519,11 +522,11 @@ mod service_tests {
             RETURNING id
             "#,
         )
-        .bind("tenant-cnpj-test")
-        .bind("CNPJ Test Tenant")
+        .bind("tenant-cnpj-exclusion-test")
+        .bind("CNPJ Exclusion Test Tenant")
         .bind("restaurant")
-        .bind("99.999.999/0001-99")
-        .bind("cnpj@example.com")
+        .bind(unique_cnpj)
+        .bind("cnpj-exclusion@example.com")
         .fetch_one(&pool)
         .await
         .expect("Insert should succeed");
@@ -531,7 +534,7 @@ mod service_tests {
         // Check CNPJ exists (without exclusion)
         let (exists,): (bool,) =
             sqlx::query_as("SELECT EXISTS(SELECT 1 FROM tenants WHERE cnpj = $1)")
-                .bind("99.999.999/0001-99")
+                .bind(unique_cnpj)
                 .fetch_one(&pool)
                 .await
                 .expect("Query should succeed");
@@ -541,7 +544,7 @@ mod service_tests {
         // Check CNPJ with exclusion (for update scenario)
         let (exists,): (bool,) =
             sqlx::query_as("SELECT EXISTS(SELECT 1 FROM tenants WHERE cnpj = $1 AND id != $2)")
-                .bind("99.999.999/0001-99")
+                .bind(unique_cnpj)
                 .bind(tenant_id)
                 .fetch_one(&pool)
                 .await

@@ -23,6 +23,14 @@ VALUES
     ('aabb1111-1111-1111-1111-000000000008', '11111111-1111-1111-1111-111111111111', 'aaaa1111-1111-1111-1111-111111111111', 'VIP1', 'Reservado VIP', 10, 'Área VIP', 'qr_table_vip1_xyz123', 'available', true),
     ('aabb1111-1111-1111-1111-000000000009', '11111111-1111-1111-1111-111111111111', 'aaaa1111-1111-1111-1111-111111111111', 'BAR1', 'Balcão Bar - Assento 1', 1, 'Balcão do Bar', 'qr_table_bar1_abc456', 'available', true),
     ('aabb1111-1111-1111-1111-000000000010', '11111111-1111-1111-1111-111111111111', 'aaaa1111-1111-1111-1111-111111111111', 'BAR2', 'Balcão Bar - Assento 2', 1, 'Balcão do Bar', 'qr_table_bar2_def789', 'available', true),
+    -- Mesa dedicada para testes de ativação/desativação (sem sessão)
+    ('aabb1111-1111-1111-1111-000000000011', '11111111-1111-1111-1111-111111111111', 'aaaa1111-1111-1111-1111-111111111111', 'TEST1', 'Mesa Teste Ativação', 2, 'Testes', 'qr_table_test1_abc789', 'available', true),
+    -- Mesa dedicada para testes de unidade de sessão (sem sessão)
+    ('aabb1111-1111-1111-1111-000000000012', '11111111-1111-1111-1111-111111111111', 'aaaa1111-1111-1111-1111-111111111111', 'UNIT1', 'Mesa Unit Test Session', 2, 'Testes', 'qr_table_unit1_def456', 'available', true),
+    -- Mesa dedicada para testes de lifecycle de sessão
+    ('aabb1111-1111-1111-1111-000000000013', '11111111-1111-1111-1111-111111111111', 'aaaa1111-1111-1111-1111-111111111111', 'UNIT2', 'Mesa Unit Test Lifecycle', 2, 'Testes', 'qr_table_unit2_ghi789', 'available', true),
+    -- Mesa dedicada para teste de acesso a sessão ativa existente (NÃO MODIFICAR)
+    ('aabb1111-1111-1111-1111-000000000014', '11111111-1111-1111-1111-111111111111', 'aaaa1111-1111-1111-1111-111111111111', 'UNIT3', 'Mesa Unit Test Active Session', 2, 'Testes', 'qr_table_unit3_jkl012', 'available', true),
     -- Mesas do Pub Irlandês (tenant 22222...)
     ('aabb2222-2222-2222-2222-000000000001', '22222222-2222-2222-2222-222222222222', 'bbbb1111-1111-1111-1111-111111111111', 'P01', 'Mesa Pub 01', 4, 'Salão', 'qr_pub_table_01_abc123', 'available', true),
     ('aabb2222-2222-2222-2222-000000000002', '22222222-2222-2222-2222-222222222222', 'bbbb1111-1111-1111-1111-111111111111', 'P02', 'Mesa Pub 02', 4, 'Salão', 'qr_pub_table_02_def456', 'available', true),
@@ -96,6 +104,60 @@ VALUES
     ('ccdd3333-3333-3333-3333-000000000001', '33333333-3333-3333-3333-333333333333', 'cccc1111-1111-1111-1111-111111111111', 'Bar', 'Bar', 'Área do bar com drinks', 30, 1, true),
     ('ccdd3333-3333-3333-3333-000000000002', '33333333-3333-3333-3333-333333333333', 'cccc1111-1111-1111-1111-111111111111', 'Lounge', 'Lounge', 'Área lounge com sofás', 40, 2, true),
     ('ccdd3333-3333-3333-3333-000000000003', '33333333-3333-3333-3333-333333333333', 'cccc1111-1111-1111-1111-111111111111', 'Terraço', 'Terrace', 'Terraço ao ar livre', 25, 3, true)
+ON CONFLICT (id) DO UPDATE SET
+    tenant_id = EXCLUDED.tenant_id,
+    unit_id = EXCLUDED.unit_id,
+    name_pt = EXCLUDED.name_pt,
+    name_en = EXCLUDED.name_en,
+    description_pt = EXCLUDED.description_pt,
+    max_capacity = EXCLUDED.max_capacity,
+    display_order = EXCLUDED.display_order,
+    is_active = EXCLUDED.is_active,
+    updated_at = NOW();
+
+-- ============================================================================
+-- ENTIDADES INATIVAS (para testes de bloqueio de operações)
+-- ============================================================================
+
+-- Mesa inativa (não pode criar sessões, não aparece em listagem padrão)
+INSERT INTO tables (id, tenant_id, unit_id, number, display_name, capacity, location, qr_code_hash, status, is_active)
+VALUES (
+    'aabb1111-1111-1111-1111-000000000099',
+    '11111111-1111-1111-1111-111111111111',
+    'aaaa1111-1111-1111-1111-111111111111',
+    'X99',
+    'Mesa Inativa - Em Manutenção',
+    4,
+    'Depósito',
+    'qr_table_inactive_xyz999',
+    'inactive',
+    false
+)
+ON CONFLICT (id) DO UPDATE SET
+    tenant_id = EXCLUDED.tenant_id,
+    unit_id = EXCLUDED.unit_id,
+    number = EXCLUDED.number,
+    display_name = EXCLUDED.display_name,
+    capacity = EXCLUDED.capacity,
+    location = EXCLUDED.location,
+    qr_code_hash = EXCLUDED.qr_code_hash,
+    status = EXCLUDED.status,
+    is_active = EXCLUDED.is_active,
+    updated_at = NOW();
+
+-- Área inativa (não pode criar tabs standalone, não aparece em listagem padrão)
+INSERT INTO areas (id, tenant_id, unit_id, name_pt, name_en, description_pt, max_capacity, display_order, is_active)
+VALUES (
+    'ccdd2222-2222-2222-2222-000000000099',
+    '22222222-2222-2222-2222-222222222222',
+    'bbbb1111-1111-1111-1111-111111111111',
+    'Área Fechada',
+    'Closed Area',
+    'Área temporariamente fechada para reforma',
+    0,
+    99,
+    false
+)
 ON CONFLICT (id) DO UPDATE SET
     tenant_id = EXCLUDED.tenant_id,
     unit_id = EXCLUDED.unit_id,

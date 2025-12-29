@@ -20,12 +20,41 @@ fn generate_token() -> String {
     hex::encode(bytes)
 }
 
+/// Validate email format
+fn is_valid_email(email: &str) -> bool {
+    // Basic email validation: must have @ with something before and after
+    let parts: Vec<&str> = email.split('@').collect();
+    if parts.len() != 2 {
+        return false;
+    }
+    let (local, domain) = (parts[0], parts[1]);
+
+    // Local part must not be empty
+    if local.is_empty() {
+        return false;
+    }
+
+    // Domain must have at least one dot and not be empty parts
+    let domain_parts: Vec<&str> = domain.split('.').collect();
+    if domain_parts.len() < 2 {
+        return false;
+    }
+
+    // All domain parts must not be empty
+    domain_parts.iter().all(|p| !p.is_empty())
+}
+
 /// Create an invite
 pub async fn create_invite(
     pool: &PgPool,
     inviter: &User,
     payload: CreateInviteRequest,
 ) -> AppResult<UserInvite> {
+    // Validate email format
+    if !is_valid_email(&payload.email) {
+        return Err(AppError::Validation("Invalid email format".to_string()));
+    }
+
     // Validate role
     let role = UserRole::from_str(&payload.role)
         .ok_or_else(|| AppError::Validation(format!("Invalid role: {}", payload.role)))?;
@@ -117,7 +146,7 @@ pub async fn accept_invite(pool: &PgPool, payload: AcceptInviteRequest) -> AppRe
             ));
         }
         if invite.is_expired() {
-            return Err(AppError::Validation("This invite has expired".to_string()));
+            return Err(AppError::Gone("This invite has expired".to_string()));
         }
     }
 
@@ -175,7 +204,7 @@ pub async fn get_invite_by_token(pool: &PgPool, token: &str) -> AppResult<UserIn
     }
 
     if invite.is_expired() {
-        return Err(AppError::Validation("This invite has expired".to_string()));
+        return Err(AppError::Gone("This invite has expired".to_string()));
     }
 
     Ok(invite)
