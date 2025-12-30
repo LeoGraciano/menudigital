@@ -4,6 +4,7 @@ pub mod category_controller;
 pub mod health_controller;
 pub mod invite_controller;
 pub mod menu_item_controller;
+pub mod order_controller;
 pub mod persona_controller;
 pub mod qr_code_controller;
 pub mod tab_controller;

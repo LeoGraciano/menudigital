@@ -216,6 +216,44 @@ pub mod fixtures {
     pub const TAB_GASTRO_STANDALONE_PAID: Uuid =
         Uuid::from_u128(0xffff3333_3333_3333_3333_000000000006);
 
+    // Orders - Restaurant
+    pub const ORDER_CONFIRMED: Uuid = Uuid::from_u128(0x0a111111_1111_1111_1111_000000000001);
+    pub const ORDER_PREPARING: Uuid = Uuid::from_u128(0x0a111111_1111_1111_1111_000000000002);
+    pub const ORDER_READY: Uuid = Uuid::from_u128(0x0a111111_1111_1111_1111_000000000003);
+    pub const ORDER_DELIVERED: Uuid = Uuid::from_u128(0x0a111111_1111_1111_1111_000000000004);
+    pub const ORDER_CANCELLED: Uuid = Uuid::from_u128(0x0a111111_1111_1111_1111_000000000005);
+    pub const ORDER_PENDING: Uuid = Uuid::from_u128(0x0a111111_1111_1111_1111_000000000006);
+    // Orders - Dedicated for tests
+    pub const ORDER_FOR_STATUS: Uuid = Uuid::from_u128(0x0a111111_1111_1111_1111_000000000010);
+    pub const ORDER_FOR_CANCEL: Uuid = Uuid::from_u128(0x0a111111_1111_1111_1111_000000000011);
+
+    // Orders - Pub
+    pub const ORDER_PUB_CONFIRMED: Uuid = Uuid::from_u128(0x0a222222_2222_2222_2222_000000000001);
+    pub const ORDER_PUB_PREPARING: Uuid = Uuid::from_u128(0x0a222222_2222_2222_2222_000000000002);
+
+    // Orders - GastroBar (Hybrid)
+    pub const ORDER_GASTRO_SESSION: Uuid = Uuid::from_u128(0x0a333333_3333_3333_3333_000000000001);
+    pub const ORDER_GASTRO_STANDALONE: Uuid =
+        Uuid::from_u128(0x0a333333_3333_3333_3333_000000000002);
+
+    // Order Items - Restaurant
+    pub const ORDER_ITEM_BOLINHO: Uuid = Uuid::from_u128(0xb1111111_1111_1111_1111_000000000001);
+    pub const ORDER_ITEM_FILE_MIGNON: Uuid =
+        Uuid::from_u128(0xb1111111_1111_1111_1111_000000000002);
+    pub const ORDER_ITEM_AGUA: Uuid = Uuid::from_u128(0xb1111111_1111_1111_1111_000000000003);
+    pub const ORDER_ITEM_REFRIGERANTE: Uuid =
+        Uuid::from_u128(0xb1111111_1111_1111_1111_000000000004);
+    pub const ORDER_ITEM_SUCO: Uuid = Uuid::from_u128(0xb1111111_1111_1111_1111_000000000005);
+    pub const ORDER_ITEM_SALMAO: Uuid = Uuid::from_u128(0xb1111111_1111_1111_1111_000000000006);
+    // Order Items - Dedicated for tests
+    pub const ORDER_ITEM_FOR_STATUS: Uuid = Uuid::from_u128(0xb1111111_1111_1111_1111_000000000010);
+    pub const ORDER_ITEM_FOR_CANCEL: Uuid = Uuid::from_u128(0xb1111111_1111_1111_1111_000000000011);
+
+    // Order Items - Pub
+    pub const ORDER_ITEM_PUB_FISH: Uuid = Uuid::from_u128(0xb2222222_2222_2222_2222_000000000001);
+    pub const ORDER_ITEM_PUB_GUINNESS: Uuid =
+        Uuid::from_u128(0xb2222222_2222_2222_2222_000000000002);
+
     // Test password (for all fixture users)
     pub const TEST_PASSWORD: &str = "Test@123";
 
@@ -317,12 +355,12 @@ pub mod fixtures {
 
     // Menu Items - Restaurant (Bebidas)
     pub const ITEM_AGUA: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_000000000009);
-    pub const ITEM_REFRIGERANTE: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_00000000000a);
-    pub const ITEM_SUCO: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_00000000000b);
+    pub const ITEM_REFRIGERANTE: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_000000000010);
+    pub const ITEM_SUCO: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_000000000011);
 
     // Menu Items - Restaurant (Bebidas Alcoólicas)
-    pub const ITEM_CERVEJA: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_00000000000c);
-    pub const ITEM_VINHO: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_00000000000d);
+    pub const ITEM_CERVEJA: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_000000000012);
+    pub const ITEM_VINHO: Uuid = Uuid::from_u128(0x1a111111_1111_1111_1111_000000000013);
 
     // Menu Items - Pub (Petiscos)
     pub const ITEM_PUB_FISH_CHIPS: Uuid = Uuid::from_u128(0x1a222222_2222_2222_2222_000000000001);
@@ -479,6 +517,19 @@ impl TestApp {
             .uri(uri)
             .header(header::COOKIE, format!("access_token={}", token))
             .body(Body::empty())
+            .unwrap();
+
+        self.request(request).await
+    }
+
+    /// DELETE JSON with auth cookie
+    pub async fn delete_json_with_auth(&self, uri: &str, body: Value, token: &str) -> TestResponse {
+        let request = Request::builder()
+            .method(Method::DELETE)
+            .uri(uri)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, format!("access_token={}", token))
+            .body(Body::from(body.to_string()))
             .unwrap();
 
         self.request(request).await

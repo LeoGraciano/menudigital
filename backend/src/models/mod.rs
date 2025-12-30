@@ -1,6 +1,8 @@
 pub mod area;
 pub mod category;
 pub mod menu_item;
+pub mod order;
+pub mod order_item;
 pub mod qr_code;
 pub mod tab;
 pub mod table;
@@ -17,6 +19,8 @@ pub mod user_persona;
 pub use area::*;
 pub use category::*;
 pub use menu_item::*;
+pub use order::*;
+pub use order_item::*;
 pub use qr_code::*;
 pub use tab::*;
 pub use table::*;

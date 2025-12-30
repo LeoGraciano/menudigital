@@ -11,6 +11,7 @@ mod categories;
 mod health;
 mod invites;
 mod menu_items;
+mod orders;
 mod personas;
 mod qr_codes;
 mod table_sessions;
@@ -60,6 +61,8 @@ pub fn api_routes(idempotency_cache: Arc<IdempotencyCache>) -> Router<AppState> 
         .nest("/sessions/{session_id}/tabs", tabs::session_nested_routes())
         .nest("/units/{unit_id}/tabs", tabs::unit_nested_routes())
         .nest("/tabs", tabs::tab_routes())
+        .nest("/tabs/{tab_id}/orders", orders::tab_nested_routes())
+        .nest("/orders", orders::order_routes())
         .nest("/units/{unit_id}/areas", areas::routes())
         .nest("/units/{unit_id}/qr-codes", qr_codes::unit_routes())
         .nest("/qr-codes", qr_codes::global_routes())

@@ -4,6 +4,7 @@ pub mod category_service;
 pub mod invite_service;
 pub mod jwt_service;
 pub mod menu_item_service;
+pub mod order_service;
 pub mod persona_service;
 pub mod qr_code_service;
 pub mod tab_service;
