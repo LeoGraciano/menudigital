@@ -1,10 +1,13 @@
 # Test Dockerfile for backend
-FROM rust:1.83-alpine
+FROM rust:1.92-alpine
 
 WORKDIR /app
 
 # Install build dependencies
 RUN apk add --no-cache musl-dev openssl-dev openssl-libs-static pkgconfig postgresql-client
+
+# Install sqlx-cli for migrations
+RUN cargo install sqlx-cli --no-default-features --features postgres
 
 # Copy manifests
 COPY Cargo.toml Cargo.lock ./
@@ -16,9 +19,11 @@ RUN mkdir src && echo "fn main() {}" > src/main.rs
 RUN cargo build --release && cargo test --no-run 2>/dev/null || true
 RUN rm -rf src
 
-# Copy source code
+# Copy source code, tests, migrations and fixtures
 COPY src ./src
+COPY tests ./tests
 COPY migrations ./migrations
+COPY fixtures ./fixtures
 
 # Create test runner script
 RUN echo '#!/bin/sh' > /app/run-tests.sh && \
@@ -29,9 +34,19 @@ RUN echo '#!/bin/sh' > /app/run-tests.sh && \
     echo '  sleep 1' >> /app/run-tests.sh && \
     echo 'done' >> /app/run-tests.sh && \
     echo '' >> /app/run-tests.sh && \
+    echo 'echo "Running sqlx migrations..."' >> /app/run-tests.sh && \
+    echo 'sqlx migrate run' >> /app/run-tests.sh && \
+    echo '' >> /app/run-tests.sh && \
+    echo 'echo "Loading test fixtures..."' >> /app/run-tests.sh && \
+    echo 'for fixture in /app/fixtures/*.sql; do' >> /app/run-tests.sh && \
+    echo '  echo "  Loading $fixture..."' >> /app/run-tests.sh && \
+    echo '  PGPASSWORD=menudigital_test psql -h postgres -U menudigital_test -d menudigital_test -f "$fixture"' >> /app/run-tests.sh && \
+    echo 'done' >> /app/run-tests.sh && \
+    echo '' >> /app/run-tests.sh && \
     echo 'echo "Running backend tests..."' >> /app/run-tests.sh && \
-    echo 'cargo test --release 2>&1 | tee /app/logs/backend-test-output.log' >> /app/run-tests.sh && \
-    echo 'TEST_EXIT_CODE=${PIPESTATUS[0]}' >> /app/run-tests.sh && \
+    echo 'cargo test --release > /app/logs/backend-test-output.log 2>&1' >> /app/run-tests.sh && \
+    echo 'TEST_EXIT_CODE=$?' >> /app/run-tests.sh && \
+    echo 'cat /app/logs/backend-test-output.log' >> /app/run-tests.sh && \
     echo '' >> /app/run-tests.sh && \
     echo 'if [ $TEST_EXIT_CODE -eq 0 ]; then' >> /app/run-tests.sh && \
     echo '  echo "SUCCESS: All backend tests passed" > /app/logs/backend-test-result.log' >> /app/run-tests.sh && \

@@ -492,3 +492,47 @@ ON CONFLICT (id) DO UPDATE SET
 -- Atualizar TABLE_UNIT_ACTIVE_SESSION para occupied
 UPDATE tables SET status = 'occupied', updated_at = NOW()
 WHERE id = 'aabb1111-1111-1111-1111-000000000014';
+
+-- ============================================================================
+-- SESSÃO DEDICADA PARA TESTE DE CRIAÇÃO DE TAB POR WAITER
+-- Esta sessão NÃO tem tabs para evitar conflito de tab_number
+-- ============================================================================
+
+-- Sessão ATIVA dedicada para teste de waiter criar tab (Mesa BAR1)
+INSERT INTO table_sessions (
+    id, tenant_id, unit_id, table_id, original_table_id,
+    session_token, status,
+    guests_count, customer_name, notes,
+    started_at, created_at, updated_at
+)
+VALUES (
+    'eeee1111-1111-1111-1111-000000000012',
+    '11111111-1111-1111-1111-111111111111',
+    'aaaa1111-1111-1111-1111-111111111111',
+    'aabb1111-1111-1111-1111-000000000009',  -- TABLE_BAR1
+    'aabb1111-1111-1111-1111-000000000009',
+    'waiter_tab_test_session_token_bar1',
+    'active',
+    2,
+    'Cliente Waiter Tab Test',
+    'Sessão dedicada para teste de criação de tab por waiter',
+    NOW() - INTERVAL '5 minutes',
+    NOW() - INTERVAL '5 minutes',
+    NOW() - INTERVAL '5 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    tenant_id = EXCLUDED.tenant_id,
+    unit_id = EXCLUDED.unit_id,
+    table_id = EXCLUDED.table_id,
+    original_table_id = EXCLUDED.original_table_id,
+    session_token = EXCLUDED.session_token,
+    status = EXCLUDED.status,
+    guests_count = EXCLUDED.guests_count,
+    customer_name = EXCLUDED.customer_name,
+    notes = EXCLUDED.notes,
+    started_at = EXCLUDED.started_at,
+    updated_at = NOW();
+
+-- Atualizar TABLE_BAR1 para occupied
+UPDATE tables SET status = 'occupied', updated_at = NOW()
+WHERE id = 'aabb1111-1111-1111-1111-000000000009';

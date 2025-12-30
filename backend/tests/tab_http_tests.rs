@@ -982,9 +982,10 @@ mod permission_tests {
         let app = TestApp::new().await;
         let token = app.login_as_restaurant_waiter().await;
 
+        // Usa sessão dedicada para evitar conflito de tab_number
         let response = app
             .post_json_with_auth(
-                &format!("/api/v1/sessions/{}/tabs", fixtures::SESSION_ACTIVE),
+                &format!("/api/v1/sessions/{}/tabs", fixtures::SESSION_FOR_WAITER_TAB),
                 json!({
                     "customer_name": "Cliente Waiter"
                 }),

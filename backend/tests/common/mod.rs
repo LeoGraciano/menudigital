@@ -164,6 +164,9 @@ pub mod fixtures {
     // Dedicated sessions for isolated tests
     pub const SESSION_FOR_TRANSFER: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000010);
     pub const SESSION_FOR_STATUS: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000011);
+    // Dedicated session for waiter tab creation test (no existing tabs)
+    pub const SESSION_FOR_WAITER_TAB: Uuid =
+        Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000012);
     // Dedicated session for unit tests (not modified by HTTP tests)
     pub const SESSION_UNIT_AWAITING: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000020);
     pub const SESSION_TOKEN_UNIT_AWAITING: &str = "unit_test_awaiting_token_xyz789";
