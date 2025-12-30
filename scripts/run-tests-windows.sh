@@ -19,8 +19,8 @@ NC='\033[0m'
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 
-# Compose command with multiple files (compatível com todas as versões)
-COMPOSE_CMD="docker compose -f docker-compose.yml -f docker-compose.test.yml"
+# Compose command
+COMPOSE_CMD="docker compose -f docker-compose.test.yml"
 
 # Parse arguments
 KEEP_DB=false
