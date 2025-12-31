@@ -14,8 +14,8 @@ use uuid::Uuid;
 use crate::middleware::auth::AuthUser;
 use crate::models::{
     CloseTabUnpaidRequest, CreateSessionTabRequest, CreateStandaloneTabRequest, MergeTabsRequest,
-    SplitTabRequest, TabFilter, TabResponse, UpdateTabFeesRequest, UpdateTabLocationRequest,
-    UpdateTabStatusRequest,
+    SplitItemRequest, SplitTabRequest, TabFilter, TabResponse, TransferItemsRequest,
+    TransferRecordResponse, UpdateTabFeesRequest, UpdateTabLocationRequest, UpdateTabStatusRequest,
 };
 use crate::routes::AppState;
 use crate::services::tab_service::{TabError, TabService};
@@ -553,6 +553,94 @@ pub async fn merge(
                     "target_tab": TabResponse::from(target),
                     "merged_tabs": merged_tabs,
                     "merge_history": merge_history
+                })),
+            )
+                .into_response()
+        }
+        Err(e) => tab_error_to_response(e).into_response(),
+    }
+}
+
+// ============================================================================
+// Transfer Operations
+// ============================================================================
+
+/// Transfer items from one tab to another
+/// POST /tabs/:id/transfer-items
+pub async fn transfer_items(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<TransferItemsRequest>,
+) -> impl IntoResponse {
+    // Staff can transfer items
+    if let Err(e) = auth.require_staff() {
+        return e.into_response();
+    }
+
+    let tenant_id = match auth.require_tenant_id() {
+        Ok(id) => id,
+        Err(e) => return e.into_response(),
+    };
+
+    match TabService::transfer_items(&state.pool, id, tenant_id, auth.user_id, req).await {
+        Ok((source, target, transfers)) => {
+            let transfer_records: Vec<TransferRecordResponse> = transfers
+                .into_iter()
+                .map(TransferRecordResponse::from)
+                .collect();
+
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "message": "Items transferred successfully",
+                    "source_tab": TabResponse::from(source),
+                    "target_tab": TabResponse::from(target),
+                    "transfers": transfer_records
+                })),
+            )
+                .into_response()
+        }
+        Err(e) => tab_error_to_response(e).into_response(),
+    }
+}
+
+/// Split an item between multiple tabs
+/// POST /tabs/:id/split-item
+pub async fn split_item(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<SplitItemRequest>,
+) -> impl IntoResponse {
+    // Staff can split items
+    if let Err(e) = auth.require_staff() {
+        return e.into_response();
+    }
+
+    let tenant_id = match auth.require_tenant_id() {
+        Ok(id) => id,
+        Err(e) => return e.into_response(),
+    };
+
+    match TabService::split_item(&state.pool, id, tenant_id, auth.user_id, req).await {
+        Ok((source, splits)) => {
+            let split_results: Vec<_> = splits
+                .into_iter()
+                .map(|(tab_id, value)| {
+                    json!({
+                        "tab_id": tab_id,
+                        "value": value
+                    })
+                })
+                .collect();
+
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "message": "Item split successfully",
+                    "source_tab": TabResponse::from(source),
+                    "splits": split_results
                 })),
             )
                 .into_response()

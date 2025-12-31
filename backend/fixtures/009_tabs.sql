@@ -731,3 +731,107 @@ ON CONFLICT (id) DO UPDATE SET
     total = EXCLUDED.total,
     closed_at = EXCLUDED.closed_at,
     updated_at = NOW();
+
+-- ============================================================================
+-- TABS DEDICADAS PARA TESTES DE TRANSFER-ITEMS E SPLIT-ITEM
+-- Isolamento total para evitar conflitos com outros testes
+-- ============================================================================
+
+-- Tab SOURCE para teste de TRANSFER-ITEMS
+INSERT INTO tabs (
+    id, tenant_id, unit_id, session_id, current_table_id,
+    tab_number, type, customer_name,
+    status, subtotal, service_fee, service_fee_pct, include_service_fee, total,
+    opened_at, created_at, updated_at
+)
+VALUES (
+    'ffff1111-1111-1111-1111-000000000030',
+    '11111111-1111-1111-1111-111111111111',
+    'aaaa1111-1111-1111-1111-111111111111',
+    'eeee1111-1111-1111-1111-000000000030',  -- SESSION_FOR_TRANSFER
+    'aabb1111-1111-1111-1111-000000000006',  -- TABLE_V1
+    'V1-TRANSFER-A',
+    'session',
+    'Cliente Transfer Source',
+    'open',
+    200.00,
+    20.00,
+    10.00,
+    true,
+    220.00,
+    NOW() - INTERVAL '30 minutes',
+    NOW() - INTERVAL '30 minutes',
+    NOW() - INTERVAL '30 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    status = 'open',
+    subtotal = 200.00,
+    service_fee = 20.00,
+    total = 220.00,
+    updated_at = NOW();
+
+-- Tab TARGET para teste de TRANSFER-ITEMS
+INSERT INTO tabs (
+    id, tenant_id, unit_id, session_id, current_table_id,
+    tab_number, type, customer_name,
+    status, subtotal, service_fee, service_fee_pct, include_service_fee, total,
+    opened_at, created_at, updated_at
+)
+VALUES (
+    'ffff1111-1111-1111-1111-000000000031',
+    '11111111-1111-1111-1111-111111111111',
+    'aaaa1111-1111-1111-1111-111111111111',
+    'eeee1111-1111-1111-1111-000000000030',  -- SESSION_FOR_TRANSFER (mesma sessão)
+    'aabb1111-1111-1111-1111-000000000006',  -- TABLE_V1
+    'V1-TRANSFER-B',
+    'session',
+    'Cliente Transfer Target',
+    'open',
+    50.00,
+    5.00,
+    10.00,
+    true,
+    55.00,
+    NOW() - INTERVAL '25 minutes',
+    NOW() - INTERVAL '25 minutes',
+    NOW() - INTERVAL '25 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    status = 'open',
+    subtotal = 50.00,
+    service_fee = 5.00,
+    total = 55.00,
+    updated_at = NOW();
+
+-- Tab para teste de SPLIT-ITEM (tem item com quantidade > 1)
+INSERT INTO tabs (
+    id, tenant_id, unit_id, session_id, current_table_id,
+    tab_number, type, customer_name,
+    status, subtotal, service_fee, service_fee_pct, include_service_fee, total,
+    opened_at, created_at, updated_at
+)
+VALUES (
+    'ffff1111-1111-1111-1111-000000000032',
+    '11111111-1111-1111-1111-111111111111',
+    'aaaa1111-1111-1111-1111-111111111111',
+    'eeee1111-1111-1111-1111-000000000030',  -- SESSION_FOR_TRANSFER (mesma sessão)
+    'aabb1111-1111-1111-1111-000000000006',  -- TABLE_V1
+    'V1-SPLIT-A',
+    'session',
+    'Cliente Split Item',
+    'open',
+    179.80,  -- 2 x file mignon
+    17.98,
+    10.00,
+    true,
+    197.78,
+    NOW() - INTERVAL '20 minutes',
+    NOW() - INTERVAL '20 minutes',
+    NOW() - INTERVAL '20 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    status = 'open',
+    subtotal = 179.80,
+    service_fee = 17.98,
+    total = 197.78,
+    updated_at = NOW();

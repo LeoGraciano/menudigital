@@ -41,4 +41,6 @@ pub fn tab_routes() -> Router<AppState> {
         .route("/{id}/fees", patch(tab_controller::update_fees))
         .route("/{id}/split", post(tab_controller::split))
         .route("/{id}/merge", post(tab_controller::merge))
+        .route("/{id}/transfer-items", post(tab_controller::transfer_items))
+        .route("/{id}/split-item", post(tab_controller::split_item))
 }

@@ -536,3 +536,46 @@ ON CONFLICT (id) DO UPDATE SET
 -- Atualizar TABLE_BAR1 para occupied
 UPDATE tables SET status = 'occupied', updated_at = NOW()
 WHERE id = 'aabb1111-1111-1111-1111-000000000009';
+
+-- ============================================================================
+-- SESSÃO DEDICADA PARA TESTES DE TRANSFER-ITEMS E SPLIT-ITEM
+-- ============================================================================
+
+-- Sessão ATIVA dedicada para teste de transfer-items e split-item (Mesa V1)
+INSERT INTO table_sessions (
+    id, tenant_id, unit_id, table_id, original_table_id,
+    session_token, status,
+    guests_count, customer_name, notes,
+    started_at, created_at, updated_at
+)
+VALUES (
+    'eeee1111-1111-1111-1111-000000000030',
+    '11111111-1111-1111-1111-111111111111',
+    'aaaa1111-1111-1111-1111-111111111111',
+    'aabb1111-1111-1111-1111-000000000006',  -- TABLE_V1
+    'aabb1111-1111-1111-1111-000000000006',
+    'transfer_split_test_session_token',
+    'active',
+    4,
+    'Grupo Transfer/Split Test',
+    'Sessão dedicada para testes de transfer-items e split-item',
+    NOW() - INTERVAL '30 minutes',
+    NOW() - INTERVAL '30 minutes',
+    NOW() - INTERVAL '30 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    tenant_id = EXCLUDED.tenant_id,
+    unit_id = EXCLUDED.unit_id,
+    table_id = EXCLUDED.table_id,
+    original_table_id = EXCLUDED.original_table_id,
+    session_token = EXCLUDED.session_token,
+    status = EXCLUDED.status,
+    guests_count = EXCLUDED.guests_count,
+    customer_name = EXCLUDED.customer_name,
+    notes = EXCLUDED.notes,
+    started_at = EXCLUDED.started_at,
+    updated_at = NOW();
+
+-- Atualizar TABLE_V1 para occupied
+UPDATE tables SET status = 'occupied', updated_at = NOW()
+WHERE id = 'aabb1111-1111-1111-1111-000000000006';

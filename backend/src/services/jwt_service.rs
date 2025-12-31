@@ -171,6 +171,23 @@ pub fn verify_token(config: &Config, token: &str) -> AppResult<Claims> {
     Ok(token_data.claims)
 }
 
+/// Verify JWT token with just the secret (for WebSocket authentication)
+pub fn verify_jwt_with_secret(token: &str, secret: &str) -> AppResult<Claims> {
+    let token_data = decode::<Claims>(
+        token,
+        &DecodingKey::from_secret(secret.as_bytes()),
+        &Validation::default(),
+    )
+    .map_err(|e| AppError::Unauthorized(format!("Invalid token: {}", e)))?;
+
+    // Only allow access tokens
+    if token_data.claims.token_type != "access" {
+        return Err(AppError::Unauthorized("Invalid token type".to_string()));
+    }
+
+    Ok(token_data.claims)
+}
+
 pub fn verify_access_token(config: &Config, token: &str) -> AppResult<Claims> {
     let claims = verify_token(config, token)?;
 

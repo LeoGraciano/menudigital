@@ -481,3 +481,55 @@ VALUES (
 ON CONFLICT (id) DO UPDATE SET
     status = EXCLUDED.status,
     updated_at = NOW();
+
+-- ============================================================================
+-- ORDER ITEMS DEDICADOS PARA TESTES DE TRANSFER-ITEMS E SPLIT-ITEM
+-- ============================================================================
+
+-- Item do Order 30 (para teste de transfer-items) - qty 1
+INSERT INTO order_items (
+    id, order_id, menu_item_id,
+    quantity, unit_price, total_price,
+    status, destination, notes,
+    created_at, updated_at
+)
+VALUES (
+    'b1111111-1111-1111-1111-000000000030',
+    '0a111111-1111-1111-1111-000000000030',
+    '1a111111-1111-1111-1111-000000000004',  -- ITEM_FILE_MIGNON
+    1,
+    89.90,
+    89.90,
+    'preparing',
+    'kitchen',
+    NULL,
+    NOW() - INTERVAL '23 minutes',
+    NOW() - INTERVAL '20 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    status = EXCLUDED.status,
+    updated_at = NOW();
+
+-- Item do Order 31 (para teste de split-item) - qty 2 (para poder dividir)
+INSERT INTO order_items (
+    id, order_id, menu_item_id,
+    quantity, unit_price, total_price,
+    status, destination, notes,
+    created_at, updated_at
+)
+VALUES (
+    'b1111111-1111-1111-1111-000000000031',
+    '0a111111-1111-1111-1111-000000000031',
+    '1a111111-1111-1111-1111-000000000004',  -- ITEM_FILE_MIGNON
+    2,
+    89.90,
+    179.80,  -- 2 x 89.90
+    'preparing',
+    'kitchen',
+    'Para dividir entre tabs',
+    NOW() - INTERVAL '16 minutes',
+    NOW() - INTERVAL '14 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    status = EXCLUDED.status,
+    updated_at = NOW();

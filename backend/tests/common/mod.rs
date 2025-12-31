@@ -173,6 +173,9 @@ pub mod fixtures {
     // Dedicated ACTIVE session for unit tests (not modified by HTTP tests)
     pub const SESSION_UNIT_ACTIVE: Uuid = Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000021);
     pub const SESSION_TOKEN_UNIT_ACTIVE: &str = "unit_test_active_token_abc123xyz";
+    // Dedicated session for transfer/split item tests
+    pub const SESSION_FOR_TAB_TRANSFER: Uuid =
+        Uuid::from_u128(0xeeee1111_1111_1111_1111_000000000030);
 
     // Sessions - GastroBar (Hybrid - tenant 33333...)
     pub const SESSION_GASTRO_G01: Uuid = Uuid::from_u128(0xeeee3333_3333_3333_3333_000000000001);
@@ -200,6 +203,12 @@ pub mod fixtures {
     // Tabs - Dedicated ONLY for merge tests (complete isolation)
     pub const TAB_FOR_MERGE_TARGET: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000020);
     pub const TAB_FOR_MERGE_SOURCE: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000021);
+    // Tabs - Dedicated for transfer-items and split-item tests
+    pub const TAB_FOR_TRANSFER_SOURCE: Uuid =
+        Uuid::from_u128(0xffff1111_1111_1111_1111_000000000030);
+    pub const TAB_FOR_TRANSFER_TARGET: Uuid =
+        Uuid::from_u128(0xffff1111_1111_1111_1111_000000000031);
+    pub const TAB_FOR_SPLIT_ITEM: Uuid = Uuid::from_u128(0xffff1111_1111_1111_1111_000000000032);
 
     // Tabs - GastroBar Hybrid (session tabs - modo restaurante)
     pub const TAB_GASTRO_SESSION_G01: Uuid =
@@ -226,6 +235,9 @@ pub mod fixtures {
     // Orders - Dedicated for tests
     pub const ORDER_FOR_STATUS: Uuid = Uuid::from_u128(0x0a111111_1111_1111_1111_000000000010);
     pub const ORDER_FOR_CANCEL: Uuid = Uuid::from_u128(0x0a111111_1111_1111_1111_000000000011);
+    // Orders - Dedicated for transfer/split tests
+    pub const ORDER_FOR_TRANSFER: Uuid = Uuid::from_u128(0x0a111111_1111_1111_1111_000000000030);
+    pub const ORDER_FOR_SPLIT: Uuid = Uuid::from_u128(0x0a111111_1111_1111_1111_000000000031);
 
     // Orders - Pub
     pub const ORDER_PUB_CONFIRMED: Uuid = Uuid::from_u128(0x0a222222_2222_2222_2222_000000000001);
@@ -248,6 +260,10 @@ pub mod fixtures {
     // Order Items - Dedicated for tests
     pub const ORDER_ITEM_FOR_STATUS: Uuid = Uuid::from_u128(0xb1111111_1111_1111_1111_000000000010);
     pub const ORDER_ITEM_FOR_CANCEL: Uuid = Uuid::from_u128(0xb1111111_1111_1111_1111_000000000011);
+    // Order Items - Dedicated for transfer/split tests
+    pub const ORDER_ITEM_FOR_TRANSFER: Uuid =
+        Uuid::from_u128(0xb1111111_1111_1111_1111_000000000030);
+    pub const ORDER_ITEM_FOR_SPLIT: Uuid = Uuid::from_u128(0xb1111111_1111_1111_1111_000000000031);
 
     // Order Items - Pub
     pub const ORDER_ITEM_PUB_FISH: Uuid = Uuid::from_u128(0xb2222222_2222_2222_2222_000000000001);
@@ -384,6 +400,44 @@ pub mod fixtures {
     // Item em categoria inativa - item ativo mas categoria desativada
     pub const ITEM_IN_INACTIVE_CATEGORY: Uuid =
         Uuid::from_u128(0x1a111111_1111_1111_1111_000000000099);
+
+    // ========================================================================
+    // KDS Stations
+    // ========================================================================
+
+    // KDS Stations - Restaurant
+    pub const KDS_STATION_KITCHEN: Uuid = Uuid::from_u128(0xaaaa0001_0001_0001_0001_000000000001);
+    pub const KDS_STATION_BAR: Uuid = Uuid::from_u128(0xaaaa0001_0001_0001_0001_000000000002);
+    pub const KDS_STATION_EXPEDITION: Uuid =
+        Uuid::from_u128(0xaaaa0001_0001_0001_0001_000000000003);
+    pub const KDS_STATION_INACTIVE: Uuid = Uuid::from_u128(0xaaaa0001_0001_0001_0001_000000000099);
+
+    // KDS Stations - Pub
+    pub const KDS_STATION_PUB_KITCHEN: Uuid =
+        Uuid::from_u128(0xaaaa0002_0002_0002_0002_000000000001);
+    pub const KDS_STATION_PUB_BAR: Uuid = Uuid::from_u128(0xaaaa0002_0002_0002_0002_000000000002);
+
+    // KDS Stations - Hybrid
+    pub const KDS_STATION_HYBRID_KITCHEN: Uuid =
+        Uuid::from_u128(0xaaaa0003_0003_0003_0003_000000000001);
+
+    // ========================================================================
+    // Print Jobs
+    // ========================================================================
+
+    // Print Jobs - Restaurant
+    pub const PRINT_JOB_PENDING: Uuid = Uuid::from_u128(0xbbbb0001_0001_0001_0001_000000000001);
+    pub const PRINT_JOB_PRINTING: Uuid = Uuid::from_u128(0xbbbb0001_0001_0001_0001_000000000002);
+    pub const PRINT_JOB_PRINTED: Uuid = Uuid::from_u128(0xbbbb0001_0001_0001_0001_000000000003);
+    pub const PRINT_JOB_FAILED: Uuid = Uuid::from_u128(0xbbbb0001_0001_0001_0001_000000000004);
+
+    // Print Jobs - Pub
+    pub const PRINT_JOB_PUB_PENDING: Uuid = Uuid::from_u128(0xbbbb0002_0002_0002_0002_000000000001);
+    pub const PRINT_JOB_PUB_PRINTED: Uuid = Uuid::from_u128(0xbbbb0002_0002_0002_0002_000000000002);
+
+    // Print Jobs - Dedicated for tests
+    pub const PRINT_JOB_FOR_STATUS: Uuid = Uuid::from_u128(0xbbbb0001_0001_0001_0001_000000000010);
+    pub const PRINT_JOB_FOR_RETRY: Uuid = Uuid::from_u128(0xbbbb0001_0001_0001_0001_000000000011);
 }
 
 // ============================================================================
@@ -607,6 +661,20 @@ impl TestApp {
         self.login(fixtures::EMAIL_RESTAURANT_WAITER, fixtures::TEST_PASSWORD)
             .await
             .expect("Failed to login as restaurant waiter")
+    }
+
+    /// Login as restaurant kitchen staff (employee)
+    pub async fn login_as_restaurant_kitchen(&self) -> String {
+        self.login(fixtures::EMAIL_RESTAURANT_KITCHEN, fixtures::TEST_PASSWORD)
+            .await
+            .expect("Failed to login as restaurant kitchen")
+    }
+
+    /// Login as restaurant cashier (employee)
+    pub async fn login_as_restaurant_cashier(&self) -> String {
+        self.login(fixtures::EMAIL_RESTAURANT_CASHIER, fixtures::TEST_PASSWORD)
+            .await
+            .expect("Failed to login as restaurant cashier")
     }
 
     /// Login as suspended tenant admin (tenant está suspenso, usuário ativo)

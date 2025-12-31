@@ -4,12 +4,14 @@ use std::sync::Arc;
 
 use crate::config::Config;
 use crate::middleware::{IdempotencyCache, idempotency_middleware};
+use crate::websocket::KdsHub;
 
 mod areas;
 mod auth;
 mod categories;
 mod health;
 mod invites;
+mod kds;
 mod menu_items;
 mod orders;
 mod personas;
@@ -27,6 +29,7 @@ pub struct AppState {
     pub pool: PgPool,
     pub config: Arc<Config>,
     pub idempotency_cache: Arc<IdempotencyCache>,
+    pub kds_hub: Option<Arc<KdsHub>>,
 }
 
 impl AppState {
@@ -35,7 +38,13 @@ impl AppState {
             pool,
             config: Arc::new(config),
             idempotency_cache: Arc::new(IdempotencyCache::new()),
+            kds_hub: None,
         }
+    }
+
+    pub fn with_kds_hub(mut self, kds_hub: Arc<KdsHub>) -> Self {
+        self.kds_hub = Some(kds_hub);
+        self
     }
 }
 
@@ -77,6 +86,8 @@ pub fn api_routes(idempotency_cache: Arc<IdempotencyCache>) -> Router<AppState> 
         )
         .nest("/menu-items", menu_items::routes())
         .nest("/tags", tags::routes())
+        // KDS routes
+        .nest("/kds", kds::routes())
         // Apply idempotency middleware to all protected routes
         .layer(middleware::from_fn_with_state(
             idempotency_cache,

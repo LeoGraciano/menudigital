@@ -1,4 +1,5 @@
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use axum::Router;
 use sqlx::postgres::PgPoolOptions;
@@ -14,9 +15,11 @@ mod models;
 mod repositories;
 mod routes;
 mod services;
+mod websocket;
 
 use config::Config;
 use routes::AppState;
+use websocket::{handler::WsState, KdsHub};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -44,18 +47,32 @@ async fn main() -> anyhow::Result<()> {
 
     tracing::info!("Database connected and migrations applied");
 
-    // Build application state
-    let app_state = AppState::new(pool, config.clone());
+    // Create KDS Hub for WebSocket
+    let kds_hub = Arc::new(KdsHub::new());
+
+    // Build application state with KDS Hub
+    let app_state = AppState::new(pool.clone(), config.clone()).with_kds_hub(kds_hub.clone());
+
+    // Create WebSocket state
+    let ws_state = WsState {
+        pool: pool.clone(),
+        kds_hub: kds_hub.clone(),
+        jwt_secret: config.jwt_secret.clone(),
+    };
 
     // Build router
+    // Note: WebSocket routes have their own state (WsState), so we merge them separately
+    let ws_router = websocket::handler::ws_routes(ws_state);
+
     let app = Router::new()
         .nest(
             "/api/v1",
             routes::api_routes(app_state.idempotency_cache.clone()),
         )
+        .with_state(app_state)
+        .nest("/ws", ws_router)
         .layer(TraceLayer::new_for_http())
-        .layer(CorsLayer::permissive()) // TODO: Configure properly for production
-        .with_state(app_state);
+        .layer(CorsLayer::permissive()); // TODO: Configure properly for production
 
     // Start server
     let addr = SocketAddr::from(([0, 0, 0, 0], config.port));

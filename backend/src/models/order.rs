@@ -77,6 +77,8 @@ impl OrderStatus {
             (OrderStatus::Preparing, OrderStatus::Cancelled) => true,
             // From ready
             (OrderStatus::Ready, OrderStatus::Delivered) => true,
+            // Reversion: allow kitchen to revert ready back to preparing (accidental advance)
+            (OrderStatus::Ready, OrderStatus::Preparing) => true,
             // Terminal states - no transitions allowed
             (OrderStatus::Delivered, _) => false,
             (OrderStatus::Cancelled, _) => false,

@@ -2,10 +2,16 @@ use axum::{extract::FromRequestParts, http::request::Parts};
 use axum_extra::extract::CookieJar;
 use uuid::Uuid;
 
-use crate::error::AppError;
+use crate::error::{AppError, AppResult};
 use crate::repositories::tenant_repository;
 use crate::routes::AppState;
 use crate::services::jwt_service;
+
+/// Verify JWT token with just the secret (for WebSocket authentication)
+/// Returns the claims if valid
+pub fn verify_jwt(token: &str, secret: &str) -> AppResult<jwt_service::Claims> {
+    jwt_service::verify_jwt_with_secret(token, secret)
+}
 
 #[derive(Debug, Clone)]
 pub struct AuthUser {

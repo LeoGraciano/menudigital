@@ -1,8 +1,11 @@
 pub mod area;
 pub mod category;
+pub mod kds_station;
+pub mod kds_view;
 pub mod menu_item;
 pub mod order;
 pub mod order_item;
+pub mod print_job;
 pub mod qr_code;
 pub mod tab;
 pub mod table;
@@ -18,9 +21,12 @@ pub mod user_persona;
 
 pub use area::*;
 pub use category::*;
+pub use kds_station::*;
+pub use kds_view::*;
 pub use menu_item::*;
 pub use order::*;
 pub use order_item::*;
+pub use print_job::*;
 pub use qr_code::*;
 pub use tab::*;
 pub use table::*;

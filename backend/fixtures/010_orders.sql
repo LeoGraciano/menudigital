@@ -391,3 +391,67 @@ ON CONFLICT (id) DO UPDATE SET
     subtotal = EXCLUDED.subtotal,
     total = EXCLUDED.total,
     updated_at = NOW();
+
+-- ============================================================================
+-- ORDERS DEDICADOS PARA TESTES DE TRANSFER-ITEMS E SPLIT-ITEM
+-- ============================================================================
+
+-- Order na TAB_FOR_TRANSFER_SOURCE (para teste de transfer-items)
+INSERT INTO orders (
+    id, tenant_id, unit_id, tab_id,
+    order_number, status,
+    attendant_id,
+    subtotal, discount, service_fee, total,
+    created_at, confirmed_at, updated_at
+)
+VALUES (
+    '0a111111-1111-1111-1111-000000000030',
+    '11111111-1111-1111-1111-111111111111',
+    'aaaa1111-1111-1111-1111-111111111111',
+    'ffff1111-1111-1111-1111-000000000030',  -- TAB_FOR_TRANSFER_SOURCE
+    930,
+    'confirmed',
+    '11111111-0000-0000-0000-000000000003',
+    89.90,
+    0.00,
+    8.99,
+    98.89,
+    NOW() - INTERVAL '25 minutes',
+    NOW() - INTERVAL '23 minutes',
+    NOW() - INTERVAL '23 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    status = EXCLUDED.status,
+    subtotal = EXCLUDED.subtotal,
+    total = EXCLUDED.total,
+    updated_at = NOW();
+
+-- Order na TAB_FOR_SPLIT_ITEM (para teste de split-item - item com qty > 1)
+INSERT INTO orders (
+    id, tenant_id, unit_id, tab_id,
+    order_number, status,
+    attendant_id,
+    subtotal, discount, service_fee, total,
+    created_at, confirmed_at, updated_at
+)
+VALUES (
+    '0a111111-1111-1111-1111-000000000031',
+    '11111111-1111-1111-1111-111111111111',
+    'aaaa1111-1111-1111-1111-111111111111',
+    'ffff1111-1111-1111-1111-000000000032',  -- TAB_FOR_SPLIT_ITEM
+    931,
+    'confirmed',
+    '11111111-0000-0000-0000-000000000003',
+    179.80,  -- 2 x file mignon (89.90 each)
+    0.00,
+    17.98,
+    197.78,
+    NOW() - INTERVAL '18 minutes',
+    NOW() - INTERVAL '16 minutes',
+    NOW() - INTERVAL '16 minutes'
+)
+ON CONFLICT (id) DO UPDATE SET
+    status = EXCLUDED.status,
+    subtotal = EXCLUDED.subtotal,
+    total = EXCLUDED.total,
+    updated_at = NOW();

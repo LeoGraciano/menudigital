@@ -19,6 +19,10 @@ NC='\033[0m'
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 
+# Logs directory - only for errors
+LOGS_DIR="$PROJECT_ROOT/logs"
+ERROR_LOG="$LOGS_DIR/test_errors.log"
+
 # Compose command
 COMPOSE_CMD="docker compose -f docker-compose.test.yml"
 
@@ -67,6 +71,9 @@ main() {
 
     cd "$PROJECT_ROOT"
 
+    # Create logs directory
+    mkdir -p "$LOGS_DIR"
+
     # Verificar se existe banco de teste rodando
     if docker ps -q -f name=menudigital-postgres-test 2>/dev/null | grep -q .; then
         if [ "$KEEP_DB" = true ]; then
@@ -77,15 +84,40 @@ main() {
         fi
     fi
 
-    mkdir -p logs
-
     echo -e "${YELLOW}>>> Building and starting test containers...${NC}"
 
-    # Build e run backend tests
-    if $COMPOSE_CMD up --build --abort-on-container-exit backend-test 2>&1; then
+    # Build e run backend tests, capturing to temp file
+    TEMP_LOG=$(mktemp)
+    TEST_RESULT=0
+
+    if $COMPOSE_CMD up --build --abort-on-container-exit backend-test 2>&1 | tee "$TEMP_LOG"; then
         echo -e "${GREEN}✓ Backend tests completed${NC}"
+        # Clear error log on success
+        rm -f "$ERROR_LOG"
     else
-        echo -e "${RED}✗ Backend tests failed${NC}"
+        TEST_RESULT=$?
+        echo -e "${RED}✗ Backend tests failed (exit code: $TEST_RESULT)${NC}"
+
+        # Extract only errors and save to error log
+        echo "=== Test Errors - $(date) ===" > "$ERROR_LOG"
+        echo "" >> "$ERROR_LOG"
+        grep -E "error\[E|^error|FAILED|panicked|cannot find|expected|mismatched|thread .* panicked" "$TEMP_LOG" >> "$ERROR_LOG" 2>/dev/null || true
+
+        # Also capture context around errors (lines before/after)
+        echo "" >> "$ERROR_LOG"
+        echo "=== Full Error Context ===" >> "$ERROR_LOG"
+        grep -B 2 -A 5 "error\[E" "$TEMP_LOG" >> "$ERROR_LOG" 2>/dev/null || true
+        grep -B 2 -A 10 "FAILED" "$TEMP_LOG" >> "$ERROR_LOG" 2>/dev/null || true
+
+        echo ""
+        echo -e "${RED}=== ERROR LOG: $ERROR_LOG ===${NC}"
+        cat "$ERROR_LOG"
+    fi
+
+    # Cleanup temp file
+    rm -f "$TEMP_LOG"
+
+    if [ $TEST_RESULT -ne 0 ]; then
         exit 1
     fi
 }

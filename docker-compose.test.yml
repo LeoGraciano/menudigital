@@ -14,8 +14,9 @@ services:
       POSTGRES_DB: menudigital_test
     ports:
       - "5433:5432"
-    volumes:
-      - postgres_test_data:/var/lib/postgresql/data
+    # Usando tmpfs para não persistir dados entre execuções de teste
+    tmpfs:
+      - /var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U menudigital_test -d menudigital_test"]
       interval: 5s
@@ -28,6 +29,8 @@ services:
       context: ./backend
       dockerfile: Dockerfile.test
     container_name: menudigital-backend-test
+    mem_limit: 1g
+    cpus: 1
     environment:
       DATABASE_URL: postgres://menudigital_test:menudigital_test@postgres:5432/menudigital_test
       JWT_SECRET: test-secret-key-for-testing-only
@@ -56,5 +59,4 @@ services:
     depends_on:
       - backend-test
 
-volumes:
-  postgres_test_data:
+# Sem volumes persistentes - tudo é temporário para testes

@@ -1792,3 +1792,364 @@ mod business_rules_tests {
         );
     }
 }
+
+// ============================================================================
+// TRANSFER-ITEMS TESTS
+// ============================================================================
+
+mod transfer_items_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_transfer_items_success() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Transfer item from source tab to target tab
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/tabs/{}/transfer-items",
+                    fixtures::TAB_FOR_TRANSFER_SOURCE
+                ),
+                json!({
+                    "target_tab_id": fixtures::TAB_FOR_TRANSFER_TARGET,
+                    "items": [
+                        {
+                            "order_item_id": fixtures::ORDER_ITEM_FOR_TRANSFER,
+                            "quantity": 1
+                        }
+                    ],
+                    "reason": "Cliente trocou de mesa"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert!(
+            json["source_tab"].is_object(),
+            "Expected source_tab in response"
+        );
+        assert!(
+            json["target_tab"].is_object(),
+            "Expected target_tab in response"
+        );
+        assert!(
+            json["transfers"].is_array(),
+            "Expected transfers array in response"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_transfer_items_requires_auth() {
+        let app = TestApp::new().await;
+
+        let request = axum::http::Request::builder()
+            .method(axum::http::Method::POST)
+            .uri(&format!(
+                "/api/v1/tabs/{}/transfer-items",
+                fixtures::TAB_FOR_TRANSFER_SOURCE
+            ))
+            .header(axum::http::header::CONTENT_TYPE, "application/json")
+            .body(axum::body::Body::from(
+                json!({
+                    "target_tab_id": fixtures::TAB_FOR_TRANSFER_TARGET,
+                    "items": []
+                })
+                .to_string(),
+            ))
+            .unwrap();
+
+        let response = app.request(request).await;
+        assert_eq!(
+            response.status,
+            StatusCode::UNAUTHORIZED,
+            "Should require authentication"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_transfer_items_to_self_fails() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Try to transfer to the same tab
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/tabs/{}/transfer-items",
+                    fixtures::TAB_FOR_TRANSFER_SOURCE
+                ),
+                json!({
+                    "target_tab_id": fixtures::TAB_FOR_TRANSFER_SOURCE,  // same tab
+                    "items": [
+                        {
+                            "order_item_id": fixtures::ORDER_ITEM_FOR_TRANSFER,
+                            "quantity": 1
+                        }
+                    ]
+                }),
+                &token,
+            )
+            .await;
+
+        // Should fail - cannot transfer to self
+        assert!(
+            response.status == StatusCode::UNPROCESSABLE_ENTITY
+                || response.status == StatusCode::BAD_REQUEST
+                || response.status == StatusCode::CONFLICT,
+            "Transfer to self should fail, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_transfer_items_closed_tab_fails() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Try to transfer from a closed (paid) tab
+        let response = app
+            .post_json_with_auth(
+                &format!("/api/v1/tabs/{}/transfer-items", fixtures::TAB_PAID),
+                json!({
+                    "target_tab_id": fixtures::TAB_FOR_TRANSFER_TARGET,
+                    "items": [
+                        {
+                            "order_item_id": fixtures::ORDER_ITEM_BOLINHO,
+                            "quantity": 1
+                        }
+                    ]
+                }),
+                &token,
+            )
+            .await;
+
+        // Should fail - source tab is closed
+        assert!(
+            response.status == StatusCode::CONFLICT
+                || response.status == StatusCode::BAD_REQUEST
+                || response.status == StatusCode::UNPROCESSABLE_ENTITY,
+            "Transfer from closed tab should fail, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_transfer_items_tenant_isolation() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Try to transfer to a tab from another tenant
+        let response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/tabs/{}/transfer-items",
+                    fixtures::TAB_FOR_TRANSFER_SOURCE
+                ),
+                json!({
+                    "target_tab_id": fixtures::TAB_PUB_PATRICK,  // different tenant
+                    "items": [
+                        {
+                            "order_item_id": fixtures::ORDER_ITEM_FOR_TRANSFER,
+                            "quantity": 1
+                        }
+                    ]
+                }),
+                &token,
+            )
+            .await;
+
+        // Should fail - different tenant
+        assert!(
+            response.status == StatusCode::NOT_FOUND
+                || response.status == StatusCode::FORBIDDEN
+                || response.status == StatusCode::BAD_REQUEST,
+            "Transfer to different tenant should fail, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+}
+
+// ============================================================================
+// SPLIT-ITEM TESTS
+// ============================================================================
+
+mod split_item_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_split_item_success() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Split item between source tab and target tab
+        // Item has quantity 2, split 1 to each tab
+        let response = app
+            .post_json_with_auth(
+                &format!("/api/v1/tabs/{}/split-item", fixtures::TAB_FOR_SPLIT_ITEM),
+                json!({
+                    "order_item_id": fixtures::ORDER_ITEM_FOR_SPLIT,
+                    "splits": [
+                        {
+                            "tab_id": fixtures::TAB_FOR_SPLIT_ITEM,  // 1 stays in source
+                            "quantity": 1
+                        },
+                        {
+                            "tab_id": fixtures::TAB_FOR_TRANSFER_TARGET,  // 1 goes to target
+                            "quantity": 1
+                        }
+                    ]
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert!(
+            json["source_tab"].is_object(),
+            "Expected source_tab in response"
+        );
+        assert!(
+            json["splits"].is_array(),
+            "Expected splits array in response"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_split_item_requires_auth() {
+        let app = TestApp::new().await;
+
+        let request = axum::http::Request::builder()
+            .method(axum::http::Method::POST)
+            .uri(&format!(
+                "/api/v1/tabs/{}/split-item",
+                fixtures::TAB_FOR_SPLIT_ITEM
+            ))
+            .header(axum::http::header::CONTENT_TYPE, "application/json")
+            .body(axum::body::Body::from(
+                json!({
+                    "order_item_id": fixtures::ORDER_ITEM_FOR_SPLIT,
+                    "splits": []
+                })
+                .to_string(),
+            ))
+            .unwrap();
+
+        let response = app.request(request).await;
+        assert_eq!(
+            response.status,
+            StatusCode::UNAUTHORIZED,
+            "Should require authentication"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_split_item_quantity_mismatch_fails() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Split with wrong total quantity (item has qty 2, we're splitting 3)
+        let response = app
+            .post_json_with_auth(
+                &format!("/api/v1/tabs/{}/split-item", fixtures::TAB_FOR_SPLIT_ITEM),
+                json!({
+                    "order_item_id": fixtures::ORDER_ITEM_FOR_SPLIT,
+                    "splits": [
+                        {
+                            "tab_id": fixtures::TAB_FOR_SPLIT_ITEM,
+                            "quantity": 2
+                        },
+                        {
+                            "tab_id": fixtures::TAB_FOR_TRANSFER_TARGET,
+                            "quantity": 1
+                        }
+                    ]
+                }),
+                &token,
+            )
+            .await;
+
+        // Should fail - quantity mismatch
+        assert!(
+            response.status == StatusCode::UNPROCESSABLE_ENTITY
+                || response.status == StatusCode::BAD_REQUEST
+                || response.status == StatusCode::CONFLICT,
+            "Split with wrong quantity should fail, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_split_item_closed_tab_fails() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Try to split from a closed (paid) tab
+        let response = app
+            .post_json_with_auth(
+                &format!("/api/v1/tabs/{}/split-item", fixtures::TAB_PAID),
+                json!({
+                    "order_item_id": fixtures::ORDER_ITEM_BOLINHO,
+                    "splits": [
+                        {
+                            "tab_id": fixtures::TAB_PAID,
+                            "quantity": 1
+                        }
+                    ]
+                }),
+                &token,
+            )
+            .await;
+
+        // Should fail - source tab is closed
+        assert!(
+            response.status == StatusCode::CONFLICT
+                || response.status == StatusCode::BAD_REQUEST
+                || response.status == StatusCode::UNPROCESSABLE_ENTITY,
+            "Split from closed tab should fail, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_split_item_tenant_isolation() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Try to split to a tab from another tenant
+        let response = app
+            .post_json_with_auth(
+                &format!("/api/v1/tabs/{}/split-item", fixtures::TAB_FOR_SPLIT_ITEM),
+                json!({
+                    "order_item_id": fixtures::ORDER_ITEM_FOR_SPLIT,
+                    "splits": [
+                        {
+                            "tab_id": fixtures::TAB_PUB_PATRICK,  // different tenant
+                            "quantity": 2
+                        }
+                    ]
+                }),
+                &token,
+            )
+            .await;
+
+        // Should fail - different tenant
+        assert!(
+            response.status == StatusCode::NOT_FOUND
+                || response.status == StatusCode::FORBIDDEN
+                || response.status == StatusCode::BAD_REQUEST,
+            "Split to different tenant should fail, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+}
