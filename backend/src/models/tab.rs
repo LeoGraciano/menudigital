@@ -10,81 +10,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-// ============================================================================
-// Enums
-// ============================================================================
-
-/// Tab type
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
-#[sqlx(type_name = "varchar", rename_all = "lowercase")]
-#[serde(rename_all = "lowercase")]
-pub enum TabType {
-    Session,
-    Standalone,
-}
-
-impl std::fmt::Display for TabType {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            TabType::Session => write!(f, "session"),
-            TabType::Standalone => write!(f, "standalone"),
-        }
-    }
-}
-
-impl std::str::FromStr for TabType {
-    type Err = String;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s.to_lowercase().as_str() {
-            "session" => Ok(TabType::Session),
-            "standalone" => Ok(TabType::Standalone),
-            _ => Err(format!("Invalid tab type: {}", s)),
-        }
-    }
-}
-
-/// Tab status
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
-#[sqlx(type_name = "varchar", rename_all = "snake_case")]
-#[serde(rename_all = "snake_case")]
-pub enum TabStatus {
-    Open,
-    AwaitingPayment,
-    Paid,
-    Cancelled,
-    Merged,
-    ClosedUnpaid,
-}
-
-impl std::fmt::Display for TabStatus {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            TabStatus::Open => write!(f, "open"),
-            TabStatus::AwaitingPayment => write!(f, "awaiting_payment"),
-            TabStatus::Paid => write!(f, "paid"),
-            TabStatus::Cancelled => write!(f, "cancelled"),
-            TabStatus::Merged => write!(f, "merged"),
-            TabStatus::ClosedUnpaid => write!(f, "closed_unpaid"),
-        }
-    }
-}
-
-impl std::str::FromStr for TabStatus {
-    type Err = String;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s.to_lowercase().as_str() {
-            "open" => Ok(TabStatus::Open),
-            "awaiting_payment" => Ok(TabStatus::AwaitingPayment),
-            "paid" => Ok(TabStatus::Paid),
-            "cancelled" => Ok(TabStatus::Cancelled),
-            "merged" => Ok(TabStatus::Merged),
-            "closed_unpaid" => Ok(TabStatus::ClosedUnpaid),
-            _ => Err(format!("Invalid tab status: {}", s)),
-        }
-    }
-}
+// Re-export from shared crate
+pub use menudigital_shared::models::tab::{TabStatus, TabType};
 
 // ============================================================================
 // Entities

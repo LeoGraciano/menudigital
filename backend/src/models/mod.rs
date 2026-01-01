@@ -39,3 +39,9 @@ pub use unit::*;
 pub use user::*;
 pub use user_invite::*;
 pub use user_persona::*;
+
+// Re-export shared types for convenience
+pub use menudigital_shared::models::order::{OrderDestination, OrderStatus};
+pub use menudigital_shared::models::tab::{TabStatus, TabType};
+pub use menudigital_shared::models::table::TableStatus;
+pub use menudigital_shared::models::user::UserRole;

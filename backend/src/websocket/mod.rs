@@ -14,3 +14,9 @@ pub mod handler;
 pub use events::*;
 pub use kds_hub::KdsHub;
 pub use handler::*;
+
+// Re-export shared WebSocket types for frontend compatibility
+pub use menudigital_shared::websocket::events::{
+    KdsClientEvent as SharedKdsClientEvent,
+    KdsServerEvent as SharedKdsServerEvent,
+};

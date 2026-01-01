@@ -25,46 +25,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-/// Status da mesa
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TableStatus {
-    /// Mesa disponível para novos clientes
-    Available,
-    /// Mesa ocupada (tem sessão ativa)
-    Occupied,
-    /// Mesa reservada
-    Reserved,
-    /// Mesa inativa (manutenção, etc)
-    Inactive,
-}
-
-impl TableStatus {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            TableStatus::Available => "available",
-            TableStatus::Occupied => "occupied",
-            TableStatus::Reserved => "reserved",
-            TableStatus::Inactive => "inactive",
-        }
-    }
-
-    pub fn from_str(s: &str) -> Option<Self> {
-        match s {
-            "available" => Some(TableStatus::Available),
-            "occupied" => Some(TableStatus::Occupied),
-            "reserved" => Some(TableStatus::Reserved),
-            "inactive" => Some(TableStatus::Inactive),
-            _ => None,
-        }
-    }
-}
-
-impl Default for TableStatus {
-    fn default() -> Self {
-        TableStatus::Available
-    }
-}
+// Re-export from shared crate
+pub use menudigital_shared::models::table::TableStatus;
 
 /// Mesa do restaurante
 #[derive(Debug, Clone, Serialize, FromRow)]
