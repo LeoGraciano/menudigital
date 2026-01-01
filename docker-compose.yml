@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:18-alpine
+    image: postgres:17-alpine
     container_name: menudigital-postgres
     environment:
       POSTGRES_USER: menudigital
@@ -18,8 +18,8 @@ services:
 
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: menudigital-backend
     ports:
       - "3001:3001"
@@ -40,13 +40,15 @@ services:
 
   frontend:
     build:
-      context: ./frontend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: frontend/Dockerfile
     container_name: menudigital-frontend
     ports:
       - "3000:3000"
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:3001
+      API_URL: http://backend:3001
+      HOST: 0.0.0.0
+      PORT: 3000
     depends_on:
       - backend
 
