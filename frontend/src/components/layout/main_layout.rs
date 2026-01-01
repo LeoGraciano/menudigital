@@ -4,10 +4,14 @@
 
 use dioxus::prelude::*;
 use super::{Header, Sidebar, MobileNav};
+use crate::hooks::use_auth_guard;
 
 /// Main layout for authenticated users
 #[component]
 pub fn MainLayout() -> Element {
+    // Protect this layout - redirect to login if not authenticated
+    use_auth_guard();
+
     // Mobile menu state
     let mut menu_open = use_signal(|| false);
 

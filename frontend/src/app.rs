@@ -4,11 +4,14 @@
 
 use dioxus::prelude::*;
 use crate::router::Route;
+use crate::stores::auth::AuthProvider;
 
 /// Main application component
 #[component]
 pub fn App() -> Element {
     rsx! {
-        Router::<Route> {}
+        AuthProvider {
+            Router::<Route> {}
+        }
     }
 }

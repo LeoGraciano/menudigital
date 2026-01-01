@@ -8,6 +8,9 @@ mod app;
 mod router;
 mod components;
 mod pages;
+mod server;
+mod stores;
+mod hooks;
 
 use dioxus::prelude::*;
 

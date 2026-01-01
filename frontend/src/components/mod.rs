@@ -3,4 +3,5 @@
 //! Reusable components for the application.
 
 pub mod layout;
+pub mod menu;
 pub mod ui;
