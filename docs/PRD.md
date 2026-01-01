@@ -1,8 +1,8 @@
 # Product Requirements Document (PRD)
 # Menu Digital - Sistema Multi-Tenant para Restaurantes e Bares
 
-**Versao:** 2.0
-**Data:** 28/12/2024
+**Versao:** 3.0
+**Data:** 31/12/2024
 **Status:** Em Desenvolvimento
 
 ---
@@ -42,16 +42,88 @@ O Menu Digital e uma plataforma SaaS multi-tenant para gestao de restaurantes, b
 
 ### 2.1 Stack Tecnologico
 
-| Camada | Tecnologia |
-|--------|------------|
-| **Backend** | Rust + Axum |
-| **Banco de Dados** | PostgreSQL |
-| **Frontend** | Next.js 14 (App Router) |
-| **Autenticacao** | JWT via HttpOnly Cookies |
-| **Real-time** | WebSocket |
-| **Infraestrutura** | Docker, Docker Compose |
+| Camada | Tecnologia | Versao |
+|--------|------------|--------|
+| **Backend API** | Rust + Axum | 0.8 |
+| **Frontend Web** | Dioxus Fullstack | 0.7 |
+| **Frontend Mobile** | Dioxus Mobile | 0.7 |
+| **Banco de Dados** | PostgreSQL | 16 |
+| **Autenticacao** | JWT via HttpOnly Cookies | - |
+| **Real-time** | WebSocket | - |
+| **Infraestrutura** | Docker, Docker Compose | - |
 
-### 2.2 Hierarquia Multi-Tenant
+### 2.2 Arquitetura 100% Rust
+
+O sistema utiliza **Rust** em todas as camadas, permitindo:
+- Compartilhamento de tipos entre backend e frontend
+- Performance maxima em todas as plataformas
+- Seguranca de memoria garantida pelo compilador
+- Um unico binario para deploy do fullstack
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                        CLIENTES                                  │
+├─────────────────┬─────────────────┬─────────────────────────────┤
+│  Web Browser    │  App Android    │  App iOS                    │
+│  (WASM + SSR)   │  (Dioxus)       │  (Dioxus)                   │
+└────────┬────────┴────────┬────────┴────────┬────────────────────┘
+         │                 │                 │
+         │ Server          │ API REST        │ API REST
+         │ Functions       │                 │
+         ▼                 ▼                 ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                   DIOXUS FULLSTACK                               │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │                    Server Functions                       │   │
+│  │              (RPC type-safe para Web)                    │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │                      API REST                             │   │
+│  │              (Para apps mobile e integracoes)            │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │                     WebSocket                             │   │
+│  │              (KDS real-time por unit_id)                 │   │
+│  └──────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                        PostgreSQL                                │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### 2.3 Aplicacoes e Renderizacao
+
+| Aplicacao | Plataforma | Renderizacao | Uso |
+|-----------|------------|--------------|-----|
+| Cardapio Publico | Web | **SSR** | SEO, performance, clientes |
+| Backoffice | Web | Server Functions | Funcionarios (garcom, caixa, admin) |
+| App Funcionarios | Android/iOS | API REST | Offline-first, mobilidade |
+| Integracoes | Externo | API REST | Sistemas terceiros |
+
+### 2.4 Estrutura do Projeto
+
+```
+menudigital/
+├── Cargo.toml                    # Workspace Rust
+├── backend/                      # API REST legada (referencia)
+├── shared/                       # Tipos compartilhados
+│   └── src/
+│       ├── models/               # Enums, DTOs
+│       └── websocket/            # Eventos KDS
+├── frontend/                     # Dioxus Fullstack
+│   └── src/
+│       ├── server/               # Server Functions + API REST
+│       ├── pages/                # Paginas/Views
+│       ├── components/           # Componentes UI
+│       └── stores/               # State management
+├── _archive/                     # Codigo antigo (consulta)
+│   └── frontend-nextjs/
+└── docs/
+```
+
+### 2.5 Hierarquia Multi-Tenant
 
 ```
 Platform (Super Admin)
@@ -90,7 +162,7 @@ Platform (Super Admin)
 
 ## 3. Modulos do Sistema
 
-### 3.1 Modulos Implementados
+### 3.1 Modulos Backend (Implementados)
 
 | Modulo | Descricao | Status |
 |--------|-----------|--------|
@@ -105,19 +177,25 @@ Platform (Super Admin)
 | **Tags** | Tags para itens | OK |
 | **Invites** | Convites para usuarios | OK |
 | **Personas** | Customizacao de roles | OK |
+| **QR Codes** | Pulseiras/cartoes/QR | OK |
+| **Table Sessions** | Sessoes de mesa | OK |
+| **Tabs** | Comandas | OK |
+| **Orders** | Pedidos | OK |
+| **Order Items** | Itens do pedido | OK |
+| **KDS** | Kitchen Display System | OK |
+| **WebSocket** | Real-time KDS | OK |
 
-### 3.2 Modulos a Implementar
+### 3.2 Modulos Frontend (A Implementar)
 
 | Modulo | Descricao | Prioridade |
 |--------|-----------|------------|
-| **QR Codes** | Gestao de pulseiras/cartoes/QR de mesa | Alta |
-| **Table Sessions** | Sessoes de mesa (restaurante) | Alta |
-| **Tabs** | Comandas (sessao ou standalone) | Alta |
-| **Orders** | Pedidos | Alta |
-| **Order Items** | Itens do pedido | Alta |
-| **KDS** | Kitchen Display System | Alta |
-| **Payments** | Pagamentos | Media |
-| **Reports** | Relatorios | Baixa |
+| **Cardapio Publico** | SSR, SEO, cliente | Alta |
+| **Painel Garcom** | Mesas, pedidos | Alta |
+| **Painel KDS** | Cozinha, bar, expedicao | Alta |
+| **Painel Caixa** | Fechamento, pagamento | Alta |
+| **Painel Admin** | CRUD, configuracoes | Media |
+| **App Mobile** | Android/iOS | Media |
+| **Relatorios** | Analytics | Baixa |
 
 ---
 
@@ -349,6 +427,14 @@ O KDS e o painel de exibicao para cozinha e bar, mostrando pedidos em tempo real
 | **bar** | Itens para bar (drinks) |
 | **both** | Itens que vao para ambos |
 
+### 6.5 Indicadores de Tempo
+
+| Status | Cor | Descricao |
+|--------|-----|-----------|
+| **ok** | Verde | Dentro do prazo |
+| **warning** | Amarelo | Proximo do limite |
+| **critical** | Vermelho | Excedeu o limite |
+
 ---
 
 ## 7. Impressao
@@ -371,62 +457,66 @@ O KDS e o painel de exibicao para cozinha e bar, mostrando pedidos em tempo real
 
 ## 8. API Endpoints
 
-### 8.1 QR Codes
+### 8.1 Comunicacao Web (Server Functions)
 
+O frontend web utiliza **Server Functions** do Dioxus para comunicacao type-safe:
+
+```rust
+#[server(GetMenuItems)]
+pub async fn get_menu_items(unit_id: String) -> Result<Vec<MenuItem>, ServerFnError>;
+
+#[server(CreateOrder)]
+pub async fn create_order(tab_id: String, items: Vec<OrderItem>) -> Result<Order, ServerFnError>;
+```
+
+### 8.2 API REST (Mobile e Integracoes)
+
+#### Auth
 | Metodo | Endpoint | Descricao |
 |--------|----------|-----------|
-| POST | `/units/:id/qr-codes` | Criar QR individual |
-| POST | `/units/:id/qr-codes/batch` | Criar lote de QRs |
-| GET | `/units/:id/qr-codes` | Listar QR codes |
-| POST | `/units/:id/qr-codes/activate` | Ativar QRs |
-| POST | `/units/:id/qr-codes/deactivate` | Desativar QRs |
-| POST | `/qr-codes/:id/bind` | Vincular a cliente |
-| POST | `/qr-codes/:id/unbind` | Desvincular |
-| GET | `/qr-codes/:hash/lookup` | Buscar por hash |
+| POST | `/api/auth/login` | Login |
+| POST | `/api/auth/refresh` | Refresh token |
+| POST | `/api/auth/logout` | Logout |
 
-### 8.2 Table Sessions
-
+#### QR Codes
 | Metodo | Endpoint | Descricao |
 |--------|----------|-----------|
-| POST | `/units/:id/tables/:id/sessions` | Abrir sessao |
-| GET | `/units/:id/tables/:id/sessions/active` | Sessao ativa |
-| PATCH | `/sessions/:id/status` | Mudar status |
-| POST | `/sessions/:id/transfer-table` | Transferir mesa |
+| POST | `/api/units/:id/qr-codes` | Criar QR individual |
+| POST | `/api/units/:id/qr-codes/batch` | Criar lote de QRs |
+| GET | `/api/units/:id/qr-codes` | Listar QR codes |
+| POST | `/api/qr-codes/:id/bind` | Vincular a cliente |
+| GET | `/api/qr-codes/:hash/lookup` | Buscar por hash |
 
-### 8.3 Tabs (Comandas)
-
+#### Table Sessions
 | Metodo | Endpoint | Descricao |
 |--------|----------|-----------|
-| POST | `/sessions/:id/tabs` | Criar tab na sessao |
-| POST | `/units/:id/tabs` | Criar tab standalone |
-| GET | `/tabs/:id` | Detalhes da tab |
-| PATCH | `/tabs/:id/status` | Mudar status |
-| PATCH | `/tabs/:id/close` | Fechar (paga) |
-| POST | `/tabs/:id/close-unpaid` | Fechar sem pagar (gerente) |
-| PATCH | `/tabs/:id/fees` | Atualizar taxas |
-| POST | `/tabs/:id/split` | Criar nova tab |
-| POST | `/tabs/:id/merge` | Absorver outras tabs |
-| POST | `/tabs/:id/transfer-items` | Transferir itens |
-| POST | `/tabs/:id/split-item` | Dividir item |
+| POST | `/api/units/:id/tables/:id/sessions` | Abrir sessao |
+| GET | `/api/units/:id/tables/:id/sessions/active` | Sessao ativa |
+| PATCH | `/api/sessions/:id/status` | Mudar status |
+| POST | `/api/sessions/:id/transfer-table` | Transferir mesa |
 
-### 8.4 Orders
-
+#### Tabs (Comandas)
 | Metodo | Endpoint | Descricao |
 |--------|----------|-----------|
-| POST | `/tabs/:id/orders` | Criar pedido |
-| GET | `/orders/:id` | Detalhes do pedido |
-| PATCH | `/orders/:id/status` | Mudar status |
-| DELETE | `/orders/:id` | Cancelar pedido |
+| POST | `/api/sessions/:id/tabs` | Criar tab na sessao |
+| POST | `/api/units/:id/tabs` | Criar tab standalone |
+| GET | `/api/tabs/:id` | Detalhes da tab |
+| PATCH | `/api/tabs/:id/status` | Mudar status |
+| POST | `/api/tabs/:id/merge` | Absorver outras tabs |
 
-### 8.5 KDS
-
+#### Orders
 | Metodo | Endpoint | Descricao |
 |--------|----------|-----------|
-| GET | `/units/:id/kds/kitchen` | Pedidos para cozinha |
-| GET | `/units/:id/kds/bar` | Pedidos para bar |
-| PATCH | `/kds/orders/:id/start` | Iniciar preparo |
-| PATCH | `/kds/orders/:id/ready` | Marcar pronto |
-| WS | `/ws/kds/:unit_id/:destination` | Real-time updates |
+| POST | `/api/tabs/:id/orders` | Criar pedido |
+| GET | `/api/orders/:id` | Detalhes do pedido |
+| PATCH | `/api/orders/:id/status` | Mudar status |
+
+#### KDS
+| Metodo | Endpoint | Descricao |
+|--------|----------|-----------|
+| GET | `/api/kds/stations/:id/orders` | Pedidos da estacao |
+| PATCH | `/api/kds/orders/:id/status` | Atualizar status |
+| WS | `/ws/kds?unit_id=X` | Real-time updates |
 
 ---
 
@@ -492,48 +582,31 @@ TAB_ITEM_TRANSFER
 TAB_MERGE_HISTORY
   - source_tab_id, target_tab_id
   - merged_at, merged_by, reason
-
-QR_CODE_USAGE_LOG
-  - qr_code_id, tab_id, action
-  - performed_by, performed_at
-  - customer_document, notes
 ```
 
 ---
 
 ## 10. Ordem de Implementacao
 
-### Fase 1: QR Codes
-1. Migration create_qr_codes.sql
-2. Model qr_code.rs
-3. Repository, Service, Controller
-4. Testes HTTP
+### Backend (CONCLUIDO)
+- [x] Fase 1: QR Codes
+- [x] Fase 2: Sessions e Tabs
+- [x] Fase 3: Orders
+- [x] Fase 4: Operacoes Avancadas
+- [x] Fase 5: KDS e WebSocket
 
-### Fase 2: Sessions e Tabs
-1. Migration create_table_sessions.sql
-2. Migration create_tabs.sql
-3. Models, Repositories, Services
-4. Testes HTTP
-
-### Fase 3: Orders
-1. Migration (ajustar existente)
-2. Models, Repositories, Services
-3. Testes HTTP
-
-### Fase 4: Operacoes Avancadas
-1. Split/Merge/Transfer
-2. Tabelas de historico
-3. Testes HTTP
-
-### Fase 5: KDS e WebSocket
-1. KDS Service e Controller
-2. WebSocket setup
-3. Eventos real-time
-
-### Fase 6-8: Frontend
-1. Setup Next.js
-2. Paineis (Dashboard, Garcom, KDS, Caixa)
-3. Cardapio Publico
+### Frontend Dioxus (EM ANDAMENTO)
+- [ ] Fase 0: Documentacao
+- [ ] Fase 1: Reorganizacao do projeto
+- [ ] Fase 2: Crate Shared
+- [ ] Fase 3: Setup Dioxus Fullstack
+- [ ] Fase 4: Autenticacao
+- [ ] Fase 5: Cardapio Publico (SSR)
+- [ ] Fase 6: Painel Garcom
+- [ ] Fase 7: Painel KDS
+- [ ] Fase 8: Painel Caixa
+- [ ] Fase 9: Painel Admin
+- [ ] Fase 10: App Mobile
 
 ---
 
@@ -548,12 +621,18 @@ QR_CODE_USAGE_LOG
 | **KDS** | Kitchen Display System |
 | **Cumim** | Funcionario que leva pratos da cozinha as mesas |
 | **QR Code** | Identificador fisico (pulseira, cartao, mesa) |
+| **SSR** | Server-Side Rendering |
+| **Server Function** | RPC type-safe do Dioxus |
 
 ---
 
 ## 12. Veja Tambem
 
+- [Arquitetura do Sistema](./ARCHITECTURE.md)
 - [Fluxos de Sessoes, Comandas e Pedidos](./flows/sessions-tabs-orders.md)
+- [Arquitetura KDS](./kds-architecture.md)
+- [Regras de Desenvolvimento](./DEVELOPMENT_GUIDELINES.md)
+- [Status do Projeto](./STATUS.md)
 - [API de QR Codes](./api/qr-codes.md)
 - [API de Sessions](./api/sessions.md)
 - [API de Tabs](./api/tabs.md)

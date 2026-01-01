@@ -1,7 +1,7 @@
 [package]
 name = "menudigital-backend"
-version = "0.1.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
 
 [[bin]]
 name = "menudigital-backend"
@@ -12,69 +12,72 @@ name = "create_super_admin"
 path = "src/bin/create_super_admin.rs"
 
 [dependencies]
+# Shared types
+menudigital-shared.workspace = true
+
 # Web Framework
-axum = { version = "0.8", features = ["macros", "ws"] }
-axum-extra = { version = "0.12", features = ["cookie", "typed-header"] }
-tower = "0.5"
-tower-http = { version = "0.6", features = ["cors", "trace", "limit"] }
-tokio = { version = "1.48", features = ["full"] }
-tokio-tungstenite = "0.26"
-futures = "0.3"
+axum.workspace = true
+axum-extra.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+futures.workspace = true
 
 # Database
-sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "uuid", "chrono", "json", "rust_decimal"] }
-rust_decimal = { version = "1.36", features = ["serde", "serde-with-str"] }
+sqlx.workspace = true
+rust_decimal.workspace = true
 
 # Serialization
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde.workspace = true
+serde_json.workspace = true
 
 # Authentication
-jsonwebtoken = { version = "10", features = ["aws_lc_rs"] }
-argon2 = "0.5"
+jsonwebtoken.workspace = true
+argon2.workspace = true
 
 # UUID
-uuid = { version = "1", features = ["v4", "v7", "serde"] }
+uuid.workspace = true
 
 # Hashing
-sha2 = "0.10"
-hex = "0.4"
+sha2.workspace = true
+hex.workspace = true
 
 # Random
-rand = "0.9"
+rand.workspace = true
 
 # Date/Time
-chrono = { version = "0.4", features = ["serde"] }
-time = "0.3"
+chrono.workspace = true
+time.workspace = true
 
 # Configuration
-dotenvy = "0.15"
+dotenvy.workspace = true
 
 # CLI
-clap = { version = "4", features = ["derive"] }
-rpassword = "7"
+clap.workspace = true
+rpassword.workspace = true
 
 # Logging
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
 
 # Error Handling
-thiserror = "2"
-anyhow = "1"
+thiserror.workspace = true
+anyhow.workspace = true
 
 # Validation
-validator = { version = "0.20", features = ["derive"] }
+validator.workspace = true
 
 # Async
-async-trait = "0.1"
+async-trait.workspace = true
 
 # Rate Limiting
-governor = "0.8"
-dashmap = "6"
+governor.workspace = true
+dashmap.workspace = true
 
 [dev-dependencies]
-tokio-test = "0.4"
-tower = { version = "0.5", features = ["util"] }
-http-body-util = "0.1"
-mime = "0.3"
-serial_test = "3"  # Para testes que precisam rodar sequencialmente
+tokio-test.workspace = true
+tower = { workspace = true, features = ["util"] }
+http-body-util.workspace = true
+mime.workspace = true
+serial_test.workspace = true

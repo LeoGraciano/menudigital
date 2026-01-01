@@ -4,7 +4,9 @@
 .env.*.local
 
 # Rust
+/target/
 /backend/target/
+/shared/target/
 **/*.rs.bk
 Cargo.lock
 
