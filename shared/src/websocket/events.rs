@@ -3,7 +3,6 @@
 //! Event types for WebSocket communication between server and clients.
 
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 // ============================================================================
 // Server Events (sent to clients)
@@ -15,11 +14,11 @@ use uuid::Uuid;
 #[serde(rename_all = "snake_case")]
 pub enum KdsServerEvent {
     /// Connection established successfully
-    Connected { unit_id: Uuid, message: String },
+    Connected { unit_id: String, message: String },
 
     /// New order confirmed and ready for preparation
     OrderNew {
-        order_id: Uuid,
+        order_id: String,
         order_number: i32,
         table_number: Option<String>,
         customer_name: Option<String>,
@@ -29,21 +28,21 @@ pub enum KdsServerEvent {
 
     /// Order status changed
     OrderStatusChanged {
-        order_id: Uuid,
+        order_id: String,
         old_status: String,
         new_status: String,
     },
 
     /// Order cancelled
     OrderCancelled {
-        order_id: Uuid,
+        order_id: String,
         reason: Option<String>,
     },
 
     /// Individual item status changed
     ItemStatusChanged {
-        order_id: Uuid,
-        item_id: Uuid,
+        order_id: String,
+        item_id: String,
         new_status: String,
     },
 
@@ -67,23 +66,23 @@ pub enum KdsClientEvent {
     Ping { timestamp: i64 },
 
     /// Start preparing an order (confirmed -> preparing)
-    OrderStartPrep { order_id: Uuid },
+    OrderStartPrep { order_id: String },
 
     /// Mark order as ready (preparing -> ready)
-    OrderMarkReady { order_id: Uuid },
+    OrderMarkReady { order_id: String },
 
     /// Revert order back to preparing (ready -> preparing)
     OrderBackToPrep {
-        order_id: Uuid,
+        order_id: String,
         #[serde(default)]
         reason: Option<String>,
     },
 
     /// Mark order as delivered (ready -> delivered)
-    OrderDelivered { order_id: Uuid },
+    OrderDelivered { order_id: String },
 
     /// Mark individual item as ready
-    ItemMarkReady { item_id: Uuid },
+    ItemMarkReady { item_id: String },
 }
 
 impl KdsServerEvent {

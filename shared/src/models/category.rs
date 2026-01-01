@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 /// Response de categoria (para frontend)
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CategoryResponse {
     pub id: String,
     pub parent_category_id: Option<String>,
@@ -25,7 +25,7 @@ pub struct CategoryResponse {
 }
 
 /// Categoria com subcategorias aninhadas
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CategoryWithChildren {
     #[serde(flatten)]
     pub category: CategoryResponse,

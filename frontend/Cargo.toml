@@ -9,14 +9,27 @@ description = "Menu Digital - Dioxus Fullstack Frontend"
 menudigital-shared.workspace = true
 
 # Dioxus
-dioxus = { version = "0.6", features = ["fullstack", "router"] }
+dioxus = { version = "0.7", default-features = false, features = [
+    "fullstack",
+    "router",
+    "html",
+    "macro",
+    "hooks",
+    "signals",
+    "launch",
+    "document",
+    "mounted",
+    "logger",
+    "devtools"
+] }
 
 # Serialization
 serde.workspace = true
 serde_json.workspace = true
 
-# UUID
-uuid.workspace = true
+# WASM compatibility - force uuid and getrandom to use js backend
+getrandom = { version = "0.2", features = ["js"] }
+uuid = { version = "1", features = ["v4", "v7", "serde", "js", "wasm-bindgen"] }
 
 # Date/Time
 chrono.workspace = true

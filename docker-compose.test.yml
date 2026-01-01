@@ -1,6 +1,6 @@
 #
 # Menu Digital - Test Compose File
-# Arquivo auto-suficiente para rodar testes em containers isolados
+# Otimizado para servidores com recursos limitados (4-8GB RAM)
 # Uso: docker compose -f docker-compose.test.yml up --build backend-test
 #
 
@@ -14,49 +14,43 @@ services:
       POSTGRES_DB: menudigital_test
     ports:
       - "5433:5432"
-    # Usando tmpfs para não persistir dados entre execuções de teste
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U menudigital_test -d menudigital_test"]
-      interval: 5s
+      interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.5"
 
   # Backend test runner
   backend-test:
     build:
-      context: ./backend
-      dockerfile: Dockerfile.test
+      context: .
+      dockerfile: backend/Dockerfile.test
     container_name: menudigital-backend-test
-    mem_limit: 1g
-    cpus: 1
     environment:
       DATABASE_URL: postgres://menudigital_test:menudigital_test@postgres:5432/menudigital_test
       JWT_SECRET: test-secret-key-for-testing-only
       JWT_ACCESS_EXPIRES_IN: 900
       JWT_REFRESH_EXPIRES_IN: 604800
       STORAGE_PATH: /tmp/storage
-      RUST_LOG: debug
+      RUST_LOG: info
       RUST_BACKTRACE: 1
+      CARGO_BUILD_JOBS: "2"
     volumes:
       - ./logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "2"
 
-  # Frontend test runner
-  frontend-test:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile.test
-    container_name: menudigital-frontend-test
-    environment:
-      NEXT_PUBLIC_API_URL: http://backend-test:3001
-      CI: true
-    volumes:
-      - ./logs:/app/logs
-    depends_on:
-      - backend-test
-
-# Sem volumes persistentes - tudo é temporário para testes
+# Sem volumes persistentes - tudo e temporario para testes

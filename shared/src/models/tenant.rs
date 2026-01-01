@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Response de tenant público (para cardápio)
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TenantPublicResponse {
     pub id: String,
     pub slug: String,
@@ -17,7 +17,7 @@ pub struct TenantPublicResponse {
 }
 
 /// Tema personalizado do tenant
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct TenantTheme {
     pub primary_color: Option<String>,
     pub secondary_color: Option<String>,

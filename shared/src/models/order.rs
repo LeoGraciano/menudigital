@@ -145,7 +145,7 @@ impl OrderDestination {
 // ============================================================================
 
 /// Order response for frontend
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OrderResponse {
     pub id: String,
     pub tab_id: String,
@@ -165,7 +165,7 @@ pub struct OrderResponse {
 }
 
 /// Order item response
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OrderItemResponse {
     pub id: String,
     pub menu_item_id: String,
@@ -201,7 +201,7 @@ pub struct UpdateOrderStatusRequest {
 }
 
 /// Summary of orders for a tab
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TabOrdersSummary {
     pub tab_id: String,
     pub total_orders: i32,

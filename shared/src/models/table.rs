@@ -67,7 +67,7 @@ impl std::str::FromStr for TableStatus {
 // ============================================================================
 
 /// Table response for frontend
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TableResponse {
     pub id: String,
     pub unit_id: String,
@@ -81,7 +81,7 @@ pub struct TableResponse {
 }
 
 /// Summary of active session on a table
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TableSessionSummary {
     pub session_id: String,
     pub tab_id: String,

@@ -332,7 +332,7 @@ pub async fn get_tables_summary(unit_id: String) -> Result<TablesSummary, Server
 }
 
 /// Summary statistics for tables
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TablesSummary {
     pub total: i32,
     pub available: i32,

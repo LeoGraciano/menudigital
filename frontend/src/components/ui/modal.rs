@@ -26,7 +26,7 @@ pub struct ModalProps {
 #[component]
 pub fn Modal(props: ModalProps) -> Element {
     if !props.open {
-        return None;
+        return rsx! {};
     }
 
     let size_class = match props.size {

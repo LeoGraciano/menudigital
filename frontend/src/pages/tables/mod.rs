@@ -20,14 +20,15 @@ pub fn Tables() -> Element {
     // Fetch tables - using unit-1 as mock unit ID
     // TODO: Get actual unit_id from auth context
     let unit_id = "unit-1".to_string();
+    let unit_id_clone = unit_id.clone();
 
-    let tables_future = use_resource(move || {
+    let mut tables_future = use_resource(move || {
         let unit = unit_id.clone();
         async move { get_tables(unit).await }
     });
 
-    let summary_future = use_resource(move || {
-        let unit = unit_id.clone();
+    let mut summary_future = use_resource(move || {
+        let unit = unit_id_clone.clone();
         async move { get_tables_summary(unit).await }
     });
 

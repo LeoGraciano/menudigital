@@ -4,7 +4,6 @@
 
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 // ============================================================================
 // Types
@@ -27,9 +26,9 @@ pub struct LoginResponse {
 /// Authenticated user info
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AuthUser {
-    pub id: Uuid,
-    pub tenant_id: Option<Uuid>,
-    pub unit_id: Option<Uuid>,
+    pub id: String,
+    pub tenant_id: Option<String>,
+    pub unit_id: Option<String>,
     pub name: String,
     pub email: String,
     pub role: String,
@@ -62,9 +61,9 @@ pub async fn login(email: String, password: String) -> Result<LoginResponse, Ser
     if email == "admin@menudigital.com" && password == "admin123" {
         Ok(LoginResponse {
             user: AuthUser {
-                id: Uuid::new_v4(),
-                tenant_id: Some(Uuid::new_v4()),
-                unit_id: Some(Uuid::new_v4()),
+                id: "user-admin-001".to_string(),
+                tenant_id: Some("tenant-001".to_string()),
+                unit_id: Some("unit-001".to_string()),
                 name: "Administrador".to_string(),
                 email: email.clone(),
                 role: "tenant_admin".to_string(),
@@ -75,9 +74,9 @@ pub async fn login(email: String, password: String) -> Result<LoginResponse, Ser
     } else if email == "garcom@menudigital.com" && password == "garcom123" {
         Ok(LoginResponse {
             user: AuthUser {
-                id: Uuid::new_v4(),
-                tenant_id: Some(Uuid::new_v4()),
-                unit_id: Some(Uuid::new_v4()),
+                id: "user-garcom-001".to_string(),
+                tenant_id: Some("tenant-001".to_string()),
+                unit_id: Some("unit-001".to_string()),
                 name: "Garcom".to_string(),
                 email: email.clone(),
                 role: "employee".to_string(),

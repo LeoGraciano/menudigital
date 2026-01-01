@@ -9,9 +9,6 @@ description = "Shared types for Menu Digital - used by backend and frontend"
 serde.workspace = true
 serde_json.workspace = true
 
-# UUID
-uuid.workspace = true
-
 # Date/Time
 chrono.workspace = true
 

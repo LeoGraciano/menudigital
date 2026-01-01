@@ -117,7 +117,7 @@ impl TabStatus {
 // ============================================================================
 
 /// Tab response for frontend
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TabResponse {
     pub id: String,
     pub unit_id: String,
@@ -141,7 +141,7 @@ pub struct TabResponse {
 }
 
 /// Tab with full orders list
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TabWithOrdersResponse {
     #[serde(flatten)]
     pub tab: TabResponse,

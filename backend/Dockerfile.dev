@@ -1,0 +1,31 @@
+# Backend Development Dockerfile (Hot Reload)
+FROM rust:1.92-alpine
+
+WORKDIR /app
+
+# Install build dependencies
+RUN apk add --no-cache musl-dev openssl-dev openssl-libs-static pkgconfig
+
+# Install cargo-watch for hot reload
+RUN cargo install cargo-watch
+
+# Copy workspace manifests
+COPY Cargo.toml Cargo.lock ./
+COPY shared ./shared
+COPY backend ./backend
+
+# Create dummy frontend to satisfy workspace
+RUN mkdir -p frontend/src && \
+    printf '[package]\nname = "menudigital-frontend"\nversion = "0.1.0"\nedition = "2024"\n\n[dependencies]\n' > frontend/Cargo.toml && \
+    echo "fn main() {}" > frontend/src/main.rs
+
+# Build dependencies first (cached layer)
+RUN cargo build --package menudigital-backend 2>/dev/null || true
+
+# Expose port
+EXPOSE 3001
+
+WORKDIR /app/backend
+
+# Run with hot reload
+CMD ["cargo", "watch", "-x", "run --bin menudigital-backend", "-w", "src", "-w", "../shared/src"]

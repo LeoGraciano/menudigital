@@ -80,16 +80,14 @@ static AUTH_STATE: GlobalSignal<AuthState> = Signal::global(AuthState::default);
 /// Auth hook for accessing and managing authentication state
 pub fn use_auth() -> UseAuth {
     let state = use_context::<Signal<AuthState>>();
-    let navigator = use_navigator();
 
-    UseAuth { state, navigator }
+    UseAuth { state }
 }
 
 /// Auth hook return type
 #[derive(Clone, Copy)]
 pub struct UseAuth {
     state: Signal<AuthState>,
-    navigator: Navigator,
 }
 
 impl UseAuth {
@@ -152,21 +150,17 @@ impl UseAuth {
     /// Logout and redirect to login
     pub fn logout(&mut self) {
         self.set_unauthenticated();
-        self.navigator.push(crate::router::Route::Login {});
+        // Navigation should be handled by the caller using use_navigator()
     }
 
-    /// Redirect to dashboard if authenticated
-    pub fn redirect_if_authenticated(&self) {
-        if self.is_authenticated() {
-            self.navigator.push(crate::router::Route::Dashboard {});
-        }
+    /// Check if should redirect to dashboard (authenticated)
+    pub fn should_redirect_to_dashboard(&self) -> bool {
+        self.is_authenticated()
     }
 
-    /// Redirect to login if not authenticated
-    pub fn redirect_if_unauthenticated(&self) {
-        if !self.is_authenticated() && !self.is_loading() {
-            self.navigator.push(crate::router::Route::Login {});
-        }
+    /// Check if should redirect to login (not authenticated)
+    pub fn should_redirect_to_login(&self) -> bool {
+        !self.is_authenticated() && !self.is_loading()
     }
 }
 

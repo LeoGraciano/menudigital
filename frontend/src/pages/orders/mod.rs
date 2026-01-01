@@ -19,14 +19,15 @@ pub fn Orders() -> Element {
     // Fetch orders - using unit-1 as mock unit ID
     // TODO: Get actual unit_id from auth context
     let unit_id = "unit-1".to_string();
+    let unit_id_clone = unit_id.clone();
 
-    let orders_future = use_resource(move || {
+    let mut orders_future = use_resource(move || {
         let unit = unit_id.clone();
         async move { get_active_orders(unit).await }
     });
 
-    let summary_future = use_resource(move || {
-        let unit = unit_id.clone();
+    let mut summary_future = use_resource(move || {
+        let unit = unit_id_clone.clone();
         async move { get_orders_summary(unit).await }
     });
 
@@ -341,6 +342,9 @@ fn EmptyOrders(props: EmptyOrdersProps) -> Element {
 /// New Order page - for creating orders from a tab
 #[component]
 pub fn NewOrder(tab_id: String) -> Element {
+    let tab_id_display = tab_id.clone();
+    let tab_id_for_future = tab_id.clone();
+
     // Fetch menu items for ordering
     let menu_future = use_resource(move || {
         let tenant = "demo".to_string();
@@ -351,7 +355,7 @@ pub fn NewOrder(tab_id: String) -> Element {
 
     // Fetch tab info
     let tab_future = use_resource(move || {
-        let id = tab_id.clone();
+        let id = tab_id_for_future.clone();
         async move { crate::server::functions::orders::get_tab_orders(id).await }
     });
 
@@ -370,7 +374,7 @@ pub fn NewOrder(tab_id: String) -> Element {
                 }
                 div {
                     h1 { class: "text-2xl font-bold text-gray-900", "Novo Pedido" }
-                    p { class: "text-gray-500", "Comanda: {tab_id}" }
+                    p { class: "text-gray-500", "Comanda: {tab_id_display}" }
                 }
             }
 

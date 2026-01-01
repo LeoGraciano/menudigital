@@ -363,7 +363,7 @@ pub async fn get_orders_summary(unit_id: String) -> Result<OrdersSummary, Server
 }
 
 /// Summary of active orders
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct OrdersSummary {
     pub pending: i32,
     pub preparing: i32,

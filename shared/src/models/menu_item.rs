@@ -36,7 +36,7 @@ impl ItemDestination {
 }
 
 /// Response de item do cardápio (para frontend)
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MenuItemResponse {
     pub id: String,
     pub category_id: String,
@@ -82,7 +82,7 @@ pub struct MenuItemResponse {
 }
 
 /// Tag response simplificada
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TagResponse {
     pub id: String,
     pub name: String,

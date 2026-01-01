@@ -3,7 +3,17 @@
 //! Defines all routes for the application using Dioxus Router.
 
 use dioxus::prelude::*;
-use crate::pages;
+
+// Import page components
+use crate::pages::public::menu::{PublicMenu, PublicMenuItem};
+use crate::pages::auth::login::Login;
+use crate::pages::dashboard::Dashboard;
+use crate::pages::tables::Tables;
+use crate::pages::orders::{Orders, NewOrder};
+use crate::pages::kds::{KdsPanel, KdsExpedition};
+use crate::pages::cashier::Cashier;
+use crate::pages::admin::{AdminMenu, AdminCategories, AdminUsers, AdminSettings};
+use crate::pages::not_found::NotFound;
 use crate::components::layout::MainLayout;
 
 /// Application routes
