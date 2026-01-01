@@ -2,6 +2,7 @@
 //!
 //! Shared order-related types.
 
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 /// Order status
@@ -137,4 +138,76 @@ impl OrderDestination {
             OrderDestination::Both => "both",
         }
     }
+}
+
+// ============================================================================
+// Response Types (for frontend consumption)
+// ============================================================================
+
+/// Order response for frontend
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OrderResponse {
+    pub id: String,
+    pub tab_id: String,
+    pub order_number: i32,
+    pub status: OrderStatus,
+    pub destination: OrderDestination,
+    pub items: Vec<OrderItemResponse>,
+    pub notes: Option<String>,
+    pub subtotal: Decimal,
+    pub created_at: String,
+    pub updated_at: String,
+    /// Table info (if from session tab)
+    pub table_number: Option<i32>,
+    pub table_name: Option<String>,
+    /// Customer info
+    pub customer_name: Option<String>,
+}
+
+/// Order item response
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OrderItemResponse {
+    pub id: String,
+    pub menu_item_id: String,
+    pub menu_item_name: String,
+    pub quantity: i32,
+    pub unit_price: Decimal,
+    pub total_price: Decimal,
+    pub notes: Option<String>,
+    pub status: OrderStatus,
+    pub destination: OrderDestination,
+}
+
+/// Request to create a new order
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateOrderRequest {
+    pub tab_id: String,
+    pub items: Vec<CreateOrderItemRequest>,
+    pub notes: Option<String>,
+}
+
+/// Request to add an item to order
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateOrderItemRequest {
+    pub menu_item_id: String,
+    pub quantity: i32,
+    pub notes: Option<String>,
+}
+
+/// Request to update order status
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateOrderStatusRequest {
+    pub status: OrderStatus,
+}
+
+/// Summary of orders for a tab
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TabOrdersSummary {
+    pub tab_id: String,
+    pub total_orders: i32,
+    pub pending_orders: i32,
+    pub preparing_orders: i32,
+    pub ready_orders: i32,
+    pub delivered_orders: i32,
+    pub total_amount: Decimal,
 }

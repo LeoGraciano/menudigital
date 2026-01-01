@@ -2,7 +2,10 @@
 //!
 //! Shared tab (comanda) related types.
 
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+
+use super::order::OrderResponse;
 
 /// Tab type
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,4 +110,46 @@ impl TabStatus {
     pub fn can_accept_orders(&self) -> bool {
         matches!(self, TabStatus::Open)
     }
+}
+
+// ============================================================================
+// Response Types (for frontend consumption)
+// ============================================================================
+
+/// Tab response for frontend
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TabResponse {
+    pub id: String,
+    pub unit_id: String,
+    pub tab_type: TabType,
+    pub status: TabStatus,
+    pub customer_name: Option<String>,
+    pub customer_count: i32,
+    pub subtotal: Decimal,
+    pub discount_amount: Decimal,
+    pub service_charge: Decimal,
+    pub total: Decimal,
+    pub created_at: String,
+    pub updated_at: String,
+    /// Table info (if session tab)
+    pub table_id: Option<String>,
+    pub table_number: Option<i32>,
+    pub table_name: Option<String>,
+    /// Orders summary
+    pub orders_count: i32,
+    pub pending_orders: i32,
+}
+
+/// Tab with full orders list
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TabWithOrdersResponse {
+    #[serde(flatten)]
+    pub tab: TabResponse,
+    pub orders: Vec<OrderResponse>,
+}
+
+/// Request to create standalone tab
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateStandaloneTabRequest {
+    pub customer_name: Option<String>,
 }
