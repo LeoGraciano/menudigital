@@ -1,0 +1,36 @@
+[package]
+name = "menudigital-frontend"
+version.workspace = true
+edition.workspace = true
+description = "Menu Digital - Dioxus Fullstack Frontend"
+
+[dependencies]
+# Shared types
+menudigital-shared.workspace = true
+
+# Dioxus
+dioxus = { version = "0.6", features = ["fullstack", "router"] }
+
+# Serialization
+serde.workspace = true
+serde_json.workspace = true
+
+# UUID
+uuid.workspace = true
+
+# Date/Time
+chrono.workspace = true
+
+# Decimal
+rust_decimal.workspace = true
+
+# Error Handling
+thiserror.workspace = true
+
+# Logging
+tracing.workspace = true
+
+[features]
+default = []
+server = ["dioxus/axum"]
+web = ["dioxus/web"]

@@ -1,0 +1,29 @@
+[application]
+name = "menudigital"
+default_platform = "fullstack"
+
+[web.app]
+title = "Menu Digital"
+
+[web.watcher]
+reload_html = true
+watch_path = ["src", "assets"]
+
+[web.resource]
+style = ["/assets/tailwind.css"]
+
+[web.proxy]
+# Proxy API requests to backend during development
+# "/api" = "http://localhost:3000"
+
+[fullstack]
+# Server configuration
+default_server_port = 8080
+
+[bundle]
+identifier = "com.menudigital.app"
+publisher = "Menu Digital"
+
+[bundle.resources]
+# Include assets in the bundle
+"assets" = "assets"
