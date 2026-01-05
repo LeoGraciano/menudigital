@@ -15,6 +15,7 @@ mod kds;
 mod menu_items;
 mod orders;
 mod personas;
+mod public;
 mod qr_codes;
 mod table_sessions;
 mod tables;
@@ -98,6 +99,8 @@ pub fn api_routes(idempotency_cache: Arc<IdempotencyCache>) -> Router<AppState> 
     Router::new()
         .merge(health::routes())
         .nest("/auth", auth::routes())
+        // Public routes (no auth) - for public menu access
+        .nest("/public", public::routes())
         // Public invite routes (no auth)
         .nest("/invites", invites::public_routes())
         .merge(protected_routes)

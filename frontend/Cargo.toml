@@ -44,6 +44,10 @@ thiserror.workspace = true
 # Logging
 tracing.workspace = true
 
+# HTTP Client (server-side only)
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+reqwest = { version = "0.12", features = ["json"] }
+
 # WASM-specific dependencies - these only apply when compiling for wasm32
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.2", features = ["js"] }
