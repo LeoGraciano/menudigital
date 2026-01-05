@@ -1695,3 +1695,742 @@ mod inactive_state_tests {
         );
     }
 }
+
+// ============================================================================
+// Bind/Unbind QR Code Tests
+// ============================================================================
+
+mod bind_unbind_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_bind_qr_code_success() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR code tipo fixed (para bar/pub)
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "BIND001",
+                    "type": "fixed",
+                    "category": "pulseira"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(create_response.status, StatusCode::CREATED);
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        // Ativar o QR code primeiro (precisa estar ready para bind)
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/activate",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({ "qr_code_ids": [qr_id] }),
+            &token,
+        )
+        .await;
+
+        // Vincular a um cliente
+        let bind_response = app
+            .post_json_with_auth(
+                &format!("/api/v1/qr-codes/{}/bind", qr_id),
+                json!({
+                    "customer_name": "João Silva",
+                    "customer_document": "123.456.789-00",
+                    "customer_phone": "(11) 99999-9999",
+                    "minimum_consumption": "50.00"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            bind_response.status,
+            StatusCode::CREATED,
+            "Body: {}",
+            bind_response.body
+        );
+
+        let json: Value = bind_response.json_value();
+        assert_eq!(json["qr_code"]["customer_name"], "João Silva");
+        assert_eq!(json["qr_code"]["status"], "in_use");
+    }
+
+    #[tokio::test]
+    async fn test_bind_qr_code_minimal_fields() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar e ativar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "BIND002",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/activate",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({ "qr_code_ids": [qr_id] }),
+            &token,
+        )
+        .await;
+
+        // Vincular apenas com nome (campo obrigatório)
+        let bind_response = app
+            .post_json_with_auth(
+                &format!("/api/v1/qr-codes/{}/bind", qr_id),
+                json!({
+                    "customer_name": "Maria Santos"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            bind_response.status,
+            StatusCode::CREATED,
+            "Body: {}",
+            bind_response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_bind_qr_code_waiter_can_bind() {
+        let app = TestApp::new().await;
+        let admin_token = app.login_as_restaurant_admin().await;
+        let waiter_token = app.login_as_restaurant_waiter().await;
+
+        // Criar e ativar QR code como admin
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "BIND003",
+                    "type": "fixed"
+                }),
+                &admin_token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/activate",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({ "qr_code_ids": [qr_id] }),
+            &admin_token,
+        )
+        .await;
+
+        // Waiter pode vincular (qualquer funcionário do tenant)
+        let bind_response = app
+            .post_json_with_auth(
+                &format!("/api/v1/qr-codes/{}/bind", qr_id),
+                json!({
+                    "customer_name": "Cliente do Garçom"
+                }),
+                &waiter_token,
+            )
+            .await;
+
+        assert_eq!(
+            bind_response.status,
+            StatusCode::CREATED,
+            "Waiter should be able to bind: {}",
+            bind_response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_bind_qr_code_inactive_fails() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar QR code (está inativo por padrão)
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "BIND_INACTIVE001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        // Tentar vincular sem ativar primeiro
+        let bind_response = app
+            .post_json_with_auth(
+                &format!("/api/v1/qr-codes/{}/bind", qr_id),
+                json!({
+                    "customer_name": "Cliente"
+                }),
+                &token,
+            )
+            .await;
+
+        assert!(
+            bind_response.status == StatusCode::BAD_REQUEST
+                || bind_response.status == StatusCode::UNPROCESSABLE_ENTITY,
+            "Bind em QR code inativo deve falhar, got {}: {}",
+            bind_response.status,
+            bind_response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_bind_qr_code_already_in_use_fails() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar e ativar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "BIND_INUSE001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/activate",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({ "qr_code_ids": [qr_id] }),
+            &token,
+        )
+        .await;
+
+        // Primeiro bind
+        app.post_json_with_auth(
+            &format!("/api/v1/qr-codes/{}/bind", qr_id),
+            json!({ "customer_name": "Cliente 1" }),
+            &token,
+        )
+        .await;
+
+        // Segundo bind deve falhar
+        let bind_response = app
+            .post_json_with_auth(
+                &format!("/api/v1/qr-codes/{}/bind", qr_id),
+                json!({ "customer_name": "Cliente 2" }),
+                &token,
+            )
+            .await;
+
+        assert!(
+            bind_response.status == StatusCode::BAD_REQUEST
+                || bind_response.status == StatusCode::CONFLICT
+                || bind_response.status == StatusCode::UNPROCESSABLE_ENTITY,
+            "Bind em QR code já em uso deve falhar, got {}: {}",
+            bind_response.status,
+            bind_response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_bind_qr_code_empty_name_fails() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar e ativar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "BIND_EMPTY001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/activate",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({ "qr_code_ids": [qr_id] }),
+            &token,
+        )
+        .await;
+
+        // Nome vazio
+        let bind_response = app
+            .post_json_with_auth(
+                &format!("/api/v1/qr-codes/{}/bind", qr_id),
+                json!({ "customer_name": "" }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            bind_response.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Body: {}",
+            bind_response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_bind_qr_code_not_found() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .post_json_with_auth(
+                "/api/v1/qr-codes/00000000-0000-0000-0000-000000000000/bind",
+                json!({ "customer_name": "Cliente" }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_bind_qr_code_requires_auth() {
+        let app = TestApp::new().await;
+
+        let response = app
+            .post_json(
+                "/api/v1/qr-codes/00000000-0000-0000-0000-000000000000/bind",
+                json!({ "customer_name": "Cliente" }),
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::UNAUTHORIZED,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_bind_qr_code_tenant_isolation() {
+        let app = TestApp::new().await;
+        let admin_token = app.login_as_restaurant_admin().await;
+        let pub_token = app.login_as_pub_admin().await;
+
+        // Criar QR code no restaurante
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "BIND_TENANT001",
+                    "type": "fixed"
+                }),
+                &admin_token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/activate",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({ "qr_code_ids": [qr_id] }),
+            &admin_token,
+        )
+        .await;
+
+        // Tentar vincular com credenciais do Pub
+        let bind_response = app
+            .post_json_with_auth(
+                &format!("/api/v1/qr-codes/{}/bind", qr_id),
+                json!({ "customer_name": "Intruso" }),
+                &pub_token,
+            )
+            .await;
+
+        assert_eq!(
+            bind_response.status,
+            StatusCode::NOT_FOUND,
+            "Bind de outro tenant deve retornar 404: {}",
+            bind_response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_unbind_qr_code_success() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar, ativar e vincular QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "UNBIND001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/activate",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({ "qr_code_ids": [qr_id] }),
+            &token,
+        )
+        .await;
+
+        app.post_json_with_auth(
+            &format!("/api/v1/qr-codes/{}/bind", qr_id),
+            json!({ "customer_name": "Cliente para Unbind" }),
+            &token,
+        )
+        .await;
+
+        // Desvincular
+        let unbind_response = app
+            .post_with_auth(&format!("/api/v1/qr-codes/{}/unbind", qr_id), &token)
+            .await;
+
+        assert_eq!(
+            unbind_response.status,
+            StatusCode::OK,
+            "Body: {}",
+            unbind_response.body
+        );
+
+        let json: Value = unbind_response.json_value();
+        assert_eq!(json["qr_code"]["status"], "ready");
+        assert!(
+            json["qr_code"]["customer_name"].is_null()
+                || json["qr_code"]["customer_name"].as_str() == Some(""),
+            "Customer name should be cleared"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_unbind_qr_code_waiter_can_unbind() {
+        let app = TestApp::new().await;
+        let admin_token = app.login_as_restaurant_admin().await;
+        let waiter_token = app.login_as_restaurant_waiter().await;
+
+        // Criar, ativar e vincular como admin
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "UNBIND002",
+                    "type": "fixed"
+                }),
+                &admin_token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/activate",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({ "qr_code_ids": [qr_id] }),
+            &admin_token,
+        )
+        .await;
+
+        app.post_json_with_auth(
+            &format!("/api/v1/qr-codes/{}/bind", qr_id),
+            json!({ "customer_name": "Cliente" }),
+            &admin_token,
+        )
+        .await;
+
+        // Waiter pode desvincular
+        let unbind_response = app
+            .post_with_auth(&format!("/api/v1/qr-codes/{}/unbind", qr_id), &waiter_token)
+            .await;
+
+        assert_eq!(
+            unbind_response.status,
+            StatusCode::OK,
+            "Waiter should be able to unbind: {}",
+            unbind_response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_unbind_qr_code_not_in_use_fails() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar e ativar QR code (mas não vincular)
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "UNBIND_NOTUSE001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/activate",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({ "qr_code_ids": [qr_id] }),
+            &token,
+        )
+        .await;
+
+        // Tentar desvincular sem ter vinculado
+        let unbind_response = app
+            .post_with_auth(&format!("/api/v1/qr-codes/{}/unbind", qr_id), &token)
+            .await;
+
+        assert!(
+            unbind_response.status == StatusCode::BAD_REQUEST
+                || unbind_response.status == StatusCode::UNPROCESSABLE_ENTITY,
+            "Unbind de QR code não em uso deve falhar, got {}: {}",
+            unbind_response.status,
+            unbind_response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_unbind_qr_code_not_found() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .post_with_auth(
+                "/api/v1/qr-codes/00000000-0000-0000-0000-000000000000/unbind",
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_unbind_qr_code_requires_auth() {
+        let app = TestApp::new().await;
+
+        let response = app
+            .post("/api/v1/qr-codes/00000000-0000-0000-0000-000000000000/unbind")
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::UNAUTHORIZED,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_unbind_qr_code_tenant_isolation() {
+        let app = TestApp::new().await;
+        let admin_token = app.login_as_restaurant_admin().await;
+        let pub_token = app.login_as_pub_admin().await;
+
+        // Criar, ativar e vincular no restaurante
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "UNBIND_TENANT001",
+                    "type": "fixed"
+                }),
+                &admin_token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/activate",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({ "qr_code_ids": [qr_id] }),
+            &admin_token,
+        )
+        .await;
+
+        app.post_json_with_auth(
+            &format!("/api/v1/qr-codes/{}/bind", qr_id),
+            json!({ "customer_name": "Cliente" }),
+            &admin_token,
+        )
+        .await;
+
+        // Tentar desvincular com credenciais do Pub
+        let unbind_response = app
+            .post_with_auth(&format!("/api/v1/qr-codes/{}/unbind", qr_id), &pub_token)
+            .await;
+
+        assert_eq!(
+            unbind_response.status,
+            StatusCode::NOT_FOUND,
+            "Unbind de outro tenant deve retornar 404: {}",
+            unbind_response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_bind_unbind_rebind_cycle() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Criar e ativar QR code
+        let create_response = app
+            .post_json_with_auth(
+                &format!(
+                    "/api/v1/units/{}/qr-codes",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                json!({
+                    "code": "CYCLE001",
+                    "type": "fixed"
+                }),
+                &token,
+            )
+            .await;
+
+        let created: Value = create_response.json_value();
+        let qr_id = created["qr_code"]["id"].as_str().unwrap();
+
+        app.post_json_with_auth(
+            &format!(
+                "/api/v1/units/{}/qr-codes/activate",
+                fixtures::UNIT_RESTAURANT_CENTRO
+            ),
+            json!({ "qr_code_ids": [qr_id] }),
+            &token,
+        )
+        .await;
+
+        // Primeiro ciclo: bind
+        let bind1 = app
+            .post_json_with_auth(
+                &format!("/api/v1/qr-codes/{}/bind", qr_id),
+                json!({ "customer_name": "Cliente 1" }),
+                &token,
+            )
+            .await;
+        assert_eq!(bind1.status, StatusCode::CREATED);
+
+        // Unbind
+        let unbind1 = app
+            .post_with_auth(&format!("/api/v1/qr-codes/{}/unbind", qr_id), &token)
+            .await;
+        assert_eq!(unbind1.status, StatusCode::OK);
+
+        // Segundo ciclo: rebind com outro cliente
+        let bind2 = app
+            .post_json_with_auth(
+                &format!("/api/v1/qr-codes/{}/bind", qr_id),
+                json!({ "customer_name": "Cliente 2" }),
+                &token,
+            )
+            .await;
+        assert_eq!(
+            bind2.status,
+            StatusCode::CREATED,
+            "Should be able to rebind after unbind: {}",
+            bind2.body
+        );
+
+        let json: Value = bind2.json_value();
+        assert_eq!(json["qr_code"]["customer_name"], "Cliente 2");
+    }
+}

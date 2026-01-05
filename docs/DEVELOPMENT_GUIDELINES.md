@@ -12,7 +12,7 @@ Este documento define as regras, convencoes e boas praticas para o desenvolvimen
 
 | Tecnologia | Versao | Documentacao |
 |------------|--------|--------------|
-| **Rust** | Edition 2024 | https://doc.rust-lang.org/edition-guide/rust-2024/ |
+| **Rust** | Edition 2024 (Docker: `rust:1.92-alpine` ou mais recente) | https://doc.rust-lang.org/edition-guide/rust-2024/ |
 | **Dioxus** | 0.7 | https://dioxuslabs.com/learn/0.7/ |
 | **Axum** | 0.8 | https://docs.rs/axum/0.8 |
 | **SQLx** | 0.8 | https://docs.rs/sqlx/0.8 |

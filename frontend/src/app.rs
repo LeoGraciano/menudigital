@@ -10,6 +10,9 @@ use crate::stores::auth::AuthProvider;
 #[component]
 pub fn App() -> Element {
     rsx! {
+        head {
+            link { href: asset!("/public/tailwind.css"), rel: "stylesheet" }
+        }
         AuthProvider {
             Router::<Route> {}
         }

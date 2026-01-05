@@ -7,12 +7,13 @@
 # Nao precisa instalar Rust, Dioxus ou qualquer dependencia localmente.
 #
 # Uso:
-#   ./scripts/start-dev.sh              # Inicia tudo
-#   ./scripts/start-dev.sh --build      # Rebuild das imagens
-#   ./scripts/start-dev.sh --clean      # Limpa tudo e reinicia
-#   ./scripts/start-dev.sh --stop       # Para tudo
-#   ./scripts/start-dev.sh --logs       # Mostra logs
-#   ./scripts/start-dev.sh --db-only    # Apenas PostgreSQL
+#   ./scripts/start-dev.sh                      # Inicia tudo (sem fixtures)
+#   ./scripts/start-dev.sh --with-fixtures      # Inicia tudo + carrega fixtures
+#   ./scripts/start-dev.sh --build              # Rebuild das imagens
+#   ./scripts/start-dev.sh --clean              # Limpa tudo e reinicia
+#   ./scripts/start-dev.sh --stop               # Para tudo
+#   ./scripts/start-dev.sh --logs               # Mostra logs
+#   ./scripts/start-dev.sh --db-only            # Apenas PostgreSQL
 #
 
 set -e
@@ -102,17 +103,18 @@ wait_for_postgres() {
     exit 1
 }
 
-run_migrations() {
-    print_status "Executando migrations..."
-
-    for migration in backend/migrations/*.sql; do
-        if [ -f "$migration" ]; then
-            docker compose -f "$COMPOSE_FILE" exec -T postgres \
-                psql -U menudigital -d menudigital -q < "$migration" 2>/dev/null || true
+wait_for_backend() {
+    print_status "Aguardando Backend (migrations + compilacao)..."
+    local retries=120  # 2 minutos max
+    while [ $retries -gt 0 ]; do
+        if curl -s http://localhost:3001/api/v1/health &>/dev/null; then
+            print_success "Backend pronto"
+            return 0
         fi
+        retries=$((retries - 1))
+        sleep 1
     done
-
-    print_success "Migrations executadas"
+    print_warning "Backend ainda iniciando (verifique os logs)"
 }
 
 load_fixtures() {
@@ -135,11 +137,14 @@ show_logs() {
 }
 
 start_db_only() {
+    local with_fixtures="$1"
     print_status "Iniciando apenas PostgreSQL..."
     docker compose -f "$COMPOSE_FILE" up -d postgres
     wait_for_postgres
-    run_migrations
-    load_fixtures
+
+    if [ "$with_fixtures" == "true" ]; then
+        load_fixtures
+    fi
 
     echo ""
     print_success "PostgreSQL rodando em localhost:5432"
@@ -151,21 +156,33 @@ start_db_only() {
 
 start_services() {
     local build_flag=""
+    local with_fixtures="$2"
+
     if [ "$1" == "--build" ]; then
         build_flag="--build"
         print_status "Rebuild das imagens habilitado (primeira vez demora ~5-10min)"
     fi
 
-    print_status "Iniciando containers..."
-    docker compose -f "$COMPOSE_FILE" up -d $build_flag
-
+    # Iniciar containers sequencialmente para evitar problemas no Windows
+    print_status "Iniciando PostgreSQL..."
+    docker compose -f "$COMPOSE_FILE" up -d $build_flag postgres
     wait_for_postgres
-    run_migrations
-    load_fixtures
+
+    print_status "Iniciando Backend..."
+    docker compose -f "$COMPOSE_FILE" up -d $build_flag backend
+
+    # Aguardar backend aplicar migrations antes de carregar fixtures
+    wait_for_backend
+
+    if [ "$with_fixtures" == "true" ]; then
+        load_fixtures
+    fi
+
+    print_status "Iniciando Frontend..."
+    docker compose -f "$COMPOSE_FILE" up -d $build_flag frontend
 
     print_status "Aguardando servicos iniciarem..."
     echo ""
-    echo -e "  ${YELLOW}Backend compilando...${NC} (primeira vez demora alguns minutos)"
     echo -e "  ${YELLOW}Frontend compilando...${NC} (primeira vez demora alguns minutos)"
     echo ""
     echo -e "  Acompanhe os logs: ${CYAN}./scripts/start-dev.sh --logs${NC}"
@@ -201,36 +218,62 @@ show_urls() {
 print_header
 check_docker
 
-case "${1:-}" in
+# Parse arguments
+WITH_FIXTURES="false"
+ACTION=""
+
+for arg in "$@"; do
+    case "$arg" in
+        --with-fixtures)
+            WITH_FIXTURES="true"
+            ;;
+        --stop|--clean|--build|--logs|--db-only|--help|-h)
+            ACTION="$arg"
+            ;;
+        *)
+            if [ -z "$ACTION" ]; then
+                ACTION="$arg"
+            fi
+            ;;
+    esac
+done
+
+case "${ACTION:-}" in
     --stop)
         stop_containers
         ;;
     --clean)
         clean_all
-        start_services --build
+        start_services --build "$WITH_FIXTURES"
         ;;
     --build)
-        start_services --build
+        start_services --build "$WITH_FIXTURES"
         ;;
     --logs)
         show_logs
         ;;
     --db-only)
-        start_db_only
+        start_db_only "$WITH_FIXTURES"
         ;;
     --help|-h)
         echo "Uso: $0 [opcao]"
         echo ""
         echo "Opcoes:"
-        echo "  (nenhuma)    Inicia PostgreSQL + Backend + Frontend"
-        echo "  --build      Rebuild das imagens Docker"
-        echo "  --clean      Limpa volumes e reinicia do zero"
-        echo "  --stop       Para todos os containers"
-        echo "  --logs       Mostra logs em tempo real"
-        echo "  --db-only    Apenas PostgreSQL"
-        echo "  --help       Mostra esta ajuda"
+        echo "  (nenhuma)        Inicia PostgreSQL + Backend + Frontend"
+        echo "  --with-fixtures  Carrega fixtures de desenvolvimento"
+        echo "  --build          Rebuild das imagens Docker"
+        echo "  --clean          Limpa volumes e reinicia do zero"
+        echo "  --stop           Para todos os containers"
+        echo "  --logs           Mostra logs em tempo real"
+        echo "  --db-only        Apenas PostgreSQL"
+        echo "  --help           Mostra esta ajuda"
+        echo ""
+        echo "Exemplos:"
+        echo "  $0                          # Inicia sem fixtures"
+        echo "  $0 --with-fixtures          # Inicia com fixtures"
+        echo "  $0 --build --with-fixtures  # Rebuild + fixtures"
         ;;
     *)
-        start_services
+        start_services "" "$WITH_FIXTURES"
         ;;
 esac

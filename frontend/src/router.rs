@@ -41,12 +41,19 @@ pub enum Route {
     Login {},
 
     // =========================================================================
+    // HOME - Redirect to menu
+    // =========================================================================
+
+    /// Home redirects to a default menu (demo tenant)
+    #[redirect("/", || Route::PublicMenu { tenant_slug: "demo".to_string() })]
+
+    // =========================================================================
     // PROTECTED ROUTES (with layout)
     // =========================================================================
 
     #[layout(MainLayout)]
         /// Dashboard - home for authenticated users
-        #[route("/")]
+        #[route("/dashboard")]
         Dashboard {},
 
         // ----- WAITER (Garcom) -----

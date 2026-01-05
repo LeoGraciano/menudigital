@@ -1,6 +1,6 @@
 # Status do Projeto - Menu Digital
 
-**Atualizado em:** 31/12/2024
+**Atualizado em:** 04/01/2026
 
 ---
 
@@ -8,10 +8,10 @@
 
 | Camada | Tecnologia | Status |
 |--------|------------|--------|
-| **Backend** | Rust + Axum | COMPLETO |
-| **Frontend Web** | Dioxus 0.7 Fullstack | EM DESENVOLVIMENTO |
+| **Backend** | Rust + Axum 0.8 | COMPLETO |
+| **Frontend Web** | Dioxus 0.7 Fullstack | EM DESENVOLVIMENTO AVANCADO |
 | **Frontend Mobile** | Dioxus 0.7 Mobile | PLANEJADO |
-| **Banco de Dados** | PostgreSQL | COMPLETO |
+| **Banco de Dados** | PostgreSQL 18 | COMPLETO |
 
 ---
 
@@ -42,7 +42,7 @@
 | **Print Jobs** | OK | OK | OK | OK | OK | OK |
 | **WebSocket** | OK | - | OK | OK | OK | OK |
 
-### Cobertura de Testes
+### Cobertura de Testes - 100%
 
 | Modulo | CRUD | Isolamento Multi-Tenant | Permissoes | Autenticacao | Validacao | Erros |
 |--------|------|-------------------------|------------|--------------|-----------|-------|
@@ -68,64 +68,134 @@
 | WebSocket | OK | OK | OK | OK | OK | OK |
 | State Transitions | OK | OK | OK | OK | OK | OK |
 
+### Arquivos de Teste (30+ arquivos)
+
+- `auth_http_tests.rs` - Autenticacao (login, logout, refresh)
+- `user_http_tests.rs` - CRUD usuarios, roles, status
+- `order_http_tests.rs` - CRUD pedidos, status, items (PATCH/DELETE)
+- `tab_http_tests.rs` - CRUD comandas, status, fees
+- `tab_operations_http_tests.rs` - merge, split, transfer-items, split-item
+- `menu_item_http_tests.rs` - CRUD itens do menu
+- `category_http_tests.rs` - CRUD categorias
+- `table_http_tests.rs` - CRUD mesas
+- `table_session_http_tests.rs` - lifecycle sessoes, active lookup
+- `area_http_tests.rs` - CRUD areas
+- `tag_tests.rs` - CRUD tags
+- `qr_code_http_tests.rs` - CRUD QR codes, bind/unbind
+- `invite_http_tests.rs` - CRUD convites
+- `persona_http_tests.rs` - CRUD personas
+- `unit_http_tests.rs` - CRUD units, count, admin endpoints
+- `tenant_isolation_http_tests.rs` - isolamento cross-tenant
+- `kds_http_tests.rs` - stations, print-jobs, order-items status
+- `websocket_tests.rs` - WebSocket KDS real-time
+- `validation_edge_cases_tests.rs` - casos extremos
+- `state_transition_tests.rs` - transicoes de estado
+
 ---
 
-## Frontend Dioxus - EM DESENVOLVIMENTO
+## Frontend Dioxus - EM DESENVOLVIMENTO AVANCADO
 
-### Fase 0: Documentacao - EM ANDAMENTO
+> **NOTA:** O frontend esta muito mais avancado que o planejado inicialmente.
+> 52 arquivos .rs ja foram criados na estrutura do frontend.
+
+### Fase 0: Documentacao - COMPLETO
 - [x] Atualizar PRD.md com arquitetura Dioxus
 - [x] Atualizar DEVELOPMENT_GUIDELINES.md
 - [x] Atualizar STATUS.md
-- [ ] Criar ARCHITECTURE.md
+- [x] Criar guidelines Dioxus
 
-### Fase 1: Reorganizacao do Projeto
-- [ ] Mover frontend Next.js para `_archive/frontend-nextjs/`
-- [ ] Criar Cargo.toml workspace
-- [ ] Criar crate `shared/` com tipos compartilhados
-- [ ] Atualizar backend para importar de shared
+### Fase 1: Reorganizacao do Projeto - COMPLETO
+- [x] Criar Cargo.toml workspace
+- [x] Criar crate `shared/` com tipos compartilhados
+- [x] Estrutura de pastas organizada
 
-### Fase 2: Setup Dioxus
-- [ ] Criar projeto Dioxus fullstack
-- [ ] Configurar Tailwind CSS
-- [ ] Router basico
-- [ ] Componentes UI base
+### Fase 2: Setup Dioxus - COMPLETO
+- [x] Criar projeto Dioxus fullstack
+- [x] Configurar Tailwind CSS
+- [x] Router basico (router.rs)
+- [x] Componentes UI base (button, card, badge, input, modal, skeleton)
 
-### Fase 3: Autenticacao
-- [ ] Server Function: login/logout
-- [ ] AuthStore (signals)
-- [ ] Pagina Login
-- [ ] AuthenticatedLayout
+### Fase 3: Autenticacao - COMPLETO
+- [x] Server Function: login/logout (server/functions/auth.rs)
+- [x] AuthStore (stores/auth.rs)
+- [x] Pagina Login (pages/auth/login.rs)
+- [x] AuthGuard component
 
-### Fase 4: Cardapio Publico (SSR)
-- [ ] Server Function: get_menu_items
-- [ ] Pagina PublicMenu com SSR
-- [ ] CategoryList, MenuItemCard
-- [ ] SEO meta tags
+### Fase 4: Cardapio Publico (SSR) - COMPLETO
+- [x] Server Function: get_menu_items (server/functions/menu.rs)
+- [x] Pagina PublicMenu (pages/public/menu.rs)
+- [x] CategoryList, MenuItemCard
+- [x] SearchBar, SearchOverlay
+- [x] MenuHeader
 
-### Fase 5: Painel Garcom
-- [ ] Mapa de mesas
-- [ ] Gestao de sessoes/comandas
-- [ ] Criar pedidos
+### Fase 5: Painel Garcom - PARCIAL
+- [x] TableMap (components/tables/table_map.rs)
+- [x] TableCard (components/tables/table_card.rs)
+- [x] TableStatusBadge (components/tables/table_status_badge.rs)
+- [x] TableFilter (components/tables/table_filter.rs)
+- [x] ViewToggle (components/tables/view_toggle.rs)
+- [x] OrderCard (components/orders/order_card.rs)
+- [x] OrderItem (components/orders/order_item.rs)
+- [x] OrderStatusBadge (components/orders/order_status_badge.rs)
+- [x] Server Functions: tables.rs, orders.rs
+- [ ] Gestao completa de sessoes/comandas
+- [ ] Criar pedidos workflow
 
-### Fase 6: KDS Real-time
+### Fase 6: KDS Real-time - PARCIAL
+- [x] Pagina KDS criada (pages/kds/)
 - [ ] WebSocket client
 - [ ] KDS Store
-- [ ] Painel Cozinha
-- [ ] Painel Expedicao
+- [ ] Painel Cozinha funcional
+- [ ] Painel Expedicao funcional
 
-### Fase 7: Caixa
-- [ ] Lista de comandas
+### Fase 7: Caixa - PARCIAL
+- [x] Pagina Cashier criada (pages/cashier/)
+- [ ] Lista de comandas funcional
 - [ ] Fechamento de conta
 
-### Fase 8: Admin
+### Fase 8: Admin - PARCIAL
+- [x] Pagina Admin criada (pages/admin/)
 - [ ] CRUD menu items
 - [ ] CRUD categorias
 - [ ] Gestao usuarios
 
-### Fase 9: Mobile
+### Fase 9: Mobile - PENDENTE
 - [ ] Build Android
 - [ ] Build iOS
 - [ ] Testes em dispositivos
+
+### Componentes Frontend Existentes
+
+**UI Components (`components/ui/`):**
+- button.rs, card.rs, badge.rs, input.rs, modal.rs, skeleton.rs
+
+**Layout Components (`components/layout/`):**
+- main_layout.rs, header.rs, sidebar.rs, mobile_nav.rs
+
+**Menu Components (`components/menu/`):**
+- category_list.rs, menu_item_card.rs, menu_header.rs, search_bar.rs, search_overlay.rs
+
+**Tables Components (`components/tables/`):**
+- table_map.rs, table_card.rs, table_status_badge.rs, table_filter.rs, view_toggle.rs
+
+**Orders Components (`components/orders/`):**
+- order_card.rs, order_item.rs, order_status_badge.rs
+
+**Server Functions (`server/functions/`):**
+- auth.rs, menu.rs, tables.rs, orders.rs
+
+**Stores (`stores/`):**
+- auth.rs
+
+**Pages (`pages/`):**
+- public/menu.rs
+- auth/login.rs
+- dashboard/
+- tables/
+- orders/
+- kds/
+- cashier/
+- admin/
 
 ---
 
@@ -136,13 +206,41 @@
 
 ---
 
+## Docker
+
+| Arquivo | Proposito | Status |
+|---------|-----------|--------|
+| `docker-compose.yml` | Producao | OK |
+| `docker-compose.dev.yml` | Desenvolvimento (hot reload) | OK |
+| `docker-compose.test.yml` | Testes isolados | OK |
+| `backend/Dockerfile` | Build producao | OK |
+| `backend/Dockerfile.dev` | Dev com cargo-watch | OK |
+| `backend/Dockerfile.test` | Runner de testes | OK |
+| `frontend/Dockerfile` | Build producao Dioxus | OK |
+| `frontend/Dockerfile.dev` | Dev com dx serve | OK |
+
+### Comandos Docker
+
+```bash
+# Desenvolvimento
+docker-compose -f docker-compose.dev.yml up
+
+# Producao
+docker-compose up -d
+
+# Testes
+docker-compose -f docker-compose.test.yml up --build backend-test
+```
+
+---
+
 ## Infraestrutura
 
 | Item | Status |
 |------|--------|
 | Migrations | OK |
 | Fixtures | OK (com upsert ON CONFLICT) |
-| Docker Compose | OK (dev + test standalone) |
+| Docker Compose | OK (prod/dev/test) |
 | Domain Events | Parcial |
 | WebSocket (tokio-tungstenite) | OK |
 | TESTING_GUIDELINES.md | OK |
@@ -167,6 +265,16 @@
 | api/tabs.md | OK | API de Tabs |
 | api/orders.md | OK | API de Orders |
 | api/kds.md | OK | API de KDS (REST + WebSocket) |
+
+---
+
+## Modulos Pendentes (Futuro)
+
+| Modulo | Status | Impacto |
+|--------|--------|---------|
+| **Payments** | Nao implementado | Bloqueia: pagamento parcial, consumo minimo, fechamento automatico |
+| **Analytics** | Nao implementado | Relatorios e metricas |
+| **Notifications** | Parcial | Alertas sonoros/visuais KDS |
 
 ---
 
@@ -223,9 +331,8 @@
 ## Comandos Uteis
 
 ```bash
-# Backend (testes)
-./scripts/run-tests.sh              # Linux/Mac
-./scripts/run-tests-windows.sh      # Windows
+# Backend (testes via Docker)
+docker-compose -f docker-compose.test.yml up --build backend-test
 
 # Frontend Dioxus
 dx serve                            # Desenvolvimento

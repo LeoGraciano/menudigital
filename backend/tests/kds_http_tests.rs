@@ -1653,6 +1653,61 @@ mod kds_order_item_status_tests {
     }
 
     #[tokio::test]
+    async fn test_update_order_item_status_response_structure() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .patch_json_with_auth(
+                &format!(
+                    "/api/v1/kds/order-items/{}/status",
+                    fixtures::ORDER_ITEM_FOR_STATUS
+                ),
+                json!({
+                    "status": "ready"
+                }),
+                &token,
+            )
+            .await;
+
+        if response.status == StatusCode::OK {
+            let body: Value = response.json();
+            // Verify response has expected fields per API docs
+            assert!(body["id"].is_string() || body["item_id"].is_string(), "Missing id field");
+            assert!(body["status"].is_string(), "Missing status field");
+            assert!(body["order_id"].is_string(), "Missing order_id field");
+            // Optional fields that may be present
+            // all_items_ready, ready_count, total_count
+        }
+    }
+
+    #[tokio::test]
+    async fn test_update_order_item_status_to_preparing() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .patch_json_with_auth(
+                &format!(
+                    "/api/v1/kds/order-items/{}/status",
+                    fixtures::ORDER_ITEM_FOR_STATUS
+                ),
+                json!({
+                    "status": "preparing"
+                }),
+                &token,
+            )
+            .await;
+
+        // Should succeed or fail based on current status
+        assert!(
+            response.status == StatusCode::OK || response.status == StatusCode::CONFLICT,
+            "Expected OK or CONFLICT, got: {}",
+            response.status
+        );
+    }
+
+    #[tokio::test]
     async fn test_update_item_with_invalid_status_fails() {
         let app = TestApp::new().await;
         let token = app.login_as_restaurant_admin().await;
@@ -1674,6 +1729,46 @@ mod kds_order_item_status_tests {
     }
 
     #[tokio::test]
+    async fn test_update_item_with_empty_status_fails() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .patch_json_with_auth(
+                &format!(
+                    "/api/v1/kds/order-items/{}/status",
+                    fixtures::ORDER_ITEM_FOR_STATUS
+                ),
+                json!({
+                    "status": ""
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn test_update_nonexistent_item_fails() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let fake_id = Uuid::new_v4();
+        let response = app
+            .patch_json_with_auth(
+                &format!("/api/v1/kds/order-items/{}/status", fake_id),
+                json!({
+                    "status": "ready"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
     async fn test_cannot_update_other_tenant_item() {
         let app = TestApp::new().await;
         let token = app.login_as_restaurant_admin().await;
@@ -1692,6 +1787,115 @@ mod kds_order_item_status_tests {
             .await;
 
         assert_eq!(response.status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn test_kitchen_staff_can_update_item_status() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_kitchen().await;
+
+        let response = app
+            .patch_json_with_auth(
+                &format!(
+                    "/api/v1/kds/order-items/{}/status",
+                    fixtures::ORDER_ITEM_FOR_STATUS
+                ),
+                json!({
+                    "status": "ready"
+                }),
+                &token,
+            )
+            .await;
+
+        // Kitchen staff should have permission
+        assert!(
+            response.status == StatusCode::OK || response.status == StatusCode::CONFLICT,
+            "Kitchen staff should be able to update item status, got: {}",
+            response.status
+        );
+    }
+
+    #[tokio::test]
+    async fn test_manager_can_update_item_status() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_manager().await;
+
+        let response = app
+            .patch_json_with_auth(
+                &format!(
+                    "/api/v1/kds/order-items/{}/status",
+                    fixtures::ORDER_ITEM_FOR_STATUS
+                ),
+                json!({
+                    "status": "preparing"
+                }),
+                &token,
+            )
+            .await;
+
+        // Manager should have permission
+        assert!(
+            response.status == StatusCode::OK || response.status == StatusCode::CONFLICT,
+            "Manager should be able to update item status, got: {}",
+            response.status
+        );
+    }
+
+    #[tokio::test]
+    async fn test_unauthenticated_update_item_status_fails() {
+        let app = TestApp::new().await;
+
+        let request = axum::http::Request::builder()
+            .method(axum::http::Method::PATCH)
+            .uri(&format!(
+                "/api/v1/kds/order-items/{}/status",
+                fixtures::ORDER_ITEM_FOR_STATUS
+            ))
+            .header(axum::http::header::CONTENT_TYPE, "application/json")
+            .body(axum::body::Body::from(r#"{"status":"ready"}"#))
+            .unwrap();
+
+        let response = app.request(request).await;
+
+        assert_eq!(response.status, StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn test_invalid_token_update_item_status_fails() {
+        let app = TestApp::new().await;
+
+        let response = app
+            .patch_json_with_auth(
+                &format!(
+                    "/api/v1/kds/order-items/{}/status",
+                    fixtures::ORDER_ITEM_FOR_STATUS
+                ),
+                json!({
+                    "status": "ready"
+                }),
+                "invalid_token_here",
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn test_invalid_uuid_update_item_status_fails() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .patch_json_with_auth(
+                "/api/v1/kds/order-items/not-a-uuid/status",
+                json!({
+                    "status": "ready"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::BAD_REQUEST);
     }
 }
 

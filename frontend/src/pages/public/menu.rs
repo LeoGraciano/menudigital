@@ -286,26 +286,66 @@ fn LoadingPage() -> Element {
     }
 }
 
-/// Error page
+/// Error page with user-friendly messages
 #[component]
 fn ErrorPage(message: String) -> Element {
+    // Parse error to show user-friendly message
+    let (emoji, title, description) = parse_error_for_user(&message);
+
     rsx! {
         div { class: "min-h-screen bg-secondary-50 flex items-center justify-center px-4",
-            div { class: "text-center",
-                div { class: "text-6xl mb-4", "😕" }
+            div { class: "text-center max-w-md",
+                div { class: "text-6xl mb-4", "{emoji}" }
                 h1 { class: "text-xl font-bold text-secondary-900 mb-2",
-                    "Ops! Algo deu errado"
+                    "{title}"
                 }
                 p { class: "text-secondary-500 mb-6",
-                    "{message}"
+                    "{description}"
                 }
                 a {
-                    class: "btn-primary inline-block",
-                    href: "/",
-                    "Voltar ao início"
+                    class: "inline-flex items-center justify-center px-6 py-3 bg-primary-600 text-white font-medium rounded-lg hover:bg-primary-700 transition-colors",
+                    href: "/login",
+                    "Entrar no sistema"
                 }
             }
         }
+    }
+}
+
+/// Parse error message and return user-friendly content
+fn parse_error_for_user(error: &str) -> (&'static str, &'static str, &'static str) {
+    let error_lower = error.to_lowercase();
+
+    if error_lower.contains("não encontrado") || error_lower.contains("not found") {
+        (
+            "🍽️",
+            "Restaurante não encontrado",
+            "O cardápio que você está procurando não está disponível. Verifique o endereço ou entre em contato com o estabelecimento."
+        )
+    } else if error_lower.contains("connection") || error_lower.contains("network") || error_lower.contains("timeout") {
+        (
+            "📡",
+            "Problema de conexão",
+            "Não foi possível conectar ao servidor. Verifique sua conexão com a internet e tente novamente."
+        )
+    } else if error_lower.contains("permission") || error_lower.contains("unauthorized") || error_lower.contains("forbidden") {
+        (
+            "🔒",
+            "Acesso restrito",
+            "Você não tem permissão para acessar este conteúdo."
+        )
+    } else if error_lower.contains("maintenance") || error_lower.contains("unavailable") {
+        (
+            "🔧",
+            "Em manutenção",
+            "O sistema está em manutenção. Por favor, tente novamente em alguns minutos."
+        )
+    } else {
+        (
+            "😕",
+            "Ops! Algo deu errado",
+            "Ocorreu um erro inesperado. Por favor, tente novamente mais tarde."
+        )
     }
 }
 

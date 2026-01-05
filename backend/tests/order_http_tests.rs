@@ -825,3 +825,414 @@ mod order_item_tests {
         assert!(item["status"].as_str().is_some(), "Item should have status");
     }
 }
+
+// ============================================================================
+// UPDATE ORDER ITEM TESTS
+// ============================================================================
+
+mod update_order_item_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_update_order_item_quantity_success() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .patch_json_with_auth(
+                &format!(
+                    "/api/v1/orders/{}/items/{}",
+                    fixtures::ORDER_PENDING,
+                    fixtures::ORDER_ITEM_FOR_STATUS
+                ),
+                json!({
+                    "quantity": 3
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert_eq!(json["item"]["quantity"], 3);
+    }
+
+    #[tokio::test]
+    async fn test_update_order_item_notes_success() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .patch_json_with_auth(
+                &format!(
+                    "/api/v1/orders/{}/items/{}",
+                    fixtures::ORDER_PENDING,
+                    fixtures::ORDER_ITEM_FOR_STATUS
+                ),
+                json!({
+                    "notes": "Sem cebola, por favor"
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert_eq!(json["item"]["notes"], "Sem cebola, por favor");
+    }
+
+    #[tokio::test]
+    async fn test_update_order_item_waiter_can_update() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_waiter().await;
+
+        let response = app
+            .patch_json_with_auth(
+                &format!(
+                    "/api/v1/orders/{}/items/{}",
+                    fixtures::ORDER_PENDING,
+                    fixtures::ORDER_ITEM_FOR_STATUS
+                ),
+                json!({
+                    "quantity": 2
+                }),
+                &token,
+            )
+            .await;
+
+        // Waiter is staff, should be able to update
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+    }
+
+    #[tokio::test]
+    async fn test_update_order_item_not_found() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .patch_json_with_auth(
+                &format!(
+                    "/api/v1/orders/{}/items/00000000-0000-0000-0000-000000000000",
+                    fixtures::ORDER_PENDING
+                ),
+                json!({
+                    "quantity": 2
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_update_order_item_order_not_found() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .patch_json_with_auth(
+                &format!(
+                    "/api/v1/orders/00000000-0000-0000-0000-000000000000/items/{}",
+                    fixtures::ORDER_ITEM_FOR_STATUS
+                ),
+                json!({
+                    "quantity": 2
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_update_order_item_invalid_quantity() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .patch_json_with_auth(
+                &format!(
+                    "/api/v1/orders/{}/items/{}",
+                    fixtures::ORDER_PENDING,
+                    fixtures::ORDER_ITEM_FOR_STATUS
+                ),
+                json!({
+                    "quantity": 0
+                }),
+                &token,
+            )
+            .await;
+
+        assert!(
+            response.status == StatusCode::BAD_REQUEST
+                || response.status == StatusCode::UNPROCESSABLE_ENTITY,
+            "Expected 400 or 422, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_update_order_item_requires_auth() {
+        let app = TestApp::new().await;
+
+        let response = app
+            .patch_json(
+                &format!(
+                    "/api/v1/orders/{}/items/{}",
+                    fixtures::ORDER_PENDING,
+                    fixtures::ORDER_ITEM_FOR_STATUS
+                ),
+                json!({
+                    "quantity": 2
+                }),
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::UNAUTHORIZED,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_update_order_item_tenant_isolation() {
+        let app = TestApp::new().await;
+        let token = app.login_as_pub_admin().await;
+
+        // Try to update restaurant order item with pub credentials
+        let response = app
+            .patch_json_with_auth(
+                &format!(
+                    "/api/v1/orders/{}/items/{}",
+                    fixtures::ORDER_PENDING,
+                    fixtures::ORDER_ITEM_FOR_STATUS
+                ),
+                json!({
+                    "quantity": 2
+                }),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Body: {}",
+            response.body
+        );
+    }
+}
+
+// ============================================================================
+// CANCEL ORDER ITEM TESTS
+// ============================================================================
+
+mod cancel_order_item_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_cancel_order_item_success() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .delete_with_auth(
+                &format!(
+                    "/api/v1/orders/{}/items/{}",
+                    fixtures::ORDER_FOR_CANCEL,
+                    fixtures::ORDER_ITEM_FOR_CANCEL
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(response.status, StatusCode::OK, "Body: {}", response.body);
+        let json: Value = response.json_value();
+        assert_eq!(json["item"]["status"], "cancelled");
+    }
+
+    #[tokio::test]
+    async fn test_cancel_order_item_requires_manager() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_waiter().await;
+
+        // Waiter should not be able to cancel items (requires manager)
+        let response = app
+            .delete_with_auth(
+                &format!(
+                    "/api/v1/orders/{}/items/{}",
+                    fixtures::ORDER_PENDING,
+                    fixtures::ORDER_ITEM_FOR_STATUS
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::FORBIDDEN,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_cancel_order_item_manager_can_cancel() {
+        let app = TestApp::new().await;
+        let token = app
+            .login(fixtures::EMAIL_RESTAURANT_MANAGER, fixtures::TEST_PASSWORD)
+            .await
+            .expect("Login should succeed");
+
+        let response = app
+            .delete_with_auth(
+                &format!(
+                    "/api/v1/orders/{}/items/{}",
+                    fixtures::ORDER_FOR_CANCEL,
+                    fixtures::ORDER_ITEM_FOR_CANCEL
+                ),
+                &token,
+            )
+            .await;
+
+        // Manager should be able to cancel items
+        assert!(
+            response.status == StatusCode::OK || response.status == StatusCode::UNPROCESSABLE_ENTITY,
+            "Expected 200 or 422 (if already cancelled), got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_cancel_order_item_not_found() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .delete_with_auth(
+                &format!(
+                    "/api/v1/orders/{}/items/00000000-0000-0000-0000-000000000000",
+                    fixtures::ORDER_PENDING
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_cancel_order_item_order_not_found() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .delete_with_auth(
+                &format!(
+                    "/api/v1/orders/00000000-0000-0000-0000-000000000000/items/{}",
+                    fixtures::ORDER_ITEM_FOR_CANCEL
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_cancel_order_item_delivered_fails() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Cannot cancel items from delivered order
+        let response = app
+            .delete_with_auth(
+                &format!(
+                    "/api/v1/orders/{}/items/{}",
+                    fixtures::ORDER_DELIVERED,
+                    fixtures::ORDER_ITEM_SALMAO
+                ),
+                &token,
+            )
+            .await;
+
+        assert!(
+            response.status == StatusCode::UNPROCESSABLE_ENTITY
+                || response.status == StatusCode::BAD_REQUEST,
+            "Expected 422 or 400, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_cancel_order_item_requires_auth() {
+        let app = TestApp::new().await;
+
+        let response = app
+            .delete(&format!(
+                "/api/v1/orders/{}/items/{}",
+                fixtures::ORDER_PENDING,
+                fixtures::ORDER_ITEM_FOR_CANCEL
+            ))
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::UNAUTHORIZED,
+            "Body: {}",
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_cancel_order_item_tenant_isolation() {
+        let app = TestApp::new().await;
+        let token = app.login_as_pub_admin().await;
+
+        // Try to cancel restaurant order item with pub credentials
+        let response = app
+            .delete_with_auth(
+                &format!(
+                    "/api/v1/orders/{}/items/{}",
+                    fixtures::ORDER_PENDING,
+                    fixtures::ORDER_ITEM_FOR_CANCEL
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Body: {}",
+            response.body
+        );
+    }
+}

@@ -20,16 +20,16 @@ dioxus = { version = "0.7", default-features = false, features = [
     "document",
     "mounted",
     "logger",
-    "devtools"
+    "devtools",
+    "asset"
 ] }
 
 # Serialization
 serde.workspace = true
 serde_json.workspace = true
 
-# WASM compatibility - force uuid and getrandom to use js backend
-getrandom = { version = "0.2", features = ["js"] }
-uuid = { version = "1", features = ["v4", "v7", "serde", "js", "wasm-bindgen"] }
+# UUID - base features (js/wasm features added in target-specific section)
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
 
 # Date/Time
 chrono.workspace = true
@@ -44,7 +44,12 @@ thiserror.workspace = true
 # Logging
 tracing.workspace = true
 
+# WASM-specific dependencies - these only apply when compiling for wasm32
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }
+uuid = { version = "1", features = ["v4", "v7", "serde", "js", "wasm-bindgen"] }
+
 [features]
 default = []
-server = []
-web = []
+server = ["dioxus/server"]
+web = ["dioxus/web"]

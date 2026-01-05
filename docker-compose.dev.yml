@@ -74,10 +74,17 @@ services:
       API_URL: http://backend:3001
       HOST: 0.0.0.0
       PORT: 8080
+      CARGO_BUILD_JOBS: "2"
     volumes:
       - ./frontend/src:/app/frontend/src:ro
       - ./frontend/assets:/app/frontend/assets:ro
+      - ./frontend/public:/app/frontend/public:ro
+      - ./frontend/Cargo.toml:/app/frontend/Cargo.toml:ro
       - ./shared/src:/app/shared/src:ro
+      - ./Cargo.toml:/app/Cargo.toml:ro
+      - ./Cargo.lock:/app/Cargo.lock
+      - frontend_target:/app/target
+      - frontend_cargo_cache:/usr/local/cargo/registry
     depends_on:
       - backend
     deploy:
@@ -92,3 +99,5 @@ volumes:
   postgres_dev_data:
   backend_target:
   cargo_cache:
+  frontend_target:
+  frontend_cargo_cache:

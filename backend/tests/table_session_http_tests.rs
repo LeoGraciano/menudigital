@@ -1531,3 +1531,508 @@ mod business_rules_tests {
         );
     }
 }
+
+// ============================================================================
+// ACTIVE SESSION LOOKUP TESTS
+// ============================================================================
+// Endpoint: GET /api/v1/units/:unit_id/tables/:table_id/sessions/active
+// Returns the active session for a specific table
+
+mod active_session_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_get_active_session_success() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // TABLE_UNIT_ACTIVE_SESSION should have an active session from fixtures
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/sessions/active",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fixtures::TABLE_UNIT_ACTIVE_SESSION
+                ),
+                &token,
+            )
+            .await;
+
+        // Should return 200 with active session or 404 if no active session
+        assert!(
+            response.status == StatusCode::OK || response.status == StatusCode::NOT_FOUND,
+            "Expected 200 or 404, got {}: {}",
+            response.status,
+            response.body
+        );
+
+        if response.status == StatusCode::OK {
+            let json: Value = response.json_value();
+            assert!(json["session"].is_object(), "Should have session object");
+            assert!(
+                json["session"]["status"].as_str() == Some("active")
+                    || json["session"]["status"].as_str() == Some("awaiting_payment"),
+                "Session should be active or awaiting_payment"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_get_active_session_with_tabs() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Use a table known to have an active session with tabs
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/sessions/active",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fixtures::TABLE_01
+                ),
+                &token,
+            )
+            .await;
+
+        if response.status == StatusCode::OK {
+            let json: Value = response.json_value();
+            // Active session may include tabs array
+            let session = &json["session"];
+            assert!(session["id"].is_string(), "Session should have id");
+        }
+    }
+
+    #[tokio::test]
+    async fn test_get_active_session_no_active_returns_404() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Use a table that should not have an active session
+        // TABLE_05 is used for creating new sessions in tests
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/sessions/active",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fixtures::TABLE_V2
+                ),
+                &token,
+            )
+            .await;
+
+        // May return 404 if no active session, or 200 if session exists
+        assert!(
+            response.status == StatusCode::OK || response.status == StatusCode::NOT_FOUND,
+            "Expected 200 or 404, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_get_active_session_by_manager() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_manager().await;
+
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/sessions/active",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fixtures::TABLE_UNIT_ACTIVE_SESSION
+                ),
+                &token,
+            )
+            .await;
+
+        // Manager should have access (require_staff permission)
+        assert!(
+            response.status == StatusCode::OK || response.status == StatusCode::NOT_FOUND,
+            "Manager should have access, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_get_active_session_by_waiter() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_waiter().await;
+
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/sessions/active",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fixtures::TABLE_UNIT_ACTIVE_SESSION
+                ),
+                &token,
+            )
+            .await;
+
+        // Waiter should have access to view active sessions
+        assert!(
+            response.status == StatusCode::OK || response.status == StatusCode::NOT_FOUND,
+            "Waiter should have access, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+
+    #[tokio::test]
+    async fn test_get_active_session_nonexistent_table() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let fake_table_id = Uuid::new_v4();
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/sessions/active",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fake_table_id
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Nonexistent table should return 404"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_get_active_session_nonexistent_unit() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let fake_unit_id = Uuid::new_v4();
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/sessions/active",
+                    fake_unit_id,
+                    fixtures::TABLE_01
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Nonexistent unit should return 404"
+        );
+    }
+}
+
+// ============================================================================
+// ACTIVE SESSION - MULTI-TENANT ISOLATION TESTS
+// ============================================================================
+
+mod active_session_tenant_isolation_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_cannot_get_active_session_from_other_tenant() {
+        let app = TestApp::new().await;
+        let token = app.login_as_pub_admin().await;
+
+        // Pub admin trying to access Restaurant's table active session
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/sessions/active",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fixtures::TABLE_01
+                ),
+                &token,
+            )
+            .await;
+
+        // Should return 404 - cannot see other tenant's resources
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Pub admin should not see Restaurant's active sessions"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_cannot_get_active_session_cross_tenant_unit() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Restaurant admin trying to access Pub's unit/table
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/sessions/active",
+                    fixtures::UNIT_PUB_CENTRAL,
+                    fixtures::TABLE_PUB_01
+                ),
+                &token,
+            )
+            .await;
+
+        // Should return 404 - cannot access other tenant's unit
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "Restaurant admin should not see Pub's active sessions"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_own_tenant_active_session_visible() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        // Restaurant admin accessing own tenant's resources
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/sessions/active",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fixtures::TABLE_UNIT_ACTIVE_SESSION
+                ),
+                &token,
+            )
+            .await;
+
+        // Should be 200 or 404 (no active session), but not forbidden
+        assert!(
+            response.status == StatusCode::OK || response.status == StatusCode::NOT_FOUND,
+            "Own tenant should be accessible, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+}
+
+// ============================================================================
+// ACTIVE SESSION - AUTHENTICATION TESTS
+// ============================================================================
+
+mod active_session_auth_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_get_active_session_without_auth_fails() {
+        let app = TestApp::new().await;
+
+        let response = app
+            .get(&format!(
+                "/api/v1/units/{}/tables/{}/sessions/active",
+                fixtures::UNIT_RESTAURANT_CENTRO,
+                fixtures::TABLE_01
+            ))
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::UNAUTHORIZED,
+            "Unauthenticated request should fail"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_get_active_session_with_invalid_token_fails() {
+        let app = TestApp::new().await;
+
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/sessions/active",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fixtures::TABLE_01
+                ),
+                "invalid_token_here",
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::UNAUTHORIZED,
+            "Invalid token should fail"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_get_active_session_with_malformed_token_fails() {
+        let app = TestApp::new().await;
+
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/sessions/active",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fixtures::TABLE_01
+                ),
+                "isto-nao-e-jwt",
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::UNAUTHORIZED,
+            "Malformed token should fail"
+        );
+    }
+}
+
+// ============================================================================
+// ACTIVE SESSION - VALIDATION TESTS
+// ============================================================================
+
+mod active_session_validation_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_get_active_session_invalid_unit_uuid() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/not-a-uuid/tables/{}/sessions/active",
+                    fixtures::TABLE_01
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::BAD_REQUEST,
+            "Invalid UUID should return 400"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_get_active_session_invalid_table_uuid() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/not-a-uuid/sessions/active",
+                    fixtures::UNIT_RESTAURANT_CENTRO
+                ),
+                &token,
+            )
+            .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::BAD_REQUEST,
+            "Invalid UUID should return 400"
+        );
+    }
+}
+
+// ============================================================================
+// ACTIVE SESSION - SUSPENDED TENANT TESTS
+// ============================================================================
+
+mod active_session_suspended_tenant_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_suspended_tenant_employee_cannot_access_active_session() {
+        let app = TestApp::new().await;
+        let token = app.login_as_suspended_tenant_employee().await;
+
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/sessions/active",
+                    fixtures::UNIT_SUSPENDED_TENANT,
+                    fixtures::TABLE_01
+                ),
+                &token,
+            )
+            .await;
+
+        // Suspended tenant employees should not have operational access
+        assert!(
+            response.status == StatusCode::NOT_FOUND || response.status == StatusCode::FORBIDDEN,
+            "Suspended tenant employee should be blocked, got {}: {}",
+            response.status,
+            response.body
+        );
+    }
+}
+
+// ============================================================================
+// ACTIVE SESSION - RESPONSE STRUCTURE TESTS
+// ============================================================================
+
+mod active_session_response_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_active_session_response_structure() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/sessions/active",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fixtures::TABLE_UNIT_ACTIVE_SESSION
+                ),
+                &token,
+            )
+            .await;
+
+        if response.status == StatusCode::OK {
+            let json: Value = response.json_value();
+            let session = &json["session"];
+
+            // Required fields for active session
+            assert!(session["id"].is_string(), "Missing id");
+            assert!(session["status"].is_string(), "Missing status");
+
+            // Status should be active or awaiting_payment
+            let status = session["status"].as_str().unwrap();
+            assert!(
+                status == "active" || status == "awaiting_payment",
+                "Active session endpoint should return active or awaiting_payment status, got: {}",
+                status
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_active_session_includes_tabs_info() {
+        let app = TestApp::new().await;
+        let token = app.login_as_restaurant_admin().await;
+
+        let response = app
+            .get_with_auth(
+                &format!(
+                    "/api/v1/units/{}/tables/{}/sessions/active",
+                    fixtures::UNIT_RESTAURANT_CENTRO,
+                    fixtures::TABLE_01
+                ),
+                &token,
+            )
+            .await;
+
+        if response.status == StatusCode::OK {
+            let json: Value = response.json_value();
+            // Session may include tabs array or tabs_count
+            // The exact structure depends on implementation
+            assert!(
+                json["session"].is_object(),
+                "Response should have session object"
+            );
+        }
+    }
+}

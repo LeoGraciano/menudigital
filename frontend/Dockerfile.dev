@@ -1,5 +1,4 @@
 # Frontend Development Dockerfile (Hot Reload)
-# Otimizado para servidores com recursos limitados
 FROM rust:1.92-alpine
 
 WORKDIR /app
@@ -16,12 +15,12 @@ COPY Cargo.toml Cargo.lock ./
 COPY shared ./shared
 COPY frontend ./frontend
 
-# Create dummy backend to satisfy workspace
+# Create dummy backend to satisfy workspace (edition 2021 para compatibilidade)
 RUN mkdir -p backend/src && \
-    printf '[package]\nname = "menudigital-backend"\nversion = "0.1.0"\nedition = "2024"\n\n[dependencies]\n' > backend/Cargo.toml && \
+    printf '[package]\nname = "menudigital-backend"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n' > backend/Cargo.toml && \
     echo "fn main() {}" > backend/src/main.rs
 
-# Build dependencies first (cached layer)
+# Build dependencies first (cached layer) - ignore errors on first build
 RUN cd frontend && dx build 2>/dev/null || true
 
 # Expose port
@@ -29,5 +28,5 @@ EXPOSE 8080
 
 WORKDIR /app/frontend
 
-# Run with hot reload
-CMD ["dx", "serve", "--addr", "0.0.0.0"]
+# Run with hot reload - specify port explicitly
+CMD ["dx", "serve", "--addr", "0.0.0.0", "--port", "8080"]
