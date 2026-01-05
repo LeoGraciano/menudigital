@@ -44,8 +44,8 @@ pub enum Route {
     // HOME - Redirect to menu
     // =========================================================================
 
-    /// Home redirects to a default menu (demo tenant)
-    #[redirect("/", || Route::PublicMenu { tenant_slug: "demo".to_string() })]
+    /// Home redirects to a default menu (restaurante-bom-sabor tenant)
+    #[redirect("/", || Route::PublicMenu { tenant_slug: "restaurante-bom-sabor".to_string() })]
 
     // =========================================================================
     // PROTECTED ROUTES (with layout)

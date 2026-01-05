@@ -15,6 +15,8 @@ services:
       - "5432:5432"
     volumes:
       - postgres_dev_data:/var/lib/postgresql/data
+      - ./backend/fixtures:/fixtures:ro
+      - ./scripts:/scripts:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U menudigital -d menudigital"]
       interval: 10s
