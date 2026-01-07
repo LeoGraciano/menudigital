@@ -437,20 +437,56 @@ menudigital/
 │       ├── app.rs                # App component
 │       ├── router.rs             # Rotas tipadas
 │       │
-│       ├── server/               # Codigo server-only
-│       │   ├── mod.rs
-│       │   ├── functions/        # Server Functions
+│       ├── server/               # Codigo server-only (74 arquivos)
+│       │   ├── mod.rs            # Modulo principal
+│       │   ├── db.rs             # Pool de conexoes PostgreSQL
+│       │   ├── error.rs          # AppError, AppResult
+│       │   │
+│       │   ├── config/           # Configuracao
+│       │   │   └── mod.rs        # Config, JwtExpirationConfig
+│       │   │
+│       │   ├── middleware/       # Middleware layer
 │       │   │   ├── mod.rs
-│       │   │   ├── auth.rs
-│       │   │   ├── menu.rs
-│       │   │   ├── orders.rs
-│       │   │   └── kds.rs
-│       │   ├── api/              # REST endpoints
+│       │   │   ├── auth.rs       # AuthUser extractor, JWT verification
+│       │   │   ├── permissions.rs # RBAC (15+ metodos)
+│       │   │   ├── tenant.rs     # TenantContext
+│       │   │   └── idempotency.rs # Protecao anti-duplicatas
+│       │   │
+│       │   ├── models/           # DTOs e entidades (22 arquivos)
 │       │   │   ├── mod.rs
-│       │   │   └── routes.rs
-│       │   └── db/               # Database access
+│       │   │   ├── user.rs       # User, LoginRequest
+│       │   │   ├── order.rs      # Order, OrderFilter
+│       │   │   ├── table.rs      # Table, TableFilters
+│       │   │   ├── tab.rs        # Tab, TabFilter
+│       │   │   └── ...           # 18+ outros models
+│       │   │
+│       │   ├── repositories/     # Data Access Layer (20 arquivos)
+│       │   │   ├── mod.rs
+│       │   │   ├── user_repository.rs
+│       │   │   ├── order_repository.rs
+│       │   │   ├── table_repository.rs
+│       │   │   └── ...           # 17+ outros repos
+│       │   │
+│       │   ├── services/         # Business Logic Layer (18 arquivos)
+│       │   │   ├── mod.rs
+│       │   │   ├── auth_service.rs   # Login, password (Argon2)
+│       │   │   ├── jwt_service.rs    # Token management
+│       │   │   ├── order_service.rs
+│       │   │   ├── kds_service.rs
+│       │   │   └── ...               # 14+ outros services
+│       │   │
+│       │   ├── websocket/        # KDS real-time
+│       │   │   ├── mod.rs
+│       │   │   ├── events.rs     # KdsServerEvent, KdsClientEvent
+│       │   │   ├── kds_hub.rs    # Gerenciamento de conexoes
+│       │   │   └── handler.rs    # WebSocket upgrade/processing
+│       │   │
+│       │   └── functions/        # Server Functions (RPC)
 │       │       ├── mod.rs
-│       │       └── repositories/
+│       │       ├── auth.rs       # Login, Logout, RefreshToken
+│       │       ├── menu.rs       # GetPublicCategories, GetPublicMenuItems
+│       │       ├── tables.rs     # GetTables, OpenTableSession
+│       │       └── orders.rs     # GetTabOrders, CreateOrder
 │       │
 │       ├── stores/               # State management (Signals)
 │       │   ├── mod.rs

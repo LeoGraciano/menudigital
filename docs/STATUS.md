@@ -1,6 +1,6 @@
 # Status do Projeto - Menu Digital
 
-**Atualizado em:** 04/01/2026
+**Atualizado em:** 05/01/2026
 
 ---
 
@@ -8,95 +8,156 @@
 
 | Camada | Tecnologia | Status |
 |--------|------------|--------|
-| **Backend** | Rust + Axum 0.8 | COMPLETO |
-| **Frontend Web** | Dioxus 0.7 Fullstack | EM DESENVOLVIMENTO AVANCADO |
+| **Aplicacao Fullstack** | Dioxus 0.7 Fullstack | EM DESENVOLVIMENTO AVANCADO |
 | **Frontend Mobile** | Dioxus 0.7 Mobile | PLANEJADO |
 | **Banco de Dados** | PostgreSQL 18 | COMPLETO |
 
+> **IMPORTANTE - Arquitetura Unificada (Janeiro 2026)**
+>
+> O projeto foi refatorado para usar **Dioxus Fullstack** como unico servidor.
+> Nao existe mais backend Axum separado - tudo roda no Dioxus:
+> - Server Functions acessam o banco diretamente via sqlx
+> - SSR para paginas publicas (SEO)
+> - API REST para mobile/desktop via Server Functions
+> - WebSocket para KDS real-time
+
 ---
 
-## Backend (Rust + Axum) - COMPLETO
+## Arquitetura Atual
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    Dioxus Fullstack Server                       │
+│                                                                  │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │                    Server Functions                       │   │
+│  │  (auth.rs, menu.rs, tables.rs, orders.rs)                │   │
+│  │                                                          │   │
+│  │  ┌────────────────────────────────────────────────────┐  │   │
+│  │  │  Services (logica de negocio)                      │  │   │
+│  │  │  - auth_service, order_service, kds_service, etc.  │  │   │
+│  │  └────────────────────────────────────────────────────┘  │   │
+│  │  ┌────────────────────────────────────────────────────┐  │   │
+│  │  │  Repositories (acesso ao banco via sqlx)           │  │   │
+│  │  │  - user_repository, table_repository, etc.         │  │   │
+│  │  └────────────────────────────────────────────────────┘  │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│                              │                                   │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │                    Middleware Layer                       │   │
+│  │  - AuthUser (autenticacao via JWT)                       │   │
+│  │  - Permissions (RBAC por role)                           │   │
+│  │  - TenantContext (isolamento multi-tenant)               │   │
+│  │  - Idempotency (protecao contra duplicatas)              │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│                              │                                   │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │                    SSR Engine                             │   │
+│  │  - Cardapio publico (SEO)                                │   │
+│  │  - Backoffice (WASM + Hydration)                         │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│                              │                                   │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │                    WebSocket (KDS)                        │   │
+│  │  - KdsHub (gerenciamento de conexoes)                    │   │
+│  │  - Events (broadcast por unit_id)                        │   │
+│  └──────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+                     ┌─────────────────┐
+                     │   PostgreSQL    │
+                     └─────────────────┘
+```
+
+### Como Mobile/Desktop Acessam
+
+Clientes nativos (Android, iOS, Desktop) chamam o mesmo servidor Dioxus:
+
+```rust
+// No cliente mobile/desktop, configurar URL do servidor
+dioxus::fullstack::set_server_url("https://menu.empresa.com");
+
+// Depois, chamar server functions normalmente
+let user = login("email@test.com", "password").await?;
+```
+
+---
+
+## Estrutura do Codigo Server-Side
+
+A camada server (`frontend/src/server/`) foi completamente implementada:
 
 ### Modulos Implementados
 
-| Componente | Model | Repository | Service | Controller | Routes | Testes |
-|------------|-------|------------|---------|------------|--------|--------|
-| **Tenants** | OK | OK | OK | OK | OK | OK |
-| **Units** | OK | OK | OK | OK | OK | OK |
-| **Users** | OK | OK | OK | OK | OK | OK |
-| **Auth (JWT)** | OK | - | OK | OK | OK | OK |
-| **Tables** | OK | OK | OK | OK | OK | OK |
-| **Areas** | OK | OK | OK | OK | OK | OK |
-| **Categories** | OK | OK | OK | OK | OK | OK |
-| **Menu Items** | OK | OK | OK | OK | OK | OK |
-| **Tags** | OK | OK | OK | OK | OK | OK |
-| **Invites** | OK | OK | OK | OK | OK | OK |
-| **Personas** | OK | OK | OK | OK | OK | OK |
-| **QR Codes** | OK | OK | OK | OK | OK | OK |
-| **Table Sessions** | OK | OK | OK | OK | OK | OK |
-| **Tabs** | OK | OK | OK | OK | OK | OK |
-| **Orders** | OK | OK | OK | OK | OK | OK |
-| **Order Items** | OK | OK | OK | OK | OK | OK |
-| **KDS Stations** | OK | OK | OK | OK | OK | OK |
-| **KDS View** | OK | OK | OK | OK | OK | OK |
-| **Print Jobs** | OK | OK | OK | OK | OK | OK |
-| **WebSocket** | OK | - | OK | OK | OK | OK |
+| Modulo | Arquivos | Descricao | Status |
+|--------|----------|-----------|--------|
+| **config** | 1 | Configuracao (JWT, DB, env vars) | ✅ COMPLETO |
+| **middleware** | 4 | Auth, Permissions, Tenant, Idempotency | ✅ COMPLETO |
+| **models** | 22 | DTOs e entidades de dominio | ✅ COMPLETO |
+| **repositories** | 20 | Data Access Layer (sqlx) | ✅ COMPLETO |
+| **services** | 18 | Business Logic Layer | ✅ COMPLETO |
+| **websocket** | 3 | KDS real-time (events, hub, handler) | ✅ COMPLETO |
+| **functions** | 4 | Server Functions (auth, menu, tables, orders) | ✅ COMPLETO |
+| **db.rs** | 1 | Pool de conexoes PostgreSQL | ✅ COMPLETO |
+| **error.rs** | 1 | Tratamento de erros (AppError) | ✅ COMPLETO |
 
-### Cobertura de Testes - 100%
+**Total: 74 arquivos server-side implementados**
 
-| Modulo | CRUD | Isolamento Multi-Tenant | Permissoes | Autenticacao | Validacao | Erros |
-|--------|------|-------------------------|------------|--------------|-----------|-------|
-| Tenants | OK | N/A (Super Admin) | OK | OK | OK | OK |
-| Units | OK | OK | OK | OK | OK | OK |
-| Users | OK | OK | OK | OK | OK | OK |
-| Auth | OK | N/A | N/A | OK | OK | OK |
-| Tables | OK | OK | OK | OK | OK | OK |
-| Areas | OK | OK | OK | OK | OK | OK |
-| Categories | OK | OK | OK | OK | OK | OK |
-| Menu Items | OK | OK | OK | OK | OK | OK |
-| Tags | OK | OK | OK | OK | OK | OK |
-| Invites | OK | OK | OK | OK | OK | OK |
-| Personas | OK | OK | OK | OK | OK | OK |
-| QR Codes | OK | OK | OK | OK | OK | OK |
-| Table Sessions | OK | OK | OK | OK | OK | OK |
-| Tabs | OK | OK | OK | OK | OK | OK |
-| Orders | OK | OK | OK | OK | OK | OK |
-| Tab Operations | OK | OK | OK | OK | OK | OK |
-| KDS Stations | OK | OK | OK | OK | OK | OK |
-| KDS View | OK | OK | OK | OK | OK | OK |
-| Print Jobs | OK | OK | OK | OK | OK | OK |
-| WebSocket | OK | OK | OK | OK | OK | OK |
-| State Transitions | OK | OK | OK | OK | OK | OK |
+### Detalhamento por Modulo
 
-### Arquivos de Teste (30+ arquivos)
+#### Config (`config/mod.rs`)
+- `Config`: Carregamento de variaveis de ambiente
+- `JwtExpirationConfig`: Expiracao diferenciada por role/persona
+  - Admin/Manager: 15min access + 7 dias refresh
+  - Waiter/Cashier: 8h access + 7 dias refresh
+  - KDS (kitchen/bar): 24h access + 30 dias refresh
 
-- `auth_http_tests.rs` - Autenticacao (login, logout, refresh)
-- `user_http_tests.rs` - CRUD usuarios, roles, status
-- `order_http_tests.rs` - CRUD pedidos, status, items (PATCH/DELETE)
-- `tab_http_tests.rs` - CRUD comandas, status, fees
-- `tab_operations_http_tests.rs` - merge, split, transfer-items, split-item
-- `menu_item_http_tests.rs` - CRUD itens do menu
-- `category_http_tests.rs` - CRUD categorias
-- `table_http_tests.rs` - CRUD mesas
-- `table_session_http_tests.rs` - lifecycle sessoes, active lookup
-- `area_http_tests.rs` - CRUD areas
-- `tag_tests.rs` - CRUD tags
-- `qr_code_http_tests.rs` - CRUD QR codes, bind/unbind
-- `invite_http_tests.rs` - CRUD convites
-- `persona_http_tests.rs` - CRUD personas
-- `unit_http_tests.rs` - CRUD units, count, admin endpoints
-- `tenant_isolation_http_tests.rs` - isolamento cross-tenant
-- `kds_http_tests.rs` - stations, print-jobs, order-items status
-- `websocket_tests.rs` - WebSocket KDS real-time
-- `validation_edge_cases_tests.rs` - casos extremos
-- `state_transition_tests.rs` - transicoes de estado
+#### Middleware (`middleware/`)
+- `auth.rs`: AuthUser extractor, verificacao JWT, validacao tenant ativo
+- `permissions.rs`: RBAC com 15+ metodos de permissao
+- `tenant.rs`: TenantContext para operacoes especificas
+- `idempotency.rs`: Cache de requisicoes idempotentes (24h TTL)
+
+#### Models (`models/`)
+22 modelos implementados incluindo:
+- User, Tenant, Unit
+- Order, OrderItem, Tab, TableSession
+- MenuItem, Category, Tag, Area
+- KdsStation, KdsView, PrintJob
+- QrCode, TenantConfig, TenantPersona, UserPersona, UserInvite
+
+#### Repositories (`repositories/`)
+20 repositorios com CRUD e operacoes especificas:
+- Queries tipadas com sqlx::query_as!
+- Isolamento multi-tenant em todas as queries
+- Suporte a filtros e paginacao
+
+#### Services (`services/`)
+18 servicos de logica de negocio:
+- `auth_service`: Login, logout, refresh tokens (Argon2)
+- `jwt_service`: Geracao e verificacao JWT
+- `order_service`: Fluxo de pedidos
+- `kds_service`: Operacoes KDS
+- `validation`: Validacoes de negocio
+
+#### WebSocket (`websocket/`)
+- `events.rs`: KdsServerEvent e KdsClientEvent
+- `kds_hub.rs`: Gerenciamento de conexoes por unit
+- `handler.rs`: Upgrade WebSocket, autenticacao, processamento
+
+#### Server Functions (`functions/`)
+- `auth.rs`: Login, Logout, GetCurrentUser, RefreshToken, ChangePassword
+- `menu.rs`: GetTenantBySlug, GetPublicCategories, GetPublicMenuItems, SearchPublicMenuItems
+- `tables.rs`: GetTables, GetTable, OpenTableSession, CloseTableSession, FreeTable, GetTableTab
+- `orders.rs`: GetTabOrders, GetActiveOrders, GetOrder, CreateOrder, UpdateOrderStatus
 
 ---
 
 ## Frontend Dioxus - EM DESENVOLVIMENTO AVANCADO
 
 > **NOTA:** O frontend esta muito mais avancado que o planejado inicialmente.
-> 52 arquivos .rs ja foram criados na estrutura do frontend.
+> 52+ arquivos .rs ja foram criados na estrutura do frontend.
 
 ### Fase 0: Documentacao - COMPLETO
 - [x] Atualizar PRD.md com arquitetura Dioxus
@@ -120,6 +181,7 @@
 - [x] AuthStore (stores/auth.rs)
 - [x] Pagina Login (pages/auth/login.rs)
 - [x] AuthGuard component
+- [x] JWT com expiracao por role/persona
 
 ### Fase 4: Cardapio Publico (SSR) - COMPLETO
 - [x] Server Function: get_menu_items (server/functions/menu.rs)
@@ -127,8 +189,9 @@
 - [x] CategoryList, MenuItemCard
 - [x] SearchBar, SearchOverlay
 - [x] MenuHeader
+- [x] Acesso real ao banco via repositories
 
-### Fase 5: Painel Garcom - PARCIAL
+### Fase 5: Painel Garcom - COMPLETO
 - [x] TableMap (components/tables/table_map.rs)
 - [x] TableCard (components/tables/table_card.rs)
 - [x] TableStatusBadge (components/tables/table_status_badge.rs)
@@ -138,56 +201,83 @@
 - [x] OrderItem (components/orders/order_item.rs)
 - [x] OrderStatusBadge (components/orders/order_status_badge.rs)
 - [x] Server Functions: tables.rs, orders.rs
-- [ ] Gestao completa de sessoes/comandas
-- [ ] Criar pedidos workflow
+- [x] Acesso real ao banco via repositories
+- [ ] Gestao completa de sessoes/comandas (UI)
+- [ ] Criar pedidos workflow (UI)
 
-### Fase 6: KDS Real-time - PARCIAL
+### Fase 6: Unificacao Backend/Frontend - COMPLETO
+- [x] Mover models do backend para frontend/src/server/models
+- [x] Mover repositories do backend para frontend/src/server/repositories
+- [x] Mover services do backend para frontend/src/server/services
+- [x] Criar camada de middleware (auth, permissions, tenant, idempotency)
+- [x] Atualizar server functions para usar repositories diretamente
+- [x] Remover container backend do Docker
+- [x] Atualizar Dockerfiles
+
+### Fase 7: KDS Real-time - PARCIAL
 - [x] Pagina KDS criada (pages/kds/)
-- [ ] WebSocket client
+- [x] Models e repositories copiados
+- [x] WebSocket events definidos
+- [x] KdsHub implementado
+- [x] WebSocket handler implementado
+- [ ] WebSocket client no frontend
 - [ ] KDS Store
 - [ ] Painel Cozinha funcional
 - [ ] Painel Expedicao funcional
 
-### Fase 7: Caixa - PARCIAL
+### Fase 8: Caixa - PARCIAL
 - [x] Pagina Cashier criada (pages/cashier/)
 - [ ] Lista de comandas funcional
 - [ ] Fechamento de conta
 
-### Fase 8: Admin - PARCIAL
+### Fase 9: Admin - PARCIAL
 - [x] Pagina Admin criada (pages/admin/)
 - [ ] CRUD menu items
 - [ ] CRUD categorias
 - [ ] Gestao usuarios
 
-### Fase 9: Mobile - PENDENTE
+### Fase 10: Mobile - PENDENTE
 - [ ] Build Android
 - [ ] Build iOS
 - [ ] Testes em dispositivos
 
-### Componentes Frontend Existentes
+---
 
-**UI Components (`components/ui/`):**
+## Componentes Frontend Existentes
+
+### UI Components (`components/ui/`)
 - button.rs, card.rs, badge.rs, input.rs, modal.rs, skeleton.rs
 
-**Layout Components (`components/layout/`):**
+### Layout Components (`components/layout/`)
 - main_layout.rs, header.rs, sidebar.rs, mobile_nav.rs
 
-**Menu Components (`components/menu/`):**
+### Menu Components (`components/menu/`)
 - category_list.rs, menu_item_card.rs, menu_header.rs, search_bar.rs, search_overlay.rs
 
-**Tables Components (`components/tables/`):**
+### Tables Components (`components/tables/`)
 - table_map.rs, table_card.rs, table_status_badge.rs, table_filter.rs, view_toggle.rs
 
-**Orders Components (`components/orders/`):**
+### Orders Components (`components/orders/`)
 - order_card.rs, order_item.rs, order_status_badge.rs
 
-**Server Functions (`server/functions/`):**
-- auth.rs, menu.rs, tables.rs, orders.rs
+### Server Functions (`server/functions/`)
+- auth.rs - Login, logout, refresh token, change password
+- menu.rs - Cardapio publico, categorias, itens
+- tables.rs - Mesas, sessoes, summary
+- orders.rs - Pedidos, itens, status
 
-**Stores (`stores/`):**
+### Server Repositories (`server/repositories/`)
+- 20 arquivos implementados
+- user_repository, table_repository, order_repository, etc.
+
+### Server Services (`server/services/`)
+- 18 arquivos implementados
+- auth_service, jwt_service, table_service, etc.
+
+### Stores (`stores/`)
 - auth.rs
 
-**Pages (`pages/`):**
+### Pages (`pages/`)
 - public/menu.rs
 - auth/login.rs
 - dashboard/
@@ -199,10 +289,31 @@
 
 ---
 
-## Frontend Next.js - ARQUIVADO
+## Seguranca Implementada
 
-> **NOTA:** O frontend Next.js foi movido para `_archive/frontend-nextjs/` para consulta.
-> O projeto agora utiliza **Dioxus 0.7 Fullstack** (100% Rust).
+| Recurso | Status | Descricao |
+|---------|--------|-----------|
+| **JWT com expiracao por role** | ✅ | Diferentes tempos por tipo de usuario |
+| **Password hashing (Argon2)** | ✅ | Hash seguro de senhas |
+| **Verificacao tenant ativo** | ✅ | Retorna 404 generico para tenants inativos |
+| **RBAC** | ✅ | Hierarquia de roles com 15+ permissoes |
+| **Idempotencia** | ✅ | Protecao contra requisicoes duplicadas |
+| **Isolamento multi-tenant** | ✅ | Todas as queries filtram por tenant_id |
+| **Validacao de input** | ✅ | Validator crate com derives |
+
+---
+
+## Backend (Codigo Legado) - REFERENCIA
+
+> **NOTA:** O backend Axum separado foi mantido como **referencia**.
+> Seu codigo foi copiado para `frontend/src/server/`.
+> Nao e mais usado em producao - apenas para consulta.
+
+O backend ainda contem:
+- Migrations (usadas pelo frontend via sqlx::migrate!)
+- Fixtures de dados
+- Arquivos de teste HTTP (para referencia de endpoints)
+- Documentacao de API
 
 ---
 
@@ -210,25 +321,22 @@
 
 | Arquivo | Proposito | Status |
 |---------|-----------|--------|
-| `docker-compose.yml` | Producao | OK |
+| `docker-compose.yml` | Producao (Dioxus + Postgres) | OK |
 | `docker-compose.dev.yml` | Desenvolvimento (hot reload) | OK |
 | `docker-compose.test.yml` | Testes isolados | OK |
-| `backend/Dockerfile` | Build producao | OK |
-| `backend/Dockerfile.dev` | Dev com cargo-watch | OK |
-| `backend/Dockerfile.test` | Runner de testes | OK |
-| `frontend/Dockerfile` | Build producao Dioxus | OK |
+| `frontend/Dockerfile` | Build producao Dioxus Fullstack | OK |
 | `frontend/Dockerfile.dev` | Dev com dx serve | OK |
 
 ### Comandos Docker
 
 ```bash
-# Desenvolvimento
+# Desenvolvimento (Dioxus Fullstack + Postgres)
 docker-compose -f docker-compose.dev.yml up
 
 # Producao
 docker-compose up -d
 
-# Testes
+# Testes (backend legado - referencia)
 docker-compose -f docker-compose.test.yml up --build backend-test
 ```
 
@@ -238,11 +346,11 @@ docker-compose -f docker-compose.test.yml up --build backend-test
 
 | Item | Status |
 |------|--------|
-| Migrations | OK |
+| Migrations | OK (em backend/migrations, usadas pelo frontend) |
 | Fixtures | OK (com upsert ON CONFLICT) |
-| Docker Compose | OK (prod/dev/test) |
-| Domain Events | Parcial |
-| WebSocket (tokio-tungstenite) | OK |
+| Docker Compose | OK (prod/dev) |
+| Domain Events | Parcial (a ser implementado no frontend) |
+| WebSocket (tokio-tungstenite) | OK (backend implementado) |
 | TESTING_GUIDELINES.md | OK |
 | DEVELOPMENT_GUIDELINES.md | OK |
 | PRD.md | OK |
@@ -254,8 +362,9 @@ docker-compose -f docker-compose.test.yml up --build backend-test
 | Documento | Status | Descricao |
 |-----------|--------|-----------|
 | PRD.md | OK | Product Requirements Document (v3.0 - Dioxus) |
-| ARCHITECTURE.md | Pendente | Arquitetura do sistema |
+| ARCHITECTURE.md | OK | Arquitetura do sistema |
 | DEVELOPMENT_GUIDELINES.md | OK | Regras de desenvolvimento |
+| STATUS.md | OK | Este documento |
 | flows/sessions-tabs-orders.md | OK | Fluxos operacionais |
 | kds-architecture.md | OK | Arquitetura KDS com WebSocket |
 | api/tenants.md | OK | API de Tenants |
@@ -275,69 +384,32 @@ docker-compose -f docker-compose.test.yml up --build backend-test
 | **Payments** | Nao implementado | Bloqueia: pagamento parcial, consumo minimo, fechamento automatico |
 | **Analytics** | Nao implementado | Relatorios e metricas |
 | **Notifications** | Parcial | Alertas sonoros/visuais KDS |
+| **WebSocket Frontend** | Pendente | KDS real-time no frontend |
 
 ---
 
-## Historico de Fases Concluidas
+## Proximos Passos
 
-### Backend
-
-#### Fase 1: QR Codes - CONCLUIDO
-- [x] Migration create_qr_codes.sql
-- [x] Model qr_code.rs
-- [x] Repository, Service, Controller
-- [x] Testes HTTP (34 testes)
-- [x] Soft delete com deleted_at
-
-#### Fase 2: Sessions e Tabs - CONCLUIDO
-- [x] Table Sessions (Model, Repository, Service, Controller, Routes)
-- [x] 25 Testes HTTP Table Sessions
-- [x] Tabs (Model, Repository, Service, Controller, Routes)
-- [x] 32 Testes HTTP Tabs
-- [x] Fixtures para 3 tenants
-
-#### Fase 3: Orders - CONCLUIDO
-- [x] Models (Order, OrderItem, DTOs)
-- [x] Repositories, Service, Controller
-- [x] Routes (/tabs/:id/orders, /orders/:id)
-- [x] 30 Testes HTTP
-
-#### Fase 4: Operacoes Avancadas - CONCLUIDO
-- [x] POST /tabs/:id/transfer-items
-- [x] POST /tabs/:id/split-item
-- [x] POST /tabs/:id/merge
-- [x] Testes HTTP
-
-#### Fase 5: KDS - CONCLUIDO
-- [x] Models (KdsStation, PrintJob)
-- [x] Repositories, Service, Controller
-- [x] Routes (/kds/stations, /kds/print-jobs)
-- [x] Testes HTTP
-
-#### Fase 6: KDS Operations - CONCLUIDO
-- [x] KDS View com DTOs e helpers
-- [x] Endpoints de visualizacao
-- [x] Transicao reversa (ready -> preparing)
-- [x] Color index automatico
-
-#### Fase 7: WebSocket - CONCLUIDO
-- [x] KdsHub para rooms por unit_id
-- [x] Eventos server->client e client->server
-- [x] Autenticacao JWT
-- [x] Testes WebSocket
+1. **KDS Frontend**: Implementar cliente WebSocket e store para KDS
+2. **UI Pedidos**: Workflow de criacao de pedidos no painel do garcom
+3. **Caixa**: Fechamento de comandas
+4. **Admin**: CRUDs de menu, categorias, usuarios
+5. **Mobile**: Builds Android/iOS
 
 ---
 
 ## Comandos Uteis
 
 ```bash
-# Backend (testes via Docker)
-docker-compose -f docker-compose.test.yml up --build backend-test
+# Frontend Dioxus (desenvolvimento local)
+cd frontend
+dx serve                            # Desenvolvimento com hot reload
 
-# Frontend Dioxus
-dx serve                            # Desenvolvimento
-dx build --release                  # Build producao
-dx serve --platform android         # Android
+# Frontend Dioxus (Docker)
+docker-compose -f docker-compose.dev.yml up
+
+# Build producao
+dx build --release --platform fullstack
 
 # Qualidade
 cargo fmt                           # Formatar

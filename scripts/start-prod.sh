@@ -3,8 +3,9 @@
 #
 # Menu Digital - Production Startup Script
 #
-# Inicia todo o ambiente via Docker (PostgreSQL + Backend + Frontend)
-# Imagens são buildadas e executadas em modo produção.
+# Arquitetura Dioxus Fullstack Unificada
+# Inicia todo o ambiente via Docker (PostgreSQL + App)
+# Imagens sao buildadas e executadas em modo producao.
 #
 # Uso:
 #   ./scripts/start-prod.sh              # Inicia tudo
@@ -34,7 +35,7 @@ cd "$PROJECT_ROOT"
 print_header() {
     echo ""
     echo -e "${CYAN}╔════════════════════════════════════════════════════════════╗${NC}"
-    echo -e "${CYAN}║${NC}           ${GREEN}Menu Digital - Production Environment${NC}            ${CYAN}║${NC}"
+    echo -e "${CYAN}║${NC}     ${GREEN}Menu Digital - Production (Dioxus Fullstack)${NC}          ${CYAN}║${NC}"
     echo -e "${CYAN}╚════════════════════════════════════════════════════════════╝${NC}"
     echo ""
 }
@@ -81,9 +82,7 @@ JWT_ACCESS_EXPIRES_IN=900
 JWT_REFRESH_EXPIRES_IN=604800
 
 # PostgreSQL
-POSTGRES_USER=menudigital
 POSTGRES_PASSWORD=menudigital
-POSTGRES_DB=menudigital
 
 # Logs
 RUST_LOG=info
@@ -101,7 +100,7 @@ stop_containers() {
 clean_all() {
     print_status "Limpando volumes e imagens..."
     docker compose down -v --remove-orphans 2>/dev/null || true
-    docker rmi menudigital-backend menudigital-frontend 2>/dev/null || true
+    docker rmi menudigital-app 2>/dev/null || true
     print_success "Limpeza concluida"
 }
 
@@ -120,32 +119,18 @@ wait_for_postgres() {
     exit 1
 }
 
-wait_for_backend() {
-    print_status "Aguardando Backend..."
-    local retries=60
+wait_for_app() {
+    print_status "Aguardando App..."
+    local retries=120
     while [ $retries -gt 0 ]; do
-        if curl -s http://localhost:3001/health &>/dev/null; then
-            print_success "Backend pronto"
+        if curl -s http://localhost:3000/ &>/dev/null; then
+            print_success "App pronto"
             return 0
         fi
         retries=$((retries - 1))
         sleep 2
     done
-    print_warning "Backend ainda iniciando... verifique os logs"
-}
-
-wait_for_frontend() {
-    print_status "Aguardando Frontend..."
-    local retries=60
-    while [ $retries -gt 0 ]; do
-        if curl -s http://localhost:3000 &>/dev/null; then
-            print_success "Frontend pronto"
-            return 0
-        fi
-        retries=$((retries - 1))
-        sleep 2
-    done
-    print_warning "Frontend ainda iniciando... verifique os logs"
+    print_warning "App ainda iniciando... verifique os logs"
 }
 
 load_fixtures() {
@@ -153,8 +138,10 @@ load_fixtures() {
 
     for fixture in backend/fixtures/*.sql; do
         if [ -f "$fixture" ]; then
+            filename=$(basename "$fixture")
+            echo "  Carregando: $filename"
             docker compose exec -T postgres \
-                psql -U menudigital -d menudigital -q -f - < "$fixture" 2>/dev/null || true
+                psql -U menudigital -d menudigital -q -f "/fixtures/$filename" 2>/dev/null || true
         fi
     done
 
@@ -177,14 +164,11 @@ start_services() {
 
     wait_for_postgres
 
-    # Backend roda migrations automaticamente
-    print_status "Backend executando migrations..."
+    # App roda migrations automaticamente via init_pool
+    print_status "App executando migrations..."
     sleep 5
 
-    load_fixtures
-
-    wait_for_backend
-    wait_for_frontend
+    wait_for_app
 
     show_urls
 }
@@ -195,9 +179,10 @@ show_urls() {
     echo -e "${GREEN}  Ambiente de producao iniciado com sucesso!${NC}"
     echo -e "${GREEN}═══════════════════════════════════════════════════════════════${NC}"
     echo ""
-    echo -e "  ${CYAN}Frontend:${NC}  http://localhost:3000"
-    echo -e "  ${CYAN}Backend:${NC}   http://localhost:3001"
+    echo -e "  ${CYAN}App:${NC}       http://localhost:3000"
     echo -e "  ${CYAN}Postgres:${NC}  localhost:5432 (interno)"
+    echo ""
+    echo -e "  ${YELLOW}Arquitetura:${NC} Dioxus Fullstack (Server Functions)"
     echo ""
     echo -e "  ${YELLOW}Comandos uteis:${NC}"
     echo -e "    ./scripts/start-prod.sh --logs    # Ver logs"

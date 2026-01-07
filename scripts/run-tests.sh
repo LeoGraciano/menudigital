@@ -2,6 +2,7 @@
 
 #
 # Menu Digital - Test Runner Script
+# Arquitetura Dioxus Fullstack Unificada
 # Executa todos os testes em containers Docker isolados
 #
 
@@ -38,7 +39,7 @@ trap cleanup EXIT
 print_header() {
     echo -e "${BLUE}"
     echo "=============================================="
-    echo "       Menu Digital - Test Runner"
+    echo "   Menu Digital - Test Runner (Fullstack)"
     echo "=============================================="
     echo -e "${NC}"
 }
@@ -82,38 +83,21 @@ main() {
     fi
     print_success "Containers built successfully"
 
-    # Run backend tests
-    print_section "Running backend tests..."
+    # Run app tests (Dioxus Fullstack - Server Functions + Client)
+    print_section "Running tests (Server Functions + Client)..."
     echo "" >> "$FINAL_LOG"
-    echo "Backend Tests:" >> "$FINAL_LOG"
+    echo "App Tests:" >> "$FINAL_LOG"
 
-    BACKEND_EXIT=0
-    docker compose -f docker-compose.test.yml run --rm backend-test 2>&1 | tee -a "$LOG_DIR/backend-full-$TIMESTAMP.log" || BACKEND_EXIT=$?
+    APP_EXIT=0
+    docker compose -f docker-compose.test.yml run --rm app-test 2>&1 | tee -a "$LOG_DIR/app-test-$TIMESTAMP.log" || APP_EXIT=$?
 
-    if [ $BACKEND_EXIT -eq 0 ]; then
-        print_success "Backend tests passed"
+    if [ $APP_EXIT -eq 0 ]; then
+        print_success "All tests passed"
         echo "  Status: PASSED" >> "$FINAL_LOG"
     else
-        print_error "Backend tests failed (exit code: $BACKEND_EXIT)"
-        echo "  Status: FAILED (exit code: $BACKEND_EXIT)" >> "$FINAL_LOG"
-        echo "  See: logs/backend-test-result.log for details" >> "$FINAL_LOG"
-    fi
-
-    # Run frontend tests
-    print_section "Running frontend tests..."
-    echo "" >> "$FINAL_LOG"
-    echo "Frontend Tests:" >> "$FINAL_LOG"
-
-    FRONTEND_EXIT=0
-    docker compose -f docker-compose.test.yml run --rm frontend-test 2>&1 | tee -a "$LOG_DIR/frontend-full-$TIMESTAMP.log" || FRONTEND_EXIT=$?
-
-    if [ $FRONTEND_EXIT -eq 0 ]; then
-        print_success "Frontend tests passed"
-        echo "  Status: PASSED" >> "$FINAL_LOG"
-    else
-        print_error "Frontend tests failed (exit code: $FRONTEND_EXIT)"
-        echo "  Status: FAILED (exit code: $FRONTEND_EXIT)" >> "$FINAL_LOG"
-        echo "  See: logs/frontend-test-result.log for details" >> "$FINAL_LOG"
+        print_error "Tests failed (exit code: $APP_EXIT)"
+        echo "  Status: FAILED (exit code: $APP_EXIT)" >> "$FINAL_LOG"
+        echo "  See: logs/app-test-$TIMESTAMP.log for details" >> "$FINAL_LOG"
     fi
 
     # Final summary
@@ -126,9 +110,7 @@ main() {
     echo "                  SUMMARY"
     echo -e "==============================================${NC}"
 
-    FINAL_EXIT=0
-
-    if [ $BACKEND_EXIT -eq 0 ] && [ $FRONTEND_EXIT -eq 0 ]; then
+    if [ $APP_EXIT -eq 0 ]; then
         print_success "All tests passed!"
         echo "RESULT: SUCCESS - All tests passed" >> "$FINAL_LOG"
         echo ""
@@ -136,23 +118,10 @@ main() {
     else
         print_error "Some tests failed!"
         echo "RESULT: FAILURE - Some tests failed" >> "$FINAL_LOG"
-        FINAL_EXIT=1
 
         echo ""
         echo -e "${YELLOW}Check the following logs for details:${NC}"
-
-        if [ $BACKEND_EXIT -ne 0 ]; then
-            echo "  - $LOG_DIR/backend-test-result.log"
-            echo "  - $LOG_DIR/backend-test-output.log"
-        fi
-
-        if [ $FRONTEND_EXIT -ne 0 ]; then
-            echo "  - $LOG_DIR/frontend-test-result.log"
-            echo "  - $LOG_DIR/frontend-lint-output.log"
-            echo "  - $LOG_DIR/frontend-tsc-output.log"
-            echo "  - $LOG_DIR/frontend-build-output.log"
-        fi
-
+        echo "  - $LOG_DIR/app-test-$TIMESTAMP.log"
         echo ""
         echo -e "${YELLOW}Full log: $FINAL_LOG${NC}"
     fi
@@ -160,7 +129,7 @@ main() {
     echo "" >> "$FINAL_LOG"
     echo "Completed at: $(date)" >> "$FINAL_LOG"
 
-    exit $FINAL_EXIT
+    exit $APP_EXIT
 }
 
 # Run main function

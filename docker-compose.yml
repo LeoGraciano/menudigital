@@ -1,56 +1,53 @@
+# =============================================================================
+# Docker Compose - Produção
+# Build completo, banco persistente
+# =============================================================================
+
 services:
-  postgres:
-    image: postgres:18-alpine
-    container_name: menudigital-postgres
-    environment:
-      POSTGRES_USER: menudigital
-      POSTGRES_PASSWORD: menudigital
-      POSTGRES_DB: menudigital
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U menudigital -d menudigital"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
+    postgres:
+        extends:
+            file: docker-compose.base.yml
+            service: postgres
+        container_name: menudigital-postgres
+        volumes:
+            - postgres_data:/var/lib/postgresql/data
+        restart: unless-stopped
 
-  backend:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-    container_name: menudigital-backend
-    ports:
-      - "3001:3001"
-    environment:
-      DATABASE_URL: postgres://menudigital:menudigital@postgres:5432/menudigital
-      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-in-production}
-      JWT_ACCESS_EXPIRES_IN: 900
-      JWT_REFRESH_EXPIRES_IN: 604800
-      STORAGE_PATH: /app/storage
-      RUST_LOG: debug
-      HOST: 0.0.0.0
-      PORT: 3001
-    volumes:
-      - ./storage:/app/storage
-    depends_on:
-      postgres:
-        condition: service_healthy
+    migrations:
+        build:
+            context: .
+            dockerfile: Dockerfile
+            target: migrations
+        container_name: menudigital-migrations
+        environment:
+            DATABASE_URL: postgres://menudigital:${POSTGRES_PASSWORD:-menudigital}@postgres:5432/menudigital
+        depends_on:
+            postgres:
+                condition: service_healthy
 
-  frontend:
-    build:
-      context: .
-      dockerfile: frontend/Dockerfile
-    container_name: menudigital-frontend
-    ports:
-      - "3000:3000"
-    environment:
-      API_URL: http://backend:3001
-      HOST: 0.0.0.0
-      PORT: 3000
-    depends_on:
-      - backend
+    app:
+        build:
+            context: .
+            dockerfile: Dockerfile
+            target: production
+        container_name: menudigital-app
+        ports:
+            - "3000:3000"
+        environment:
+            DATABASE_URL: postgres://menudigital:${POSTGRES_PASSWORD:-menudigital}@postgres:5432/menudigital
+            JWT_SECRET: ${JWT_SECRET:-dev-secret-change-in-production}
+            JWT_ACCESS_EXPIRES_IN: 900
+            JWT_REFRESH_EXPIRES_IN: 604800
+            HOST: 0.0.0.0
+            PORT: 3000
+            RUST_LOG: info
+            STORAGE_PATH: /app/storage
+        volumes:
+            - ./storage:/app/storage
+        depends_on:
+            migrations:
+                condition: service_completed_successfully
+        restart: unless-stopped
 
 volumes:
-  postgres_data:
+    postgres_data:

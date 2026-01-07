@@ -3,8 +3,8 @@
 #
 # Menu Digital - Development Startup Script
 #
+# Arquitetura Dioxus Fullstack conforme documentacao oficial
 # Inicia todo o ambiente de desenvolvimento via Docker com hot reload.
-# Nao precisa instalar Rust, Dioxus ou qualquer dependencia localmente.
 #
 # Uso:
 #   ./scripts/start-dev.sh                      # Inicia tudo (sem fixtures)
@@ -39,7 +39,7 @@ COMPOSE_FILE="docker-compose.dev.yml"
 print_header() {
     echo ""
     echo -e "${CYAN}╔════════════════════════════════════════════════════════════╗${NC}"
-    echo -e "${CYAN}║${NC}       ${GREEN}Menu Digital - Development (Docker)${NC}                 ${CYAN}║${NC}"
+    echo -e "${CYAN}║${NC}   ${GREEN}Menu Digital - Dioxus Fullstack${NC}                         ${CYAN}║${NC}"
     echo -e "${CYAN}╚════════════════════════════════════════════════════════════╝${NC}"
     echo ""
 }
@@ -84,7 +84,7 @@ stop_containers() {
 clean_all() {
     print_status "Limpando volumes e imagens..."
     docker compose -f "$COMPOSE_FILE" down -v --remove-orphans 2>/dev/null || true
-    docker rmi menudigital-backend-dev menudigital-frontend-dev 2>/dev/null || true
+    docker rmi menudigital-app 2>/dev/null || true
     print_success "Limpeza concluida"
 }
 
@@ -103,29 +103,41 @@ wait_for_postgres() {
     exit 1
 }
 
-wait_for_backend() {
-    print_status "Aguardando Backend (migrations + compilacao)..."
-    local retries=120  # 2 minutos max
+run_migrations() {
+    print_status "Executando migrations (sqlx)..."
+    docker compose -f "$COMPOSE_FILE" run --rm -T migrations
+    if [ $? -eq 0 ]; then
+        print_success "Migrations executadas"
+    else
+        print_error "Falha ao executar migrations"
+        exit 1
+    fi
+}
+
+wait_for_app() {
+    print_status "Aguardando App (compilacao)..."
+    local retries=300  # 5 minutos max (primeira compilacao demora)
     while [ $retries -gt 0 ]; do
-        if curl -s http://localhost:3001/api/v1/health &>/dev/null; then
-            print_success "Backend pronto"
+        if curl -s http://localhost:8080/ &>/dev/null; then
+            print_success "App pronto"
             return 0
         fi
         retries=$((retries - 1))
         sleep 1
     done
-    print_warning "Backend ainda iniciando (verifique os logs)"
+    print_warning "App ainda iniciando (verifique os logs)"
 }
 
 load_fixtures() {
     print_status "Carregando fixtures..."
 
-    for fixture in backend/fixtures/*.sql; do
+    # Fixtures estao montados em /fixtures no container postgres
+    for fixture in fixtures/*.sql; do
         if [ -f "$fixture" ]; then
             filename=$(basename "$fixture")
             echo "  Carregando: $filename"
             docker compose -f "$COMPOSE_FILE" exec -T postgres \
-                psql -U menudigital -d menudigital -q < "$fixture" 2>/dev/null || true
+                psql -U menudigital -d menudigital -q -f "/fixtures/$filename" 2>/dev/null || true
         fi
     done
 
@@ -138,9 +150,15 @@ show_logs() {
 
 start_db_only() {
     local with_fixtures="$1"
-    print_status "Iniciando apenas PostgreSQL..."
-    docker compose -f "$COMPOSE_FILE" up -d postgres
+    print_status "Iniciando PostgreSQL + Migrations..."
+    # Iniciar migrations que depende do postgres
+    docker compose -f "$COMPOSE_FILE" up -d migrations
     wait_for_postgres
+
+    # Aguardar migrations completar
+    print_status "Aguardando migrations..."
+    docker compose -f "$COMPOSE_FILE" up migrations
+    print_success "Migrations executadas"
 
     if [ "$with_fixtures" == "true" ]; then
         load_fixtures
@@ -163,30 +181,27 @@ start_services() {
         print_status "Rebuild das imagens habilitado (primeira vez demora ~5-10min)"
     fi
 
-    # Iniciar containers sequencialmente para evitar problemas no Windows
-    print_status "Iniciando PostgreSQL..."
-    docker compose -f "$COMPOSE_FILE" up -d $build_flag postgres
+    # Iniciar todos os servicos (postgres -> migrations -> app)
+    # O docker-compose cuida da orquestracao via depends_on
+    print_status "Iniciando servicos (postgres -> migrations -> app)..."
+    docker compose -f "$COMPOSE_FILE" up -d $build_flag app
+
+    # Aguardar postgres ficar pronto (para fixtures)
     wait_for_postgres
 
-    print_status "Iniciando Backend..."
-    docker compose -f "$COMPOSE_FILE" up -d $build_flag backend
-
-    # Aguardar backend aplicar migrations antes de carregar fixtures
-    wait_for_backend
-
+    # Carregar fixtures apos migrations
     if [ "$with_fixtures" == "true" ]; then
         load_fixtures
     fi
 
-    print_status "Iniciando Frontend..."
-    docker compose -f "$COMPOSE_FILE" up -d $build_flag frontend
-
-    print_status "Aguardando servicos iniciarem..."
     echo ""
-    echo -e "  ${YELLOW}Frontend compilando...${NC} (primeira vez demora alguns minutos)"
+    echo -e "  ${YELLOW}Compilando...${NC} (primeira vez demora alguns minutos)"
     echo ""
     echo -e "  Acompanhe os logs: ${CYAN}./scripts/start-dev.sh --logs${NC}"
     echo ""
+
+    # Aguardar app ficar pronto
+    wait_for_app
 
     show_urls
 }
@@ -197,11 +212,11 @@ show_urls() {
     echo -e "${GREEN}  Ambiente de desenvolvimento iniciado!${NC}"
     echo -e "${GREEN}═══════════════════════════════════════════════════════════════${NC}"
     echo ""
-    echo -e "  ${CYAN}Frontend:${NC}  http://localhost:8080"
-    echo -e "  ${CYAN}Backend:${NC}   http://localhost:3001"
+    echo -e "  ${CYAN}App:${NC}       http://localhost:8080"
     echo -e "  ${CYAN}Postgres:${NC}  localhost:5432"
     echo ""
-    echo -e "  ${YELLOW}Hot Reload:${NC} Edite arquivos em src/ e veja as mudancas automaticamente"
+    echo -e "  ${YELLOW}Arquitetura:${NC} Dioxus Fullstack (Server Functions)"
+    echo -e "  ${YELLOW}Hot Reload:${NC}  Edite arquivos em src/ e veja as mudancas"
     echo ""
     echo -e "  ${YELLOW}Usuarios de teste:${NC}"
     echo -e "    Super Admin:  admin@menudigital.com / Test@123"
@@ -259,7 +274,7 @@ case "${ACTION:-}" in
         echo "Uso: $0 [opcao]"
         echo ""
         echo "Opcoes:"
-        echo "  (nenhuma)        Inicia PostgreSQL + Backend + Frontend"
+        echo "  (nenhuma)        Inicia PostgreSQL + App (Dioxus Fullstack)"
         echo "  --with-fixtures  Carrega fixtures de desenvolvimento"
         echo "  --build          Rebuild das imagens Docker"
         echo "  --clean          Limpa volumes e reinicia do zero"

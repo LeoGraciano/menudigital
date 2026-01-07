@@ -8,102 +8,99 @@ Este documento define as regras, convencoes e boas praticas para o desenvolvimen
 
 **SEMPRE consulte a documentacao das versoes EXATAS listadas abaixo. NAO use informacoes de versoes anteriores.**
 
-### Backend e Frontend (100% Rust)
+### Stack Unica (100% Rust + Dioxus Fullstack)
 
 | Tecnologia | Versao | Documentacao |
 |------------|--------|--------------|
-| **Rust** | Edition 2024 (Docker: `rust:1.92-alpine` ou mais recente) | https://doc.rust-lang.org/edition-guide/rust-2024/ |
+| **Rust** | Edition 2024 (1.92+) | https://doc.rust-lang.org/edition-guide/rust-2024/ |
 | **Dioxus** | 0.7 | https://dioxuslabs.com/learn/0.7/ |
-| **Axum** | 0.8 | https://docs.rs/axum/0.8 |
+| **Axum** | 0.8 (integrado) | https://docs.rs/axum/0.8 |
 | **SQLx** | 0.8 | https://docs.rs/sqlx/0.8 |
 | **Tokio** | 1.48 | https://docs.rs/tokio/1.48 |
+| **server_fn** | (via Dioxus) | Integrado no Dioxus 0.7 |
 | **Serde** | 1.0 | https://docs.rs/serde/1.0 |
 | **jsonwebtoken** | 10 | https://docs.rs/jsonwebtoken/10 |
 | **validator** | 0.20 | https://docs.rs/validator/0.20 |
 | **chrono** | 0.4 | https://docs.rs/chrono/0.4 |
 | **uuid** | 1.x | https://docs.rs/uuid/1 |
 | **thiserror** | 2.x | https://docs.rs/thiserror/2 |
-
-### Styling
-
-| Tecnologia | Versao | Documentacao |
-|------------|--------|--------------|
 | **Tailwind CSS** | 4.x | https://tailwindcss.com/docs |
 
 ---
 
-## Arquitetura do Sistema
+## Arquitetura: Dioxus Fullstack + Server Functions
 
-O sistema utiliza **Dioxus 0.7 Fullstack** com backend integrado:
+O sistema utiliza **Dioxus 0.7 Fullstack** como unico backend para TODAS as plataformas:
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                        CLIENTES                                  │
 ├─────────────────┬─────────────────┬─────────────────────────────┤
-│  Web Browser    │  App Android    │  App iOS                    │
-│  (WASM + SSR)   │  (Dioxus)       │  (Dioxus)                   │
+│  Web Browser    │  App Android    │  Desktop (Windows/Mac/Linux)│
+│  (WASM + SSR)   │  (APK Dioxus)   │  (Binario Dioxus)           │
 └────────┬────────┴────────┬────────┴────────┬────────────────────┘
          │                 │                 │
-         │ Server          │ API REST        │ API REST
-         │ Functions       │                 │
-         ▼                 ▼                 ▼
+         │                 │                 │
+         └─────────────────┼─────────────────┘
+                           │
+                    Server Functions
+                     (RPC type-safe)
+                           │
+                           ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                   DIOXUS FULLSTACK                               │
+│                   DIOXUS FULLSTACK SERVER                        │
 │  ┌──────────────────────────────────────────────────────────┐   │
-│  │                    Server Functions                       │   │
-│  │              (RPC type-safe para Web)                    │   │
+│  │               Server Functions (24 funções)               │   │
+│  │     Auth (5) | Menu (5) | Tables (7) | Orders (7)        │   │
 │  └──────────────────────────────────────────────────────────┘   │
 │  ┌──────────────────────────────────────────────────────────┐   │
-│  │                      API REST                             │   │
-│  │              (Para apps mobile e integracoes)            │   │
+│  │                     WebSocket (KDS)                       │   │
+│  │              Real-time por unit_id                        │   │
 │  └──────────────────────────────────────────────────────────┘   │
 │  ┌──────────────────────────────────────────────────────────┐   │
-│  │                     WebSocket                             │   │
-│  │              (KDS real-time por unit_id)                 │   │
+│  │                  Business Logic                           │   │
+│  │      Services (18) | Repositories (20) | Models (22)     │   │
 │  └──────────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                        PostgreSQL                                │
+│                        PostgreSQL 16                             │
 └─────────────────────────────────────────────────────────────────┘
 ```
+
+### Por que Server Functions e NAO REST?
+
+| Aspecto | Server Functions | REST API |
+|---------|------------------|----------|
+| **Type-safety** | ✅ Compile-time | ❌ Runtime errors |
+| **Boilerplate** | ✅ Minimo | ❌ Muito codigo |
+| **Serializacao** | ✅ Automatica | ❌ Manual |
+| **Cross-platform** | ✅ Web/Mobile/Desktop | ✅ Universal |
+| **Streaming** | ✅ SSE, WebSocket | ⚠️ Complexo |
+| **Bundle size** | ✅ Code splitting | N/A |
+
+**Server Functions funcionam em TODAS as plataformas Dioxus:**
+- Web (WASM + SSR)
+- Android (APK)
+- iOS (IPA)
+- Desktop (Windows, macOS, Linux)
 
 ### Camadas e Responsabilidades
 
 | Camada | Localizacao | Responsabilidade |
 |--------|-------------|------------------|
-| **Pages** | `frontend/src/pages/` | Paginas e views |
-| **Components** | `frontend/src/components/` | Componentes reutilizaveis |
-| **Server Functions** | `frontend/src/server/functions/` | RPC type-safe para web |
-| **API REST** | `frontend/src/server/api/` | Endpoints para mobile |
-| **Stores** | `frontend/src/stores/` | State management (signals) |
-| **Shared** | `shared/src/` | Tipos compartilhados |
-
-### Principios REST (API para Mobile)
-
-| Metodo | Uso | Exemplo |
-|--------|-----|---------|
-| `GET` | Buscar recurso(s) | `GET /api/v1/qr-codes` |
-| `POST` | Criar recurso | `POST /api/v1/qr-codes` |
-| `PUT` | Atualizar recurso completo | `PUT /api/v1/qr-codes/:id` |
-| `PATCH` | Atualizar parcialmente | `PATCH /api/v1/qr-codes/:id/status` |
-| `DELETE` | Remover recurso | `DELETE /api/v1/qr-codes/:id` |
-
-### Codigos de Status HTTP
-
-| Codigo | Significado | Quando usar |
-|--------|-------------|-------------|
-| `200 OK` | Sucesso | GET, PUT, PATCH, DELETE com retorno |
-| `201 Created` | Criado | POST que cria recurso |
-| `204 No Content` | Sucesso sem corpo | DELETE sem retorno |
-| `400 Bad Request` | Dados invalidos | Validacao falhou |
-| `401 Unauthorized` | Nao autenticado | Token ausente/invalido |
-| `403 Forbidden` | Sem permissao | Role nao permite acao |
-| `404 Not Found` | Nao encontrado | Recurso nao existe |
-| `409 Conflict` | Conflito | Recurso ja existe |
-| `422 Unprocessable` | Erro de negocio | Regra de negocio violada |
-| `500 Internal Error` | Erro servidor | Erro inesperado |
+| **Pages** | `frontend/src/pages/` | Views e paginas |
+| **Components** | `frontend/src/components/` | UI reutilizavel |
+| **Stores** | `frontend/src/stores/` | State (Signals) |
+| **Hooks** | `frontend/src/hooks/` | Logic reutilizavel |
+| **Server Functions** | `frontend/src/server/functions/` | RPC endpoints |
+| **Services** | `frontend/src/server/services/` | Business logic |
+| **Repositories** | `frontend/src/server/repositories/` | Data access |
+| **Models** | `frontend/src/server/models/` | DTOs e entidades |
+| **Middleware** | `frontend/src/server/middleware/` | Auth, RBAC, Tenant |
+| **WebSocket** | `frontend/src/server/websocket/` | KDS real-time |
+| **Shared** | `shared/src/` | Tipos client+server |
 
 ---
 
@@ -111,13 +108,14 @@ O sistema utiliza **Dioxus 0.7 Fullstack** com backend integrado:
 
 1. [Fluxo de Trabalho](#1-fluxo-de-trabalho)
 2. [Regras de Commit e Branch](#2-regras-de-commit-e-branch)
-3. [Rust - Backend](#3-rust---backend)
-4. [Dioxus - Frontend](#4-dioxus---frontend)
-5. [Testes](#5-testes)
-6. [Banco de Dados](#6-banco-de-dados)
-7. [Documentacao](#7-documentacao)
-8. [Code Review](#8-code-review)
-9. [MCP (Model Context Protocol)](#9-mcp-model-context-protocol)
+3. [Server Functions](#3-server-functions)
+4. [Componentes e Pages](#4-componentes-e-pages)
+5. [State Management](#5-state-management)
+6. [Testes](#6-testes)
+7. [Banco de Dados](#7-banco-de-dados)
+8. [Build e Deploy](#8-build-e-deploy)
+9. [Code Review](#9-code-review)
+10. [MCP (Model Context Protocol)](#10-mcp-model-context-protocol)
 
 ---
 
@@ -125,47 +123,41 @@ O sistema utiliza **Dioxus 0.7 Fullstack** com backend integrado:
 
 ### Regra de Ouro: Uma Feature, Uma Branch, Um Commit
 
-Cada modulo/feature deve ser desenvolvido em sua propria branch e comitado antes de iniciar o proximo.
-
 ```bash
 # Fluxo correto
-git checkout -b feat/qr-codes
-# ... desenvolve QR Codes ...
+git checkout -b feat/order-tracking
+# ... desenvolve ...
 git add .
-git commit -m "feat(qr-codes): implement QR code management module"
-git push origin feat/qr-codes
+git commit -m "feat(orders): add real-time order tracking"
+git push origin feat/order-tracking
 # Abre PR, merge
-git checkout main
-git pull
+git checkout main && git pull
 
 # Proximo modulo
-git checkout -b feat/table-sessions
-# ... desenvolve Sessions ...
+git checkout -b feat/kds-improvements
 ```
 
-### Ordem de Implementacao de Modulos
+### Ordem de Implementacao
 
-Para cada novo modulo, seguir esta ordem:
+Para cada nova feature, seguir esta ordem:
 
-1. **Migration** - Criar tabelas no banco
-2. **Model** - Entities, DTOs, Filters (em `shared/`)
-3. **Repository** - Acesso ao banco
-4. **Service** - Logica de negocio
-5. **Server Function** - RPC para web
-6. **API REST** - Endpoint para mobile
-7. **Components** - UI components
-8. **Page** - View/pagina
+1. **Shared Types** - Tipos em `shared/src/models/` (usado por client e server)
+2. **Server Model** - DTOs em `frontend/src/server/models/`
+3. **Repository** - Data access em `frontend/src/server/repositories/`
+4. **Service** - Business logic em `frontend/src/server/services/`
+5. **Server Function** - RPC em `frontend/src/server/functions/`
+6. **Store** - State management em `frontend/src/stores/`
+7. **Components** - UI em `frontend/src/components/`
+8. **Page** - View em `frontend/src/pages/`
 9. **Testes** - Seguindo TESTING_GUIDELINES.md
-10. **Documentacao** - Atualizar docs/api/
 
 ### Checklist Antes do Commit
 
-- [ ] Codigo compila sem erros (`cargo build`)
+- [ ] Codigo compila (`dx build`)
 - [ ] Lint passa (`cargo clippy`)
-- [ ] Codigo formatado (`cargo fmt`)
+- [ ] Formatado (`cargo fmt`)
 - [ ] Testes passam (`cargo test`)
-- [ ] Documentacao atualizada
-- [ ] Nenhum `TODO` ou `FIXME` pendente critico
+- [ ] Server Functions funcionam em dev (`dx serve`)
 
 ---
 
@@ -174,319 +166,204 @@ Para cada novo modulo, seguir esta ordem:
 ### Nomenclatura de Branches
 
 ```
-feat/<modulo>       # Nova feature
-fix/<descricao>     # Correcao de bug
+feat/<feature>      # Nova feature
+fix/<bug>           # Correcao de bug
 refactor/<area>     # Refatoracao
 docs/<assunto>      # Documentacao
 test/<modulo>       # Testes
 chore/<tarefa>      # Manutencao
 ```
 
-**Exemplos:**
-```
-feat/qr-codes
-feat/table-sessions
-fix/auth-token-expiry
-refactor/user-service
-docs/api-orders
-test/tab-http-tests
-chore/update-deps
-```
-
 ### Formato de Commits (Conventional Commits)
 
 ```
 <tipo>(<escopo>): <descricao>
-
-[corpo opcional]
-
-[rodape opcional]
 ```
 
-**Tipos:**
-- `feat`: Nova feature
-- `fix`: Correcao de bug
-- `docs`: Documentacao
-- `style`: Formatacao (nao afeta codigo)
-- `refactor`: Refatoracao
-- `test`: Testes
-- `chore`: Manutencao
+**Tipos:** `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`
 
 **Exemplos:**
 ```
-feat(qr-codes): implement batch creation endpoint
-fix(auth): handle expired token correctly
-docs(api): add tabs endpoint documentation
-refactor(user-service): extract validation logic
-test(sessions): add multi-tenant isolation tests
+feat(orders): add CreateOrder server function
+fix(auth): handle token refresh correctly
+refactor(kds): extract websocket handler
+test(tables): add tenant isolation tests
 ```
 
 ---
 
-## 3. Rust - Backend
+## 3. Server Functions
 
-### Convencoes de Nomenclatura
-
-| Elemento | Convencao | Exemplo |
-|----------|-----------|---------|
-| Structs | PascalCase | `TableSession` |
-| Enums | PascalCase | `TabStatus` |
-| Funcoes | snake_case | `create_session` |
-| Variaveis | snake_case | `tab_number` |
-| Constantes | SCREAMING_SNAKE | `MAX_RETRIES` |
-| Modulos | snake_case | `table_session` |
-| Arquivos | snake_case | `table_session.rs` |
-
-### Estrutura de Arquivos (Backend Legado)
-
-```
-backend/src/
-├── models/
-│   ├── mod.rs              # Exporta todos os models
-│   ├── qr_code.rs          # QrCode, QrCodeUsageLog
-│   └── table_session.rs    # TableSession, SessionTableTransfer
-├── repositories/
-│   ├── mod.rs
-│   └── qr_code_repository.rs
-├── services/
-│   ├── mod.rs
-│   └── qr_code_service.rs
-├── controllers/
-│   ├── mod.rs
-│   └── qr_code_controller.rs
-└── routes/
-    ├── mod.rs
-    └── qr_codes.rs
-```
-
-### Regras de Codigo Rust
-
-#### 1. Tratamento de Erros
+### Anatomia de uma Server Function
 
 ```rust
-// CORRETO - Usar Result e propagacao de erros
-pub async fn create_tab(&self, input: CreateTabInput) -> Result<Tab, AppError> {
-    let tab = self.repository.create(input).await?;
-    Ok(tab)
-}
+// frontend/src/server/functions/orders.rs
 
-// ERRADO - Usar unwrap() em producao
-pub async fn create_tab(&self, input: CreateTabInput) -> Tab {
-    self.repository.create(input).await.unwrap() // NUNCA fazer isso
-}
-```
+use dioxus::prelude::*;
+use crate::server::{
+    db::get_pool,
+    middleware::auth::extract_authenticated_user,
+    services::OrderService,
+    models::{CreateOrderInput, OrderResponse},
+    error::AppError,
+};
 
-#### 2. Validacao de Input
-
-```rust
-// CORRETO - Validar na camada de DTO
-#[derive(Deserialize, Validate)]
-pub struct CreateTabInput {
-    #[validate(length(min = 1, max = 100))]
-    pub customer_name: String,
+/// Criar novo pedido para uma tab
+#[server(CreateOrder)]
+pub async fn create_order(
+    tab_id: String,
+    items: Vec<CreateOrderItemInput>,
+) -> Result<OrderResponse, ServerFnError> {
+    // 1. Extrair usuario autenticado
+    let user = extract_authenticated_user().await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
     
-    #[validate(custom = "validate_cpf")]
-    pub customer_document: Option<String>,
+    // 2. Validar inputs
+    if items.is_empty() {
+        return Err(ServerFnError::new("Pedido deve ter ao menos 1 item"));
+    }
+    
+    // 3. Obter pool e chamar service
+    let pool = get_pool().await?;
+    let service = OrderService::new(pool);
+    
+    let order = service
+        .create_order(user.tenant_id, tab_id, items, user.id)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+    
+    Ok(order)
 }
 ```
 
-#### 3. Queries SQL
+### Regras para Server Functions
+
+1. **Sempre autenticar** - Usar `extract_authenticated_user()` em rotas protegidas
+2. **Validar inputs** - Antes de processar
+3. **Mapear erros** - `AppError` → `ServerFnError`
+4. **Tenant isolation** - Sempre passar `tenant_id` para services
+
+### Server Functions Implementadas (24)
+
+| Modulo | Functions |
+|--------|-----------|
+| **Auth** | Login, Logout, GetCurrentUser, RefreshToken, ChangePassword |
+| **Menu** | GetTenantBySlug, GetPublicCategories, GetPublicMenuItems, GetPublicMenuItem, SearchPublicMenuItems |
+| **Tables** | GetTables, GetTable, OpenTableSession, CloseTableSession, FreeTable, GetTableTab, GetTablesSummary |
+| **Orders** | GetTabOrders, GetActiveOrders, GetOrder, CreateOrder, UpdateOrderStatus, GetTabOrdersSummary, GetOrdersSummary |
+
+### Chamando Server Functions no Cliente
 
 ```rust
-// CORRETO - Usar sqlx com parametros tipados
-let tab = sqlx::query_as!(
-    Tab,
-    r#"
-    SELECT * FROM tabs
-    WHERE id = $1 AND tenant_id = $2
-    "#,
-    id,
-    tenant_id
-)
-.fetch_optional(&pool)
-.await?;
-
-// ERRADO - String interpolation
-let query = format!("SELECT * FROM tabs WHERE id = '{}'", id); // SQL INJECTION!
-```
-
-#### 4. Isolamento Multi-Tenant
-
-```rust
-// CORRETO - Sempre filtrar por tenant_id
-pub async fn find_by_id(&self, tenant_id: Uuid, id: Uuid) -> Result<Option<Tab>, AppError> {
-    sqlx::query_as!(
-        Tab,
-        "SELECT * FROM tabs WHERE id = $1 AND tenant_id = $2",
-        id,
-        tenant_id  // SEMPRE incluir tenant_id
-    )
-    .fetch_optional(&self.pool)
-    .await
-    .map_err(AppError::from)
+#[component]
+pub fn OrderPage(tab_id: String) -> Element {
+    let mut order_result = use_signal(|| None::<Result<OrderResponse, ServerFnError>>);
+    
+    let submit_order = move |items: Vec<CreateOrderItemInput>| {
+        let tab = tab_id.clone();
+        spawn(async move {
+            let result = create_order(tab, items).await;
+            order_result.set(Some(result));
+        });
+    };
+    
+    rsx! {
+        // UI...
+    }
 }
 ```
-
-### Clippy e Formatacao
-
-```bash
-# Rodar antes de cada commit
-cargo fmt           # Formata codigo
-cargo clippy        # Verifica lint
-```
-
-### Regras de Clippy Obrigatorias
-
-| Regra | Nivel | Motivo |
-|-------|-------|--------|
-| `unwrap_used` | deny | Pode causar panic |
-| `panic` | deny | Nao usar panic em producao |
-| `todo` | warn | Indica codigo incompleto |
-| `dbg_macro` | deny | Nao deixar debug em producao |
-| `print_stdout` | warn | Usar log ao inves de print |
 
 ---
 
-## 4. Dioxus - Frontend
+## 4. Componentes e Pages
 
-### Estrutura de Arquivos
+### Estrutura de Componentes
 
 ```
-frontend/
-├── Cargo.toml
-├── Dioxus.toml
-├── assets/
-│   ├── tailwind.css
-│   └── images/
-└── src/
-    ├── main.rs               # Entry point
-    ├── app.rs                # App component
-    ├── router.rs             # Rotas tipadas
-    ├── server/               # Server-side
-    │   ├── mod.rs
-    │   ├── functions/        # Server Functions (RPC)
-    │   │   ├── mod.rs
-    │   │   ├── auth.rs
-    │   │   ├── menu.rs
-    │   │   ├── orders.rs
-    │   │   └── kds.rs
-    │   └── api/              # Endpoints REST
-    │       ├── mod.rs
-    │       └── routes.rs
-    ├── stores/               # State management
-    │   ├── mod.rs
-    │   ├── auth.rs
-    │   ├── menu.rs
-    │   └── kds.rs
-    ├── hooks/                # Custom hooks
-    │   ├── mod.rs
-    │   └── use_auth.rs
-    ├── components/           # Componentes UI
-    │   ├── mod.rs
-    │   ├── layout/
-    │   ├── ui/
-    │   ├── menu/
-    │   └── kds/
-    └── pages/                # Paginas
-        ├── mod.rs
-        ├── public/           # SSR
-        ├── auth/
-        ├── dashboard/
-        └── admin/
+frontend/src/components/
+├── mod.rs
+├── ui/                   # Design system
+│   ├── button.rs
+│   ├── card.rs
+│   ├── badge.rs
+│   ├── modal.rs
+│   └── skeleton.rs
+├── layout/               # Layouts
+│   ├── header.rs
+│   ├── sidebar.rs
+│   └── authenticated_layout.rs
+├── menu/                 # Componentes de cardapio
+├── orders/               # Componentes de pedidos
+└── kds/                  # Componentes KDS
 ```
 
 ### Convencoes de Nomenclatura
 
 | Elemento | Convencao | Exemplo |
 |----------|-----------|---------|
-| Components | snake_case | `order_card.rs` |
-| Pages | snake_case | `public_menu.rs` |
-| Hooks | snake_case com "use_" | `use_auth.rs` |
-| Stores | snake_case | `auth_store.rs` |
-| Server Functions | PascalCase | `#[server(GetMenuItems)]` |
+| Arquivos | snake_case | `order_card.rs` |
+| Componentes | PascalCase | `fn OrderCard` |
+| Props | PascalCase | `struct OrderCardProps` |
+| Hooks | snake_case com use_ | `fn use_auth()` |
 
-### RSX (Sintaxe de UI)
+### RSX Padrao
 
 ```rust
-// Componente basico
 #[component]
-pub fn OrderCard(order: OrderResponse) -> Element {
+pub fn OrderCard(
+    order: OrderResponse,
+    #[props(default = false)] compact: bool,
+) -> Element {
+    let status_class = match order.status {
+        OrderStatus::Pending => "bg-yellow-100",
+        OrderStatus::Preparing => "bg-blue-100",
+        OrderStatus::Ready => "bg-green-100",
+        _ => "bg-gray-100",
+    };
+    
     rsx! {
-        div { class: "p-4 rounded-lg border",
-            h3 { class: "font-bold", "#{order.order_number}" }
-            p { "{order.customer_name}" }
+        div { class: "p-4 rounded-lg border {status_class}",
+            // Header
+            div { class: "flex justify-between items-center",
+                h3 { class: "font-bold text-lg",
+                    "Pedido #{order.order_number}"
+                }
+                Badge { variant: order.status.to_string() }
+            }
+            
+            // Items
+            if !compact {
+                ul { class: "mt-2 space-y-1",
+                    for item in &order.items {
+                        li { "{item.quantity}x {item.name}" }
+                    }
+                }
+            }
         }
     }
 }
 ```
 
-### Server Functions
+### Pages com Server Future
 
 ```rust
-// Server Function com acesso ao banco
-#[server(GetMenuItems)]
-pub async fn get_menu_items(unit_id: String) -> Result<Vec<MenuItemResponse>, ServerFnError> {
-    let pool = get_pool().await?;
-    let items = sqlx::query_as!(
-        MenuItemResponse,
-        "SELECT * FROM menu_items WHERE unit_id = $1 AND is_available = true",
-        Uuid::parse_str(&unit_id)?
-    )
-    .fetch_all(&pool)
-    .await?;
-    
-    Ok(items)
-}
-
-// Uso no componente
 #[component]
-pub fn MenuPage(unit_id: String) -> Element {
-    let menu = use_server_future(move || {
-        let id = unit_id.clone();
-        async move { get_menu_items(id).await }
+pub fn TablesPage() -> Element {
+    // Server future para SSR + client
+    let tables = use_server_future(|| async {
+        get_tables().await
     })?;
     
-    match menu.value().read().as_ref() {
-        Some(Ok(items)) => rsx! {
-            for item in items {
-                MenuItemCard { item: item.clone() }
+    match tables.value().read().as_ref() {
+        Some(Ok(data)) => rsx! {
+            div { class: "grid grid-cols-2 md:grid-cols-4 gap-4",
+                for table in data {
+                    TableCard { table: table.clone() }
+                }
             }
         },
-        Some(Err(e)) => rsx! { p { "Erro: {e}" } },
+        Some(Err(e)) => rsx! { ErrorMessage { message: e.to_string() } },
         None => rsx! { LoadingSkeleton {} },
-    }
-}
-```
-
-### State Management (Signals)
-
-```rust
-// Store com signals
-#[derive(Clone, Default)]
-pub struct AuthState {
-    pub user: Option<UserResponse>,
-    pub is_loading: bool,
-}
-
-// Provider
-pub fn use_auth_provider() {
-    use_context_provider(|| Signal::new(AuthState::default()));
-}
-
-// Consumer
-pub fn use_auth() -> Signal<AuthState> {
-    use_context::<Signal<AuthState>>()
-}
-
-// Uso
-#[component]
-pub fn Header() -> Element {
-    let auth = use_auth();
-    
-    rsx! {
-        if let Some(user) = &auth.read().user {
-            span { "Ola, {user.name}" }
-        }
     }
 }
 ```
@@ -496,7 +373,7 @@ pub fn Header() -> Element {
 ```rust
 #[derive(Clone, Routable, PartialEq)]
 pub enum Route {
-    // Publico (SSR)
+    // Publico (SSR para SEO)
     #[route("/menu/:tenant_slug")]
     PublicMenu { tenant_slug: String },
     
@@ -504,7 +381,7 @@ pub enum Route {
     #[route("/login")]
     Login {},
     
-    // Dashboard (autenticado)
+    // Autenticado
     #[layout(AuthenticatedLayout)]
         #[route("/")]
         Dashboard {},
@@ -512,12 +389,17 @@ pub enum Route {
         #[route("/tables")]
         Tables {},
         
+        #[route("/orders")]
+        Orders {},
+        
         #[route("/kds")]
         KdsPanel {},
         
         #[nest("/admin")]
             #[route("/menu")]
             AdminMenu {},
+            #[route("/users")]
+            AdminUsers {},
         #[end_nest]
     #[end_layout]
     
@@ -526,86 +408,118 @@ pub enum Route {
 }
 ```
 
-### Componentes Mobile-First
+---
+
+## 5. State Management
+
+### Signals e Context
 
 ```rust
-// Touch targets minimo 44px
+// frontend/src/stores/auth.rs
+
+#[derive(Clone, Default)]
+pub struct AuthState {
+    pub user: Option<UserResponse>,
+    pub is_loading: bool,
+    pub error: Option<String>,
+}
+
+// Provider no App
+pub fn use_auth_provider() {
+    use_context_provider(|| Signal::new(AuthState::default()));
+}
+
+// Hook para consumir
+pub fn use_auth() -> Signal<AuthState> {
+    use_context::<Signal<AuthState>>()
+}
+
+// Uso em componentes
 #[component]
-pub fn Button(
-    label: String,
-    onclick: EventHandler<MouseEvent>,
-    #[props(default = "primary")] variant: &'static str,
-) -> Element {
-    let class = match variant {
-        "primary" => "bg-blue-500 text-white",
-        "secondary" => "bg-gray-200 text-gray-800",
-        _ => "bg-gray-100",
-    };
+pub fn Header() -> Element {
+    let auth = use_auth();
     
     rsx! {
-        button {
-            class: "min-h-[44px] min-w-[44px] px-4 py-2 rounded-lg {class}",
-            onclick: move |e| onclick.call(e),
-            "{label}"
+        nav {
+            if let Some(user) = &auth.read().user {
+                span { class: "font-medium", "Ola, {user.name}" }
+                button { 
+                    onclick: move |_| { /* logout */ },
+                    "Sair" 
+                }
+            } else {
+                Link { to: Route::Login {}, "Entrar" }
+            }
         }
     }
 }
 ```
 
-### Comandos Dioxus CLI
+### Stores Disponiveis
 
-```bash
-# Desenvolvimento
-dx serve                        # Web fullstack
-dx serve --platform android     # Android
-dx serve --platform ios         # iOS
-
-# Build
-dx build --release              # Web
-dx bundle --platform android    # APK
-dx bundle --platform ios        # IPA
-
-# Formatacao
-cargo fmt                       # Formata codigo
-cargo clippy                    # Lint
-```
+| Store | Arquivo | Estado |
+|-------|---------|--------|
+| Auth | `stores/auth.rs` | Usuario logado, loading |
+| Menu | `stores/menu.rs` | Items do cardapio |
+| Orders | `stores/orders.rs` | Pedidos ativos |
+| KDS | `stores/kds.rs` | Estado do KDS |
 
 ---
 
-## 5. Testes
+## 6. Testes
 
 ### Referencia Principal
 
-Todas as regras de testes estao documentadas em:
-
 **[backend/tests/TESTING_GUIDELINES.md](../backend/tests/TESTING_GUIDELINES.md)**
 
-### Resumo das Regras Obrigatorias
+### Arquivos de Teste Existentes (29)
+
+```
+backend/tests/
+├── common/                       # Fixtures e helpers
+│   └── mod.rs
+├── *_http_tests.rs              # Testes HTTP (15 arquivos)
+├── *_tests.rs                   # Testes unitarios (10 arquivos)
+├── state_transition_tests.rs    # Transicoes de estado
+├── validation_edge_cases_tests.rs
+└── websocket_tests.rs
+```
+
+### Regras Obrigatorias
 
 Todo modulo DEVE ter testes que cobrem:
 
 1. **CRUD Completo** - Create, Read, Update, Delete
-2. **Isolamento Multi-Tenant** - Tenant A nao acessa dados do Tenant B
-3. **Permissoes por Role** - Cada role so faz o que pode
-4. **Autenticacao** - Rotas protegidas exigem token valido
-5. **Validacao de Input** - Campos invalidos retornam erro
-6. **Tratamento de Erros** - 404, 409, etc
+2. **Isolamento Multi-Tenant** - Tenant A ≠ Tenant B
+3. **Permissoes por Role** - RBAC enforced
+4. **Autenticacao** - Token obrigatorio
+5. **Validacao de Input** - Campos invalidos = erro
+6. **Transicoes de Estado** - Entidades dependentes
 
-### Estrutura de Arquivo de Teste
+### Testes de Server Functions (NOVO)
+
+Para testar Server Functions, use o padrao:
 
 ```rust
-//! Testes para [Nome do Recurso]
+// tests/server_function_tests.rs
 
-mod common;
-use common::{TestApp, fixtures};
-
-mod crud_tests { /* ... */ }
-mod tenant_isolation_tests { /* ... */ }
-mod permission_tests { /* ... */ }
-mod auth_tests { /* ... */ }
-mod validation_tests { /* ... */ }
-mod error_tests { /* ... */ }
-mod business_rules_tests { /* ... */ }
+#[tokio::test]
+async fn test_create_order_server_function() {
+    let app = TestApp::new().await;
+    
+    // Setup: Login e obter token
+    let token = app.login_as_restaurant_waiter().await;
+    
+    // Chamar Server Function via HTTP (internamente)
+    let response = app
+        .post_json_with_auth("/api/create_order", json!({
+            "tab_id": fixtures::TAB_OPEN,
+            "items": [{"menu_item_id": fixtures::ITEM_PICANHA, "quantity": 1}]
+        }), &token)
+        .await;
+    
+    assert_eq!(response.status, StatusCode::OK);
+}
 ```
 
 ### Comandos de Teste
@@ -615,220 +529,139 @@ mod business_rules_tests { /* ... */ }
 cargo test
 
 # Teste especifico
-cargo test qr_code_http_tests
+cargo test order_http_tests
 
 # Com output
 cargo test -- --nocapture
+
+# Apenas testes de integracao
+cargo test --test '*_http_tests'
 ```
 
 ---
 
-## 6. Banco de Dados
+## 7. Banco de Dados
 
 ### Migrations
 
 ```bash
-# Criar nova migration
-sqlx migrate add create_qr_codes
-
-# Rodar migrations
+sqlx migrate add create_orders
 sqlx migrate run
-
-# Reverter ultima migration
 sqlx migrate revert
 ```
 
-### Nomenclatura de Tabelas
+### Nomenclatura
 
 | Elemento | Convencao | Exemplo |
 |----------|-----------|---------|
-| Tabelas | snake_case plural | `qr_codes` |
+| Tabelas | snake_case plural | `orders`, `order_items` |
 | Colunas | snake_case | `customer_name` |
 | PKs | `id` | `id UUID PRIMARY KEY` |
-| FKs | `<tabela>_id` | `tenant_id`, `tab_id` |
-| Timestamps | `_at` | `created_at`, `updated_at` |
+| FKs | `<tabela>_id` | `tenant_id`, `order_id` |
+| Timestamps | `_at` | `created_at`, `delivered_at` |
 | Booleans | `is_` ou `has_` | `is_active`, `has_paid` |
 
-### Estrutura de Migration
+### Isolamento Multi-Tenant
 
-```sql
--- migrations/YYYYMMDDHHMMSS_create_qr_codes.sql
-
--- Criar tipo ENUM
-CREATE TYPE qr_code_type AS ENUM ('fixed', 'session', 'dynamic');
-CREATE TYPE qr_code_status AS ENUM ('inactive', 'ready', 'in_use', 'lost', 'damaged', 'retired');
-
--- Criar tabela
-CREATE TABLE qr_codes (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    unit_id UUID NOT NULL REFERENCES units(id),
-    code VARCHAR(50) NOT NULL,
-    qr_hash VARCHAR(64) NOT NULL,
-    type qr_code_type NOT NULL,
-    status qr_code_status NOT NULL DEFAULT 'inactive',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    
-    -- Constraints
-    CONSTRAINT qr_codes_code_unit_unique UNIQUE (unit_id, code),
-    CONSTRAINT qr_codes_qr_hash_unique UNIQUE (qr_hash)
-);
-
--- Indices
-CREATE INDEX idx_qr_codes_tenant ON qr_codes(tenant_id);
-CREATE INDEX idx_qr_codes_unit ON qr_codes(unit_id);
-CREATE INDEX idx_qr_codes_status ON qr_codes(status);
-
--- Trigger de updated_at
-CREATE TRIGGER set_updated_at
-    BEFORE UPDATE ON qr_codes
-    FOR EACH ROW
-    EXECUTE FUNCTION trigger_set_updated_at();
+```rust
+// SEMPRE filtrar por tenant_id
+pub async fn find_by_id(&self, tenant_id: Uuid, id: Uuid) -> Result<Option<Order>> {
+    sqlx::query_as!(
+        Order,
+        "SELECT * FROM orders WHERE id = $1 AND tenant_id = $2",
+        id,
+        tenant_id  // OBRIGATORIO
+    )
+    .fetch_optional(&self.pool)
+    .await
+}
 ```
 
 ---
 
-## 7. Documentacao
-
-### O que Documentar
-
-| Tipo | Onde | Quando |
-|------|------|--------|
-| API Endpoints | `docs/api/<modulo>.md` | Ao criar/modificar endpoints |
-| Fluxos de Negocio | `docs/flows/` | Ao implementar features complexas |
-| Arquitetura | `docs/ARCHITECTURE.md` | Ao mudar arquitetura |
-| Status | `docs/STATUS.md` | Ao completar modulos |
-
-### Formato de Documentacao de API
-
-```markdown
-# API de [Modulo]
-
-## Visao Geral
-Descricao breve
-
-## Server Functions (Web)
-\`\`\`rust
-#[server(GetItems)]
-pub async fn get_items(unit_id: String) -> Result<Vec<Item>, ServerFnError>;
-\`\`\`
-
-## Endpoints REST (Mobile)
-
-### Criar [Recurso]
-\`\`\`
-POST /api/v1/[recurso]
-\`\`\`
-
-**Permissoes:** `admin`, `manager`
-
-**Request Body:**
-\`\`\`json
-{
-  "campo": "valor"
-}
-\`\`\`
-
-**Response (201 Created):**
-\`\`\`json
-{
-  "id": "...",
-  "campo": "valor"
-}
-\`\`\`
-
-**Erros:**
-- `400 Bad Request`: Dados invalidos
-- `409 Conflict`: Ja existe
-```
-
----
-
-## 8. Code Review
-
-### Checklist de Review
-
-#### Rust (Backend e Frontend)
-- [ ] Codigo compila sem warnings (`cargo clippy`)
-- [ ] Formatacao correta (`cargo fmt`)
-- [ ] Testes passam e cobrem o necessario
-- [ ] Sem `unwrap()` ou `panic!()` em producao
-- [ ] Queries SQL usam parametros (sem interpolacao)
-- [ ] Todas as rotas filtram por `tenant_id`
-- [ ] Validacao de input presente
-- [ ] Tratamento de erros adequado
-- [ ] Documentacao atualizada
-
-#### Dioxus (Frontend)
-- [ ] Componentes usam props tipados
-- [ ] Server Functions tratam erros
-- [ ] Signals usados corretamente
-- [ ] Touch targets >= 44px
-- [ ] Loading states implementados
-- [ ] SSR funcionando para paginas publicas
-
-### Regras de Merge
-
-1. **Aprovacao obrigatoria** - Pelo menos 1 aprovacao
-2. **CI deve passar** - Build, lint, testes
-3. **Sem conflitos** - Resolver antes do merge
-4. **Squash commits** - 1 commit por feature
-
----
-
-## Resumo dos Comandos
+## 8. Build e Deploy
 
 ### Desenvolvimento
 
 ```bash
-# Frontend Dioxus
-dx serve                        # Web fullstack
-dx serve --platform android     # Android
-dx serve --platform ios         # iOS
+# Web (SSR + WASM)
+dx serve
 
+# Com hot-reload de Rust (Dioxus 0.7)
+dx serve --hot-reload
+
+# Android
+dx serve --platform android
+
+# iOS
+dx serve --platform ios
+
+# Desktop
+dx serve --platform desktop
+```
+
+### Build de Producao
+
+```bash
+# Web
+dx build --release
+
+# Android APK
+dx bundle --platform android --release
+
+# iOS IPA
+dx bundle --platform ios --release
+
+# Desktop
+dx bundle --platform desktop --release
+```
+
+### Docker
+
+```bash
 # Build
-dx build --release              # Web
-dx bundle --platform android    # APK
-dx bundle --platform ios        # IPA
-```
+docker build -t menudigital ./frontend
 
-### Qualidade
-
-```bash
-cargo fmt                       # Formatar
-cargo clippy                    # Lint
-cargo test                      # Testes
-```
-
-### Banco de Dados
-
-```bash
-sqlx migrate add <nome>         # Nova migration
-sqlx migrate run                # Rodar migrations
-```
-
-### Git
-
-```bash
-# Novo modulo
-git checkout -b feat/<modulo>
-# ... desenvolve ...
-cargo fmt && cargo clippy && cargo test
-git add .
-git commit -m "feat(<modulo>): <descricao>"
-git push origin feat/<modulo>
+# Run
+docker-compose up -d
 ```
 
 ---
 
-## 9. MCP (Model Context Protocol)
+## 9. Code Review
 
-O projeto utiliza MCP servers para auxiliar no desenvolvimento com Claude Code.
+### Checklist
 
-### Configuracao
+#### Server Functions
+- [ ] Autenticacao verificada
+- [ ] Inputs validados
+- [ ] Tenant isolation enforced
+- [ ] Erros mapeados corretamente
 
-O arquivo `.mcp.json` na raiz do projeto configura os servidores MCP disponiveis:
+#### Componentes
+- [ ] Props tipados
+- [ ] Loading states
+- [ ] Error handling
+- [ ] Touch targets >= 44px
+
+#### Geral
+- [ ] `cargo clippy` passa
+- [ ] `cargo fmt` aplicado
+- [ ] Testes passam
+- [ ] Sem `unwrap()` em producao
+
+### Regras de Merge
+
+1. **1 aprovacao** obrigatoria
+2. **CI deve passar** - Build, lint, testes
+3. **Sem conflitos**
+4. **Squash commits** - 1 commit por feature
+
+---
+
+## 10. MCP (Model Context Protocol)
+
+### Configuracao (.mcp.json)
 
 ```json
 {
@@ -848,34 +681,20 @@ O arquivo `.mcp.json` na raiz do projeto configura os servidores MCP disponiveis
 }
 ```
 
-### Servidores Disponiveis
+### Uso
 
-| Servidor | Uso | Exemplos |
-|----------|-----|----------|
-| **postgres** | Acesso ao banco de dados | Queries, schema, dados de desenvolvimento |
-| **rust-docs** | Documentacao de crates Rust | Buscar docs de dioxus, axum, sqlx, etc |
-
-### Uso no Claude Code
-
-O Claude Code pode usar esses MCPs automaticamente para:
-
-1. **Buscar documentacao** - Consultar docs de crates Rust
-2. **Verificar schema do banco** - Consultar estrutura de tabelas
-3. **Testar queries** - Executar queries no banco de desenvolvimento
-
-### Requisitos
-
-- **Node.js 18+** para rust-docs
-- **Python + uvx** para postgres-mcp
-- **Docker** para o banco PostgreSQL
+| Servidor | Uso |
+|----------|-----|
+| **postgres** | Queries, schema, dados dev |
+| **rust-docs** | Docs de dioxus, axum, sqlx |
 
 ---
 
 ## Links Uteis
 
-- [PRD - Product Requirements Document](./PRD.md)
-- [Arquitetura do Sistema](./ARCHITECTURE.md)
-- [Fluxos de Sessoes e Comandas](./flows/sessions-tabs-orders.md)
-- [Regras de Testes](../backend/tests/TESTING_GUIDELINES.md)
+- [PRD - Product Requirements](./PRD.md)
+- [Arquitetura](./ARCHITECTURE.md)
 - [Status do Projeto](./STATUS.md)
-- [Dioxus Documentation](https://dioxuslabs.com/learn/0.7/)
+- [Regras de Testes](../backend/tests/TESTING_GUIDELINES.md)
+- [Dioxus 0.7 Docs](https://dioxuslabs.com/learn/0.7/)
+- [Dioxus Server Functions](https://dioxuslabs.com/learn/0.7/essentials/fullstack/server_functions)
