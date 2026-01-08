@@ -14,19 +14,22 @@ use crate::shared::models::table::{
 };
 
 /// Get all tables for a unit
-#[server(GetTables)]
+#[server]
 pub async fn get_tables(unit_id: String) -> Result<Vec<TableResponse>, ServerFnError> {
     use crate::server::{
         db::get_pool,
         models::table::TableFilters,
-        repositories::{order_repository::OrderRepository, table_repository, table_session_repository, tab_repository},
+        repositories::{
+            order_repository::OrderRepository, tab_repository, table_repository,
+            table_session_repository,
+        },
     };
     use uuid::Uuid;
 
-    let unit_uuid = Uuid::parse_str(&unit_id)
-        .map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
+    let unit_uuid =
+        Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get tables from repository - need tenant_id, but for now we'll query without tenant validation
     // In production, this should validate the user's tenant
@@ -46,47 +49,56 @@ pub async fn get_tables(unit_id: String) -> Result<Vec<TableResponse>, ServerFnE
 
     for table in tables {
         // Check for active session
-        let active_session = match table_session_repository::find_active_by_table(pool, table.id).await {
-            Ok(Some(session)) => {
-                // Get tab info for session
-                let tab_info = tab_repository::TabRepository::find_open_by_session(pool, session.id)
-                    .await
-                    .ok()
-                    .and_then(|tabs| tabs.into_iter().next());
+        let active_session =
+            match table_session_repository::find_active_by_table(pool, table.id).await {
+                Ok(Some(session)) => {
+                    // Get tab info for session
+                    let tab_info =
+                        tab_repository::TabRepository::find_open_by_session(pool, session.id)
+                            .await
+                            .ok()
+                            .and_then(|tabs| tabs.into_iter().next());
 
-                let (tab_id, tab_status, total_amount) = if let Some(ref tab) = tab_info {
-                    (tab.id.to_string(), TabStatus::from_str(&tab.status).unwrap_or(TabStatus::Open), tab.total)
-                } else {
-                    (session.id.to_string(), TabStatus::Open, Decimal::ZERO)
-                };
+                    let (tab_id, tab_status, total_amount) = if let Some(ref tab) = tab_info {
+                        (
+                            tab.id.to_string(),
+                            TabStatus::from_str(&tab.status).unwrap_or(TabStatus::Open),
+                            tab.total,
+                        )
+                    } else {
+                        (session.id.to_string(), TabStatus::Open, Decimal::ZERO)
+                    };
 
-                // Count pending orders
-                let pending_orders = if let Some(ref tab) = tab_info {
-                    OrderRepository::count_pending_by_tab(pool, tab.id, unit.tenant_id)
-                        .await
-                        .unwrap_or(0) as i32
-                } else {
-                    0
-                };
+                    // Count pending orders
+                    let pending_orders = if let Some(ref tab) = tab_info {
+                        OrderRepository::count_pending_by_tab(pool, tab.id, unit.tenant_id)
+                            .await
+                            .unwrap_or(0) as i32
+                    } else {
+                        0
+                    };
 
-                Some(TableSessionSummary {
-                    session_id: session.id.to_string(),
-                    tab_id,
-                    tab_status,
-                    customer_name: session.notes.clone(), // Using notes as customer name for now
-                    customer_count: session.guests_count.unwrap_or(1),
-                    started_at: session.started_at.to_rfc3339(),
-                    total_amount,
-                    pending_orders,
-                })
-            }
-            _ => None,
-        };
+                    Some(TableSessionSummary {
+                        session_id: session.id.to_string(),
+                        tab_id,
+                        tab_status,
+                        customer_name: session.notes.clone(), // Using notes as customer name for now
+                        customer_count: session.guests_count.unwrap_or(1),
+                        started_at: session.started_at.to_rfc3339(),
+                        total_amount,
+                        pending_orders,
+                    })
+                }
+                _ => None,
+            };
 
         // Map table status
         let status = TableStatus::from_str(&table.status).unwrap_or_default();
 
-        let display_name = table.display_name.clone().unwrap_or_else(|| table.get_display_name());
+        let display_name = table
+            .display_name
+            .clone()
+            .unwrap_or_else(|| table.get_display_name());
         responses.push(TableResponse {
             id: table.id.to_string(),
             unit_id: table.unit_id.to_string(),
@@ -104,18 +116,21 @@ pub async fn get_tables(unit_id: String) -> Result<Vec<TableResponse>, ServerFnE
 }
 
 /// Get a single table by ID
-#[server(GetTable)]
+#[server]
 pub async fn get_table(table_id: String) -> Result<TableResponse, ServerFnError> {
     use crate::server::{
         db::get_pool,
-        repositories::{order_repository::OrderRepository, table_repository, table_session_repository, tab_repository},
+        repositories::{
+            order_repository::OrderRepository, tab_repository, table_repository,
+            table_session_repository,
+        },
     };
     use uuid::Uuid;
 
-    let table_uuid = Uuid::parse_str(&table_id)
-        .map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
+    let table_uuid =
+        Uuid::parse_str(&table_id).map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     let table = table_repository::find_by_id(pool, table_uuid)
         .await
@@ -123,7 +138,8 @@ pub async fn get_table(table_id: String) -> Result<TableResponse, ServerFnError>
         .ok_or_else(|| ServerFnError::new("Mesa não encontrada"))?;
 
     // Check for active session
-    let active_session = match table_session_repository::find_active_by_table(pool, table.id).await {
+    let active_session = match table_session_repository::find_active_by_table(pool, table.id).await
+    {
         Ok(Some(session)) => {
             let tab_info = tab_repository::TabRepository::find_open_by_session(pool, session.id)
                 .await
@@ -131,7 +147,11 @@ pub async fn get_table(table_id: String) -> Result<TableResponse, ServerFnError>
                 .and_then(|tabs| tabs.into_iter().next());
 
             let (tab_id, tab_status, total_amount) = if let Some(ref tab) = tab_info {
-                (tab.id.to_string(), TabStatus::from_str(&tab.status).unwrap_or(TabStatus::Open), tab.total)
+                (
+                    tab.id.to_string(),
+                    TabStatus::from_str(&tab.status).unwrap_or(TabStatus::Open),
+                    tab.total,
+                )
             } else {
                 (session.id.to_string(), TabStatus::Open, Decimal::ZERO)
             };
@@ -160,7 +180,10 @@ pub async fn get_table(table_id: String) -> Result<TableResponse, ServerFnError>
     };
 
     let status = TableStatus::from_str(&table.status).unwrap_or_default();
-    let display_name = table.display_name.clone().unwrap_or_else(|| table.get_display_name());
+    let display_name = table
+        .display_name
+        .clone()
+        .unwrap_or_else(|| table.get_display_name());
 
     Ok(TableResponse {
         id: table.id.to_string(),
@@ -176,7 +199,7 @@ pub async fn get_table(table_id: String) -> Result<TableResponse, ServerFnError>
 }
 
 /// Open a new session on a table
-#[server(OpenTableSession)]
+#[server]
 pub async fn open_table_session(
     table_id: String,
     request: OpenSessionRequest,
@@ -188,10 +211,10 @@ pub async fn open_table_session(
     use sha2::{Digest, Sha256};
     use uuid::Uuid;
 
-    let table_uuid = Uuid::parse_str(&table_id)
-        .map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
+    let table_uuid =
+        Uuid::parse_str(&table_id).map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get table
     let table = table_repository::find_by_id(pool, table_uuid)
@@ -239,7 +262,10 @@ pub async fn open_table_session(
         .map_err(|e| ServerFnError::new(format!("Erro ao atualizar mesa: {}", e)))?;
 
     // Return updated table
-    let display_name = table.display_name.clone().unwrap_or_else(|| table.get_display_name());
+    let display_name = table
+        .display_name
+        .clone()
+        .unwrap_or_else(|| table.get_display_name());
     Ok(TableResponse {
         id: table.id.to_string(),
         unit_id: table.unit_id.to_string(),
@@ -263,18 +289,21 @@ pub async fn open_table_session(
 }
 
 /// Close a session on a table (move to payment)
-#[server(CloseTableSession)]
+#[server]
 pub async fn close_table_session(table_id: String) -> Result<TableResponse, ServerFnError> {
     use crate::server::{
         db::get_pool,
-        repositories::{order_repository::OrderRepository, table_repository, table_session_repository, tab_repository},
+        repositories::{
+            order_repository::OrderRepository, tab_repository, table_repository,
+            table_session_repository,
+        },
     };
     use uuid::Uuid;
 
-    let table_uuid = Uuid::parse_str(&table_id)
-        .map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
+    let table_uuid =
+        Uuid::parse_str(&table_id).map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get table
     let table = table_repository::find_by_id(pool, table_uuid)
@@ -315,7 +344,10 @@ pub async fn close_table_session(table_id: String) -> Result<TableResponse, Serv
         .map_err(|e| ServerFnError::new(format!("Erro ao atualizar sessão: {}", e)))?;
 
     // Return updated table
-    let display_name = table.display_name.clone().unwrap_or_else(|| table.get_display_name());
+    let display_name = table
+        .display_name
+        .clone()
+        .unwrap_or_else(|| table.get_display_name());
     Ok(TableResponse {
         id: table.id.to_string(),
         unit_id: table.unit_id.to_string(),
@@ -339,7 +371,7 @@ pub async fn close_table_session(table_id: String) -> Result<TableResponse, Serv
 }
 
 /// Free a table after payment
-#[server(FreeTable)]
+#[server]
 pub async fn free_table(table_id: String) -> Result<TableResponse, ServerFnError> {
     use crate::server::{
         db::get_pool,
@@ -347,10 +379,10 @@ pub async fn free_table(table_id: String) -> Result<TableResponse, ServerFnError
     };
     use uuid::Uuid;
 
-    let table_uuid = Uuid::parse_str(&table_id)
-        .map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
+    let table_uuid =
+        Uuid::parse_str(&table_id).map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get table
     let table = table_repository::find_by_id(pool, table_uuid)
@@ -375,7 +407,10 @@ pub async fn free_table(table_id: String) -> Result<TableResponse, ServerFnError
         .map_err(|e| ServerFnError::new(format!("Erro ao atualizar mesa: {}", e)))?;
 
     // Return updated table
-    let display_name = table.display_name.clone().unwrap_or_else(|| table.get_display_name());
+    let display_name = table
+        .display_name
+        .clone()
+        .unwrap_or_else(|| table.get_display_name());
     Ok(TableResponse {
         id: table.id.to_string(),
         unit_id: table.unit_id.to_string(),
@@ -390,19 +425,24 @@ pub async fn free_table(table_id: String) -> Result<TableResponse, ServerFnError
 }
 
 /// Get tab for a table's active session
-#[server(GetTableTab)]
-pub async fn get_table_tab(table_id: String) -> Result<Option<crate::shared::models::tab::TabResponse>, ServerFnError> {
+#[server]
+pub async fn get_table_tab(
+    table_id: String,
+) -> Result<Option<crate::shared::models::tab::TabResponse>, ServerFnError> {
     use crate::server::{
         db::get_pool,
-        repositories::{order_repository::OrderRepository, table_repository, table_session_repository, tab_repository},
+        repositories::{
+            order_repository::OrderRepository, tab_repository, table_repository,
+            table_session_repository,
+        },
     };
     use crate::shared::models::tab::{TabResponse, TabStatus, TabType};
     use uuid::Uuid;
 
-    let table_uuid = Uuid::parse_str(&table_id)
-        .map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
+    let table_uuid =
+        Uuid::parse_str(&table_id).map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get table
     let table = table_repository::find_by_id(pool, table_uuid)
@@ -418,7 +458,7 @@ pub async fn get_table_tab(table_id: String) -> Result<Option<crate::shared::mod
 
     // Get tab for session
     let tab = match tab_repository::TabRepository::find_open_by_session(pool, session.id).await {
-        Ok(tabs) if !tabs.is_empty() => tabs.into_iter().next().unwrap(),
+        Ok(mut tabs) if !tabs.is_empty() => tabs.remove(0),
         _ => {
             // Return a synthetic tab response based on session
             return Ok(Some(TabResponse {
@@ -433,7 +473,10 @@ pub async fn get_table_tab(table_id: String) -> Result<Option<crate::shared::mod
                 service_charge: Decimal::ZERO,
                 total: Decimal::ZERO,
                 created_at: session.started_at.to_rfc3339(),
-                updated_at: session.updated_at.map(|dt| dt.to_rfc3339()).unwrap_or_else(|| session.started_at.to_rfc3339()),
+                updated_at: session
+                    .updated_at
+                    .map(|dt| dt.to_rfc3339())
+                    .unwrap_or_else(|| session.started_at.to_rfc3339()),
                 table_id: Some(table.id.to_string()),
                 table_number: Some(table.number.parse().unwrap_or(0)),
                 table_name: table.display_name,
@@ -461,7 +504,7 @@ pub async fn get_table_tab(table_id: String) -> Result<Option<crate::shared::mod
         customer_name: tab.customer_name,
         customer_count: session.guests_count.unwrap_or(1), // Use session's guests_count
         subtotal: tab.subtotal,
-        discount_amount: tab.discount, // Model uses 'discount'
+        discount_amount: tab.discount,   // Model uses 'discount'
         service_charge: tab.service_fee, // Model uses 'service_fee'
         total: tab.total,
         created_at: tab.created_at.map(|dt| dt.to_rfc3339()).unwrap_or_default(),
@@ -475,15 +518,27 @@ pub async fn get_table_tab(table_id: String) -> Result<Option<crate::shared::mod
 }
 
 /// Get tables summary statistics
-#[server(GetTablesSummary)]
+#[server]
 pub async fn get_tables_summary(unit_id: String) -> Result<TablesSummary, ServerFnError> {
     let tables = get_tables(unit_id).await?;
 
     let total = tables.len() as i32;
-    let available = tables.iter().filter(|t| t.status == TableStatus::Available).count() as i32;
-    let occupied = tables.iter().filter(|t| t.status == TableStatus::Occupied).count() as i32;
-    let reserved = tables.iter().filter(|t| t.status == TableStatus::Reserved).count() as i32;
-    let inactive = tables.iter().filter(|t| t.status == TableStatus::Inactive).count() as i32;
+    let available = tables
+        .iter()
+        .filter(|t| t.status == TableStatus::Available)
+        .count() as i32;
+    let occupied = tables
+        .iter()
+        .filter(|t| t.status == TableStatus::Occupied)
+        .count() as i32;
+    let reserved = tables
+        .iter()
+        .filter(|t| t.status == TableStatus::Reserved)
+        .count() as i32;
+    let inactive = tables
+        .iter()
+        .filter(|t| t.status == TableStatus::Inactive)
+        .count() as i32;
 
     let awaiting_payment = tables
         .iter()

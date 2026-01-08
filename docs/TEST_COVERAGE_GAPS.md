@@ -208,7 +208,6 @@ Novos testes adicionados:
 | user_http_tests.rs | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | validation_edge_cases_tests.rs | N/A | N/A | N/A | N/A | ✅ | ✅ | ✅ |
 | state_transition_tests.rs | N/A | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| websocket_tests.rs | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 **Conformidade: 100%**
 

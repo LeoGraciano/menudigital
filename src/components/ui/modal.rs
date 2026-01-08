@@ -60,10 +60,10 @@ pub fn Modal(props: ModalProps) -> Element {
                     onclick: move |e| e.stop_propagation(),
 
                     // Header
-                    if props.title.is_some() {
+                    if let Some(title) = props.title {
                         div { class: "flex items-center justify-between px-6 py-4 border-b border-secondary-200",
                             h3 { class: "text-lg font-semibold text-secondary-900",
-                                "{props.title.unwrap()}"
+                                "{title}"
                             }
                             button {
                                 class: "p-2 -mr-2 text-secondary-400 hover:text-secondary-600 hover:bg-secondary-100 rounded-lg",

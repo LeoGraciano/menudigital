@@ -2,8 +2,8 @@
 //!
 //! Filter tabs for table status.
 
-use dioxus::prelude::*;
 use crate::shared::models::table::TableStatus;
+use dioxus::prelude::*;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct TableFilterProps {
@@ -17,10 +17,26 @@ pub struct TableFilterProps {
 pub fn TableFilter(props: TableFilterProps) -> Element {
     let filters = [
         (None, "Todas", "bg-gray-100 text-gray-700"),
-        (Some(TableStatus::Available), "Disponíveis", "bg-green-100 text-green-700"),
-        (Some(TableStatus::Occupied), "Ocupadas", "bg-blue-100 text-blue-700"),
-        (Some(TableStatus::Reserved), "Reservadas", "bg-yellow-100 text-yellow-700"),
-        (Some(TableStatus::Inactive), "Inativas", "bg-gray-100 text-gray-500"),
+        (
+            Some(TableStatus::Available),
+            "Disponíveis",
+            "bg-green-100 text-green-700",
+        ),
+        (
+            Some(TableStatus::Occupied),
+            "Ocupadas",
+            "bg-blue-100 text-blue-700",
+        ),
+        (
+            Some(TableStatus::Reserved),
+            "Reservadas",
+            "bg-yellow-100 text-yellow-700",
+        ),
+        (
+            Some(TableStatus::Inactive),
+            "Inativas",
+            "bg-gray-100 text-gray-500",
+        ),
     ];
 
     rsx! {

@@ -23,14 +23,15 @@ pub struct SkeletonProps {
 #[component]
 pub fn Skeleton(props: SkeletonProps) -> Element {
     // If class is provided with dimensions, use it directly
-    let classes = if !props.class.is_empty() && (props.class.contains("w-") || props.class.contains("h-")) {
-        format!("animate-pulse bg-secondary-200 {}", props.class)
-    } else {
-        format!(
-            "animate-pulse bg-secondary-200 {} {} {} {}",
-            props.width, props.height, props.rounded, props.class
-        )
-    };
+    let classes =
+        if !props.class.is_empty() && (props.class.contains("w-") || props.class.contains("h-")) {
+            format!("animate-pulse bg-secondary-200 {}", props.class)
+        } else {
+            format!(
+                "animate-pulse bg-secondary-200 {} {} {} {}",
+                props.width, props.height, props.rounded, props.class
+            )
+        };
 
     rsx! {
         div { class: "{classes}" }
@@ -76,10 +77,7 @@ pub fn SkeletonCard(#[props(default = "".to_string())] class: String) -> Element
 
 /// Skeleton for table rows
 #[component]
-pub fn SkeletonTable(
-    #[props(default = 5)] rows: i32,
-    #[props(default = 4)] cols: i32,
-) -> Element {
+pub fn SkeletonTable(#[props(default = 5)] rows: i32, #[props(default = 4)] cols: i32) -> Element {
     rsx! {
         div { class: "space-y-3",
             for _ in 0..rows {

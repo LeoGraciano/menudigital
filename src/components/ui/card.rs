@@ -22,7 +22,11 @@ pub struct CardProps {
 #[component]
 pub fn Card(props: CardProps) -> Element {
     let base_class = if props.hover { "card-hover" } else { "card" };
-    let cursor_class = if props.onclick.is_some() { "cursor-pointer" } else { "" };
+    let cursor_class = if props.onclick.is_some() {
+        "cursor-pointer"
+    } else {
+        ""
+    };
 
     rsx! {
         div {

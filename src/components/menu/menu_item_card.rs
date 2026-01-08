@@ -2,8 +2,8 @@
 //!
 //! Card component for displaying a menu item in the public cardápio.
 
-use dioxus::prelude::*;
 use crate::shared::MenuItemResponse;
+use dioxus::prelude::*;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct MenuItemCardProps {

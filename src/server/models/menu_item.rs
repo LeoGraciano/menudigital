@@ -333,7 +333,9 @@ impl MenuItem {
 
     /// Verifica se está em promoção
     pub fn is_on_sale(&self) -> bool {
-        self.promotional_price.is_some() && self.promotional_price.unwrap() < self.price
+        self.promotional_price
+            .map(|promo| promo < self.price)
+            .unwrap_or(false)
     }
 
     /// Converte para response com idioma específico

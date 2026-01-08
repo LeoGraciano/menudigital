@@ -3,6 +3,7 @@
 //! Type-safe RPC functions that run on the server.
 
 pub mod auth;
+pub mod kds;
 pub mod menu;
 pub mod orders;
 pub mod tables;

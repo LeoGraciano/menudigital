@@ -11,7 +11,7 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 // Re-export from shared crate
-pub use crate::shared::models::tab::{TabStatus, TabType};
+pub use crate::shared::models::tab::TabType;
 
 // ============================================================================
 // Entities

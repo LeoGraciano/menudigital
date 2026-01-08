@@ -2,8 +2,8 @@
 //!
 //! Displays a table with its status and session information.
 
-use dioxus::prelude::*;
 use crate::shared::models::table::{TableResponse, TableStatus};
+use dioxus::prelude::*;
 
 use super::TableStatusBadge;
 
@@ -35,7 +35,11 @@ pub fn TableCard(props: TableCardProps) -> Element {
     };
 
     let is_clickable = table.status != TableStatus::Inactive;
-    let cursor = if is_clickable { "cursor-pointer" } else { "cursor-not-allowed" };
+    let cursor = if is_clickable {
+        "cursor-pointer"
+    } else {
+        "cursor-not-allowed"
+    };
 
     let table_clone = table.clone();
     let on_click = props.on_click.clone();

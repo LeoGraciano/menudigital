@@ -6,7 +6,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::server::error::{AppError, AppResult};
-use crate::server::models::tag::{CreateTagRequest, Tag, TagInput, UpdateTagRequest, normalize_tag_name};
+use crate::server::models::tag::{
+    CreateTagRequest, Tag, TagInput, UpdateTagRequest, normalize_tag_name,
+};
 use crate::server::repositories::tag_repository;
 
 /// Create a new tag

@@ -17,18 +17,16 @@ pub mod db;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod error;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod middleware;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod models;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod repositories;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod services;
 #[cfg(not(target_arch = "wasm32"))]
-pub mod middleware;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod websocket;
+pub mod session;
 
 // Re-export for convenience
-#[cfg(not(target_arch = "wasm32"))]
-pub use error::{AppError, AppResult};
 #[cfg(not(target_arch = "wasm32"))]
 pub use db::{get_pool, init_pool};

@@ -2,8 +2,8 @@
 //!
 //! Header for the public menu page with restaurant info.
 
-use dioxus::prelude::*;
 use crate::shared::TenantPublicResponse;
+use dioxus::prelude::*;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct MenuHeaderProps {

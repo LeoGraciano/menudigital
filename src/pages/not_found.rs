@@ -1,7 +1,7 @@
 //! 404 Not Found Page
 
-use dioxus::prelude::*;
 use crate::router::Route;
+use dioxus::prelude::*;
 
 #[component]
 pub fn NotFound(route: Vec<String>) -> Element {

@@ -110,83 +110,133 @@ impl TabRepository {
     }
 
     /// List tabs by unit with filters
+    /// Uses parameterized queries to prevent SQL injection
     pub async fn list_by_unit(
         pool: &PgPool,
         unit_id: Uuid,
         tenant_id: Uuid,
         filter: &TabFilter,
     ) -> Result<Vec<Tab>, sqlx::Error> {
-        let limit = filter.limit.unwrap_or(50);
-        let offset = filter.offset.unwrap_or(0);
+        let limit = filter.limit.unwrap_or(50) as i64;
+        let offset = filter.offset.unwrap_or(0) as i64;
 
-        let mut query = String::from(
-            r#"
-            SELECT * FROM tabs
-            WHERE unit_id = $1 AND tenant_id = $2
-            "#,
+        // Build query dynamically with proper parameter counting
+        let mut conditions = vec!["unit_id = $1".to_string(), "tenant_id = $2".to_string()];
+        let mut param_count = 2;
+
+        if filter.status.is_some() {
+            param_count += 1;
+            conditions.push(format!("status = ${}", param_count));
+        }
+
+        if filter.tab_type.is_some() {
+            param_count += 1;
+            conditions.push(format!("type = ${}", param_count));
+        }
+
+        if filter.table_id.is_some() {
+            param_count += 1;
+            conditions.push(format!("current_table_id = ${}", param_count));
+        }
+
+        if filter.session_id.is_some() {
+            param_count += 1;
+            conditions.push(format!("session_id = ${}", param_count));
+        }
+
+        let limit_param = param_count + 1;
+        let offset_param = param_count + 2;
+
+        let query = format!(
+            "SELECT * FROM tabs WHERE {} ORDER BY opened_at DESC LIMIT ${} OFFSET ${}",
+            conditions.join(" AND "),
+            limit_param,
+            offset_param
         );
 
+        let mut sql_query = sqlx::query_as::<_, Tab>(&query)
+            .bind(unit_id)
+            .bind(tenant_id);
+
         if let Some(ref status) = filter.status {
-            query.push_str(&format!(" AND status = '{}'", status));
+            sql_query = sql_query.bind(status);
         }
 
         if let Some(ref tab_type) = filter.tab_type {
-            query.push_str(&format!(" AND type = '{}'", tab_type));
+            sql_query = sql_query.bind(tab_type);
         }
 
         if let Some(table_id) = filter.table_id {
-            query.push_str(&format!(" AND current_table_id = '{}'", table_id));
+            sql_query = sql_query.bind(table_id);
         }
 
         if let Some(session_id) = filter.session_id {
-            query.push_str(&format!(" AND session_id = '{}'", session_id));
+            sql_query = sql_query.bind(session_id);
         }
 
-        query.push_str(" ORDER BY opened_at DESC");
-        query.push_str(&format!(" LIMIT {} OFFSET {}", limit, offset));
+        sql_query = sql_query.bind(limit).bind(offset);
 
-        sqlx::query_as::<_, Tab>(&query)
-            .bind(unit_id)
-            .bind(tenant_id)
-            .fetch_all(pool)
-            .await
+        sql_query.fetch_all(pool).await
     }
 
     /// Count tabs by unit with filters
+    /// Uses parameterized queries to prevent SQL injection
     pub async fn count_by_unit(
         pool: &PgPool,
         unit_id: Uuid,
         tenant_id: Uuid,
         filter: &TabFilter,
     ) -> Result<i64, sqlx::Error> {
-        let mut query = String::from(
-            r#"
-            SELECT COUNT(*) as count FROM tabs
-            WHERE unit_id = $1 AND tenant_id = $2
-            "#,
+        // Build query dynamically with proper parameter counting
+        let mut conditions = vec!["unit_id = $1".to_string(), "tenant_id = $2".to_string()];
+        let mut param_count = 2;
+
+        if filter.status.is_some() {
+            param_count += 1;
+            conditions.push(format!("status = ${}", param_count));
+        }
+
+        if filter.tab_type.is_some() {
+            param_count += 1;
+            conditions.push(format!("type = ${}", param_count));
+        }
+
+        if filter.table_id.is_some() {
+            param_count += 1;
+            conditions.push(format!("current_table_id = ${}", param_count));
+        }
+
+        if filter.session_id.is_some() {
+            param_count += 1;
+            conditions.push(format!("session_id = ${}", param_count));
+        }
+
+        let query = format!(
+            "SELECT COUNT(*) as count FROM tabs WHERE {}",
+            conditions.join(" AND ")
         );
 
+        let mut sql_query = sqlx::query_as::<_, (i64,)>(&query)
+            .bind(unit_id)
+            .bind(tenant_id);
+
         if let Some(ref status) = filter.status {
-            query.push_str(&format!(" AND status = '{}'", status));
+            sql_query = sql_query.bind(status);
         }
 
         if let Some(ref tab_type) = filter.tab_type {
-            query.push_str(&format!(" AND type = '{}'", tab_type));
+            sql_query = sql_query.bind(tab_type);
         }
 
         if let Some(table_id) = filter.table_id {
-            query.push_str(&format!(" AND current_table_id = '{}'", table_id));
+            sql_query = sql_query.bind(table_id);
         }
 
         if let Some(session_id) = filter.session_id {
-            query.push_str(&format!(" AND session_id = '{}'", session_id));
+            sql_query = sql_query.bind(session_id);
         }
 
-        let result: (i64,) = sqlx::query_as(&query)
-            .bind(unit_id)
-            .bind(tenant_id)
-            .fetch_one(pool)
-            .await?;
+        let result: (i64,) = sql_query.fetch_one(pool).await?;
 
         Ok(result.0)
     }

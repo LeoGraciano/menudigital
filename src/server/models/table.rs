@@ -26,7 +26,6 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 // Re-export from shared crate
-pub use crate::shared::models::table::TableStatus;
 
 /// Mesa do restaurante
 #[derive(Debug, Clone, Serialize, FromRow)]

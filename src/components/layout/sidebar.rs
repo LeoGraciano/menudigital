@@ -2,8 +2,8 @@
 //!
 //! Desktop navigation sidebar.
 
-use dioxus::prelude::*;
 use crate::router::Route;
+use dioxus::prelude::*;
 
 #[component]
 pub fn Sidebar() -> Element {
@@ -108,7 +108,11 @@ pub fn Sidebar() -> Element {
 fn NavItem(to: Route, icon: &'static str, label: &'static str) -> Element {
     // TODO: Check if current route matches
     let is_active = false;
-    let class = if is_active { "nav-item-active" } else { "nav-item" };
+    let class = if is_active {
+        "nav-item-active"
+    } else {
+        "nav-item"
+    };
 
     rsx! {
         li {

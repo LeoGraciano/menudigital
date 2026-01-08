@@ -2,8 +2,8 @@
 //!
 //! Displays the status of an order with appropriate styling.
 
-use dioxus::prelude::*;
 use crate::shared::models::order::OrderStatus;
+use dioxus::prelude::*;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct OrderStatusBadgeProps {

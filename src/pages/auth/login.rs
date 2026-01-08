@@ -1,10 +1,10 @@
 //! Login Page
 
-use dioxus::prelude::*;
+use crate::components::ui::{Button, ButtonVariant, Input};
 use crate::router::Route;
 use crate::server::functions::auth::login;
 use crate::stores::auth::use_auth;
-use crate::components::ui::{Button, ButtonVariant, Input};
+use dioxus::prelude::*;
 
 #[component]
 pub fn Login() -> Element {

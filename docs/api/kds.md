@@ -2,11 +2,11 @@
 
 ## Visao Geral
 
-A API de KDS gerencia o painel de exibicao para cozinha e bar, mostrando pedidos em tempo real via WebSocket.
-
-**Base URL:** `/api/v1`
+O KDS gerencia o painel de exibicao para cozinha e bar, mostrando pedidos via Server Functions com polling.
 
 **Autenticacao:** JWT via HttpOnly Cookie (obrigatorio)
+
+**Atualizado:** 07/01/2026
 
 ---
 
@@ -18,12 +18,6 @@ A API de KDS gerencia o painel de exibicao para cozinha e bar, mostrando pedidos
 |---------|-----------|
 | **kitchen** | Painel da cozinha |
 | **bar** | Painel do bar |
-
-### Estacoes KDS
-
-Estacoes sao configuradas por unidade e podem filtrar por:
-- **Categorias**: Mostrar apenas itens de categorias especificas
-- **Destino**: kitchen ou bar
 
 ### Configuracao de Tempo (Cascata)
 
@@ -42,276 +36,131 @@ Formato: `Mesa {numero} - {nome}` ou apenas `Mesa {numero}` se sem nome.
 
 ---
 
-## Endpoints REST
+## Server Functions
 
-### Gerenciamento de Estacoes KDS
+### get_kds_orders
 
-#### Listar Estacoes
+Lista pedidos ativos para o painel KDS.
 
-```
-GET /api/v1/units/:unit_id/kds/stations
-```
-
-**Permissoes:** `admin`, `manager`, `kitchen`, `bar`
-
-**Response (200 OK):**
-```json
-[
-  {
-    "id": "550e8400-...",
-    "unit_id": "...",
-    "name": "Cozinha Principal",
-    "destination": "kitchen",
-    "category_ids": ["...", "..."],
-    "is_active": true,
-    "created_at": "2024-12-28T20:00:00Z",
-    "updated_at": "2024-12-28T20:00:00Z"
-  }
-]
+```rust
+#[server]
+pub async fn get_kds_orders(
+    destination: Option<String>,
+) -> Result<KdsOrdersResponse, ServerFnError>
 ```
 
-#### Criar Estacao
+**Parametros:**
+| Parametro | Tipo | Descricao |
+|-----------|------|-----------|
+| destination | Option<String> | "kitchen", "bar" ou None (todos) |
 
-```
-POST /api/v1/units/:unit_id/kds/stations
-```
+**Response:**
+```rust
+pub struct KdsOrdersResponse {
+    pub orders: Vec<KdsOrderResponse>,
+    pub summary: KdsSummary,
+}
 
-**Permissoes:** `admin`, `manager`
+pub struct KdsOrderResponse {
+    pub id: Uuid,
+    pub order_number: i32,
+    pub status: OrderStatus,
+    pub customer_reference: String,
+    pub elapsed_minutes: i64,
+    pub time_status: TimeStatus,
+    pub notes: Option<String>,
+    pub items: Vec<KdsOrderItemGroup>,
+    pub created_at: DateTime<Utc>,
+}
 
-**Request Body:**
-```json
-{
-  "name": "Cozinha Principal",
-  "destination": "kitchen",
-  "category_ids": ["uuid-categoria-1", "uuid-categoria-2"]
+pub struct KdsOrderItemGroup {
+    pub menu_item_id: Uuid,
+    pub menu_item_name: String,
+    pub total_quantity: i32,
+    pub color_index: u32,
+    pub destination: ItemDestination,
+    pub items: Vec<KdsOrderItem>,
+}
+
+pub struct KdsOrderItem {
+    pub id: Uuid,
+    pub quantity: i32,
+    pub notes: Option<String>,
+    pub status: OrderItemStatus,
+}
+
+pub struct KdsSummary {
+    pub total_confirmed: i32,
+    pub total_preparing: i32,
+    pub oldest_minutes: i64,
 }
 ```
 
-**Response (201 Created):**
-```json
-{
-  "id": "550e8400-...",
-  "unit_id": "...",
-  "name": "Cozinha Principal",
-  "destination": "kitchen",
-  "category_ids": ["...", "..."],
-  "is_active": true,
-  "created_at": "2024-12-28T20:00:00Z",
-  "updated_at": "2024-12-28T20:00:00Z"
-}
-```
-
-#### Atualizar Estacao
-
-```
-PATCH /api/v1/kds/stations/:id
-```
-
-**Permissoes:** `admin`, `manager`
-
-**Request Body:**
-```json
-{
-  "name": "Cozinha Quente",
-  "is_active": true
-}
-```
-
-#### Deletar Estacao
-
-```
-DELETE /api/v1/kds/stations/:id
-```
-
-**Permissoes:** `admin`, `manager`
-
-**Response:** 204 No Content
-
----
-
-### Visualizacao KDS (Painel Cozinha)
-
-#### Listar Pedidos para Estacao
-
-Lista pedidos ativos para uma estacao KDS especifica.
-
-```
-GET /api/v1/kds/stations/:id/orders
-```
-
-**Permissoes:** `admin`, `manager`, `kitchen`, `bar`
-
-**Response (200 OK):**
-```json
-{
-  "orders": [
-    {
-      "id": "550e8400-...",
-      "order_number": 42,
-      "status": "preparing",
-      "customer_reference": "Mesa 05 - Joao",
-      "elapsed_minutes": 12,
-      "time_status": "warning",
-      "notes": "Cliente vegetariano",
-      "items": [
-        {
-          "menu_item_id": "...",
-          "menu_item_name": "Picanha 400g",
-          "total_quantity": 3,
-          "color_index": 0,
-          "items": [
-            { 
-              "id": "...", 
-              "quantity": 2, 
-              "notes": "Mal passado",
-              "status": "preparing"
-            },
-            { 
-              "id": "...", 
-              "quantity": 1, 
-              "notes": null,
-              "status": "preparing"
-            }
-          ]
-        },
-        {
-          "menu_item_id": "...",
-          "menu_item_name": "Arroz",
-          "total_quantity": 2,
-          "color_index": 1,
-          "items": [
-            { "id": "...", "quantity": 2, "notes": null, "status": "pending" }
-          ]
-        }
-      ],
-      "created_at": "2024-12-28T20:15:00Z"
-    }
-  ],
-  "summary": {
-    "total_confirmed": 5,
-    "total_preparing": 3,
-    "oldest_minutes": 18
-  }
-}
-```
-
-**Campos Importantes:**
-
-| Campo | Descricao |
-|-------|-----------|
-| `elapsed_minutes` | Minutos desde a criacao do pedido |
-| `time_status` | `ok`, `warning`, ou `critical` |
-| `color_index` | Indice para cor do item (preparo em lote) |
-| `customer_reference` | "Mesa X - Nome" ou "Mesa X" |
-
----
-
-### Visualizacao Cumim/Garcom
-
-#### Listar Pedidos Prontos (Expedicao)
-
-Lista pedidos prontos agrupados por mesa/cliente.
-
-```
-GET /api/v1/units/:unit_id/kds/expedition/orders
-```
-
-**Permissoes:** `admin`, `manager`, `kitchen`, `bar`, `waiter`
-
-**Response (200 OK):**
-```json
-{
-  "groups": [
-    {
-      "table_number": "05",
-      "customer_name": "Joao",
-      "customer_reference": "Mesa 05 - Joao",
-      "elapsed_minutes": 5,
-      "orders": [
-        {
-          "id": "...",
-          "order_number": 42,
-          "items": [
-            { "name": "Picanha 400g", "quantity": 2 },
-            { "name": "Arroz", "quantity": 2 }
-          ]
-        }
-      ]
-    },
-    {
-      "table_number": "12",
-      "customer_name": "Ana",
-      "customer_reference": "Mesa 12 - Ana",
-      "elapsed_minutes": 8,
-      "orders": [
-        {
-          "id": "...",
-          "order_number": 45,
-          "items": [
-            { "name": "Sobremesa", "quantity": 1 }
-          ]
-        }
-      ]
-    }
-  ],
-  "total_ready": 2
+**Exemplo de uso:**
+```rust
+let kds_data = get_kds_orders(Some("kitchen".to_string())).await?;
+for order in kds_data.orders {
+    println!("{}: {}", order.order_number, order.customer_reference);
 }
 ```
 
 ---
 
-### Configuracao de Tempo
+### get_expedition_orders
 
-#### Obter Configuracao KDS
+Lista pedidos prontos agrupados por mesa/cliente (para cumim/garcom).
 
-Retorna configuracao de tempo com fonte (unit ou tenant).
-
+```rust
+#[server]
+pub async fn get_expedition_orders() -> Result<ExpeditionResponse, ServerFnError>
 ```
-GET /api/v1/units/:unit_id/kds/config
-```
 
-**Permissoes:** `admin`, `manager`
-
-**Response (200 OK):**
-```json
-{
-  "warning_minutes": 15,
-  "critical_minutes": 25,
-  "source": "tenant"
+**Response:**
+```rust
+pub struct ExpeditionResponse {
+    pub groups: Vec<ExpeditionGroup>,
+    pub total_ready: i32,
 }
-```
 
-Ou se a unit tiver configuracao propria:
+pub struct ExpeditionGroup {
+    pub table_number: Option<i32>,
+    pub table_name: Option<String>,
+    pub customer_reference: String,
+    pub oldest_ready_minutes: i64,
+    pub orders: Vec<ExpeditionOrder>,
+    pub total_items: i32,
+}
 
-```json
-{
-  "warning_minutes": 10,
-  "critical_minutes": 20,
-  "source": "unit"
+pub struct ExpeditionOrder {
+    pub id: Uuid,
+    pub order_number: i32,
+    pub ready_since_minutes: i64,
+    pub items_summary: String,
+    pub ready_at: DateTime<Utc>,
 }
 ```
 
 ---
 
-### Acoes KDS
+### update_order_status
 
-#### Atualizar Status do Pedido
+Atualiza status de um pedido (suporta reversao).
 
-Atualiza status de um pedido via KDS (suporta reversao).
-
+```rust
+#[server]
+pub async fn update_order_status(
+    order_id: String,
+    new_status: String,
+    reason: Option<String>,
+) -> Result<(), ServerFnError>
 ```
-PATCH /api/v1/kds/orders/:id/status
-```
 
-**Permissoes:** `admin`, `manager`, `kitchen`, `bar`
-
-**Request Body:**
-```json
-{
-  "status": "preparing",
-  "reason": "Corrigindo status acidental"
-}
-```
+**Parametros:**
+| Parametro | Tipo | Descricao |
+|-----------|------|-----------|
+| order_id | String | UUID do pedido |
+| new_status | String | Novo status |
+| reason | Option<String> | Motivo (para reversao) |
 
 **Transicoes Permitidas:**
 - `confirmed` -> `preparing` (iniciar preparo)
@@ -319,252 +168,96 @@ PATCH /api/v1/kds/orders/:id/status
 - `ready` -> `preparing` (reversao - erro acidental)
 - `ready` -> `delivered` (marcar entregue)
 
-**Response (200 OK):**
-```json
-{
-  "id": "...",
-  "status": "preparing",
-  "updated_at": "2024-12-28T20:20:00Z"
-}
-```
+---
 
-#### Atualizar Status de Item
+### update_item_status
 
 Atualiza status de um item especifico.
 
-```
-PATCH /api/v1/kds/order-items/:id/status
-```
-
-**Permissoes:** `admin`, `manager`, `kitchen`, `bar`
-
-**Request Body:**
-```json
-{
-  "status": "ready"
-}
+```rust
+#[server]
+pub async fn update_item_status(
+    item_id: String,
+    new_status: String,
+) -> Result<ItemStatusResponse, ServerFnError>
 ```
 
-**Response (200 OK):**
-```json
-{
-  "id": "...",
-  "status": "ready",
-  "order_id": "...",
-  "all_items_ready": false,
-  "ready_count": 2,
-  "total_count": 3
+**Response:**
+```rust
+pub struct ItemStatusResponse {
+    pub id: Uuid,
+    pub status: OrderItemStatus,
+    pub order_id: Uuid,
+    pub all_items_ready: bool,
+    pub ready_count: i32,
+    pub total_count: i32,
 }
 ```
 
 ---
 
-### Print Jobs
+### get_kds_config
 
-#### Listar Trabalhos de Impressao
+Retorna configuracao de tempo com fonte (unit ou tenant).
 
-```
-GET /api/v1/units/:unit_id/kds/print-jobs
-```
-
-**Query Parameters:**
-| Parametro | Tipo | Default | Descricao |
-|-----------|------|---------|-----------|
-| status | string | pending | Filtrar por status |
-| printer_id | uuid | - | Filtrar por impressora |
-
-#### Criar Trabalho de Impressao
-
-```
-POST /api/v1/units/:unit_id/kds/print-jobs
+```rust
+#[server]
+pub async fn get_kds_config() -> Result<KdsConfigResponse, ServerFnError>
 ```
 
-**Request Body:**
-```json
-{
-  "station_id": "...",
-  "order_id": "...",
-  "printer_name": "Cozinha-01",
-  "content": "..."
-}
-```
-
-#### Atualizar Status do Print Job
-
-```
-PATCH /api/v1/kds/print-jobs/:id
-```
-
-**Request Body:**
-```json
-{
-  "status": "printed"
+**Response:**
+```rust
+pub struct KdsConfigResponse {
+    pub warning_minutes: i32,
+    pub critical_minutes: i32,
+    pub source: ConfigSource,  // Unit ou Tenant
 }
 ```
 
 ---
 
-## WebSocket
+## Polling Pattern
 
-### Conexao
+O KDS usa polling (requisicoes periodicas) para manter os dados atualizados:
 
-```
-WebSocket: /ws/kds/:unit_id?token=JWT_TOKEN
-```
-
-**Parametros:**
-| Parametro | Tipo | Descricao |
-|-----------|------|-----------|
-| unit_id | UUID | ID da unidade |
-| token | string | JWT token (query param) |
-
-**Exemplo de Conexao:**
-```javascript
-const ws = new WebSocket(
-  'wss://api.example.com/ws/kds/unit-id?token=JWT_TOKEN'
-);
-```
-
----
-
-### Eventos Server -> Client
-
-#### Novo Pedido
-
-```json
-{
-  "type": "order:new",
-  "order_id": "550e8400-...",
-  "order_number": 42,
-  "tab_id": "...",
-  "status": "confirmed",
-  "items": [
-    {
-      "id": "...",
-      "menu_item_name": "Picanha 400g",
-      "quantity": 2,
-      "notes": "Mal passado"
+```rust
+#[component]
+pub fn KdsKitchenPanel() -> Element {
+    let orders = use_signal(Vec::new);
+    
+    use_effect(move || {
+        spawn(async move {
+            loop {
+                if let Ok(data) = get_kds_orders(Some("kitchen".to_string())).await {
+                    orders.set(data.orders);
+                }
+                // Polling a cada 3 segundos
+                tokio::time::sleep(Duration::from_secs(3)).await;
+            }
+        });
+    });
+    
+    rsx! {
+        div { class: "grid grid-cols-3 gap-4",
+            for order in orders() {
+                KdsOrderCard { order }
+            }
+        }
     }
-  ]
 }
 ```
 
-#### Status do Pedido Alterado
+### Por que Polling?
 
-```json
-{
-  "type": "order:status_changed",
-  "order_id": "550e8400-...",
-  "old_status": "confirmed",
-  "new_status": "preparing"
-}
-```
+| Aspecto | Polling | WebSocket |
+|---------|---------|-----------|
+| Simplicidade | ✅ Simples | ❌ Complexo |
+| Robustez | ✅ Stateless | ❌ Reconexoes |
+| Recursos | ⚠️ Mais requests | ✅ Menos requests |
+| Latencia | 0-3s | < 100ms |
+| Para KDS | ✅ Adequado | Desnecessario |
 
-#### Pedido Cancelado
-
-```json
-{
-  "type": "order:cancelled",
-  "order_id": "550e8400-...",
-  "reason": "Cliente desistiu"
-}
-```
-
-#### Status do Item Alterado
-
-```json
-{
-  "type": "item:status_changed",
-  "order_id": "550e8400-...",
-  "item_id": "...",
-  "old_status": "preparing",
-  "new_status": "ready"
-}
-```
-
-#### Configuracao Atualizada
-
-```json
-{
-  "type": "config:updated",
-  "warning_minutes": 10,
-  "critical_minutes": 20
-}
-```
-
-#### Pong (resposta a Ping)
-
-```json
-{
-  "type": "pong"
-}
-```
-
-#### Erro
-
-```json
-{
-  "type": "error",
-  "message": "Pedido nao encontrado"
-}
-```
-
----
-
-### Eventos Client -> Server
-
-#### Ping (keep-alive)
-
-```json
-{
-  "type": "ping"
-}
-```
-
-#### Iniciar Preparo
-
-```json
-{
-  "type": "order:start_prep",
-  "order_id": "550e8400-..."
-}
-```
-
-#### Marcar Pedido Pronto
-
-```json
-{
-  "type": "order:mark_ready",
-  "order_id": "550e8400-..."
-}
-```
-
-#### Voltar para Preparo (Reversao)
-
-```json
-{
-  "type": "order:back_to_prep",
-  "order_id": "550e8400-..."
-}
-```
-
-#### Marcar Pedido Entregue
-
-```json
-{
-  "type": "order:delivered",
-  "order_id": "550e8400-..."
-}
-```
-
-#### Marcar Item Pronto
-
-```json
-{
-  "type": "item:mark_ready",
-  "item_id": "550e8400-..."
-}
-```
+Para KDS, um intervalo de 3 segundos e mais que suficiente.
 
 ---
 
@@ -617,16 +310,6 @@ const ws = new WebSocket(
 | | [ENTREGUE]                                 |    |
 | +--------------------------------------------+    |
 |                                                   |
-| +--------------------------------------------+    |
-| | MESA 12 - Ana                       [!!!]  |    |
-| | Pronto ha 8 min                            |    |
-| |                                            |    |
-| | Pedido #45:                                |    |
-| | - 1x Sobremesa                             |    |
-| |                                            |    |
-| | [ENTREGUE]                                 |    |
-| +--------------------------------------------+    |
-|                                                   |
 +--------------------------------------------------+
 | Total Prontos: 2                                  |
 +--------------------------------------------------+
@@ -664,220 +347,176 @@ const ws = new WebSocket(
 O `color_index` e calculado automaticamente via hash do `menu_item_id`.
 Itens iguais sempre terao o mesmo indice de cor, facilitando identificacao visual para preparo em lote.
 
-Frontend mapeia para paleta de cores:
-```javascript
-const COLORS = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7', '#DDA0DD'];
-const itemColor = COLORS[item.color_index % COLORS.length];
-```
-
----
-
-## Modelo de Dados
-
-### KdsOrderResponse
-
-```typescript
-interface KdsOrderResponse {
-  id: string;
-  order_number: number;
-  status: OrderStatus;
-  customer_reference: string;  // "Mesa 05 - Joao"
-  elapsed_minutes: number;
-  time_status: 'ok' | 'warning' | 'critical';
-  notes?: string;
-  items: KdsOrderItemGroup[];
-  created_at: string;
-}
-
-interface KdsOrderItemGroup {
-  menu_item_id: string;
-  menu_item_name: string;
-  total_quantity: number;
-  color_index: number;
-  items: KdsOrderItemDetail[];
-}
-
-interface KdsOrderItemDetail {
-  id: string;
-  quantity: number;
-  notes?: string;
-  status: OrderItemStatus;
-}
-```
-
-### ExpeditionGroupResponse
-
-```typescript
-interface ExpeditionGroupResponse {
-  table_number: string;
-  customer_name?: string;
-  customer_reference: string;
-  elapsed_minutes: number;
-  orders: ExpeditionOrder[];
-}
-
-interface ExpeditionOrder {
-  id: string;
-  order_number: number;
-  items: ExpeditionItem[];
-}
-
-interface ExpeditionItem {
-  name: string;
-  quantity: number;
-}
-```
-
-### KdsConfigResponse
-
-```typescript
-interface KdsConfigResponse {
-  warning_minutes: number;
-  critical_minutes: number;
-  source: 'unit' | 'tenant';
-}
+```rust
+const COLOR_PALETTE: [&str; 8] = [
+    "#FF6B6B", // 0 - Vermelho
+    "#4ECDC4", // 1 - Teal
+    "#45B7D1", // 2 - Azul
+    "#96CEB4", // 3 - Verde
+    "#FFEAA7", // 4 - Amarelo
+    "#DDA0DD", // 5 - Lilas
+    "#98D8C8", // 6 - Menta
+    "#F7DC6F", // 7 - Dourado
+];
 ```
 
 ---
 
 ## Exemplos de Uso
 
-### JavaScript - Conexao WebSocket Completa
+### Componente KDS Completo
 
-```javascript
-class KdsWebSocket {
-  constructor(unitId, token) {
-    this.unitId = unitId;
-    this.token = token;
-    this.ws = null;
-    this.reconnectAttempts = 0;
-  }
-
-  connect() {
-    this.ws = new WebSocket(
-      `wss://api.example.com/ws/kds/${this.unitId}?token=${this.token}`
-    );
-
-    this.ws.onopen = () => {
-      console.log('Connected to KDS');
-      this.reconnectAttempts = 0;
-      this.startPingInterval();
-    };
-
-    this.ws.onmessage = (event) => {
-      const message = JSON.parse(event.data);
-      this.handleMessage(message);
-    };
-
-    this.ws.onclose = () => {
-      console.log('Disconnected from KDS');
-      this.scheduleReconnect();
-    };
-
-    this.ws.onerror = (error) => {
-      console.error('WebSocket error:', error);
-    };
-  }
-
-  handleMessage(message) {
-    switch (message.type) {
-      case 'order:new':
-        this.addOrderToDisplay(message);
-        this.playNotificationSound();
-        break;
-      case 'order:status_changed':
-        this.updateOrderStatus(message);
-        break;
-      case 'order:cancelled':
-        this.removeOrder(message.order_id);
-        break;
-      case 'item:status_changed':
-        this.updateItemStatus(message);
-        break;
-      case 'pong':
-        // Keep-alive response
-        break;
-      case 'error':
-        console.error('KDS error:', message.message);
-        break;
+```rust
+#[component]
+pub fn KdsKitchenPanel() -> Element {
+    let orders = use_signal(Vec::new);
+    let summary = use_signal(KdsSummary::default);
+    let loading = use_signal(|| true);
+    let error = use_signal(|| None::<String>);
+    
+    // Polling
+    use_effect(move || {
+        spawn(async move {
+            loop {
+                match get_kds_orders(Some("kitchen".to_string())).await {
+                    Ok(data) => {
+                        orders.set(data.orders);
+                        summary.set(data.summary);
+                        error.set(None);
+                    }
+                    Err(e) => {
+                        error.set(Some(e.to_string()));
+                    }
+                }
+                loading.set(false);
+                tokio::time::sleep(Duration::from_secs(3)).await;
+            }
+        });
+    });
+    
+    rsx! {
+        div { class: "h-screen flex flex-col",
+            // Header
+            header { class: "bg-gray-800 text-white p-4",
+                h1 { "KDS Cozinha" }
+                div { class: "flex gap-4 text-sm",
+                    span { "Confirmados: {summary().total_confirmed}" }
+                    span { "Preparando: {summary().total_preparing}" }
+                    span { "Mais antigo: {summary().oldest_minutes}min" }
+                }
+            }
+            
+            // Content
+            main { class: "flex-1 p-4 overflow-auto",
+                if loading() {
+                    LoadingSkeleton {}
+                } else if let Some(err) = error() {
+                    ErrorMessage { message: err }
+                } else {
+                    div { class: "grid grid-cols-3 gap-4",
+                        for order in orders() {
+                            KdsOrderCard { 
+                                order,
+                                on_start_prep: move |id| {
+                                    spawn(async move {
+                                        let _ = update_order_status(
+                                            id, 
+                                            "preparing".to_string(),
+                                            None
+                                        ).await;
+                                    });
+                                },
+                                on_mark_ready: move |id| {
+                                    spawn(async move {
+                                        let _ = update_order_status(
+                                            id, 
+                                            "ready".to_string(),
+                                            None
+                                        ).await;
+                                    });
+                                },
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
-  }
+}
+```
 
-  // Acoes
-  startPrep(orderId) {
-    this.send({ type: 'order:start_prep', order_id: orderId });
-  }
+### Card de Pedido
 
-  markReady(orderId) {
-    this.send({ type: 'order:mark_ready', order_id: orderId });
-  }
-
-  backToPrep(orderId) {
-    this.send({ type: 'order:back_to_prep', order_id: orderId });
-  }
-
-  markDelivered(orderId) {
-    this.send({ type: 'order:delivered', order_id: orderId });
-  }
-
-  markItemReady(itemId) {
-    this.send({ type: 'item:mark_ready', item_id: itemId });
-  }
-
-  send(message) {
-    if (this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(message));
+```rust
+#[component]
+fn KdsOrderCard(
+    order: KdsOrderResponse,
+    on_start_prep: EventHandler<String>,
+    on_mark_ready: EventHandler<String>,
+) -> Element {
+    let time_class = match order.time_status {
+        TimeStatus::Ok => "bg-green-100 border-green-500",
+        TimeStatus::Warning => "bg-yellow-100 border-yellow-500",
+        TimeStatus::Critical => "bg-red-100 border-red-500 animate-pulse",
+    };
+    
+    rsx! {
+        div { class: "border-2 rounded-lg p-4 {time_class}",
+            // Header
+            div { class: "flex justify-between items-center mb-2",
+                h3 { class: "font-bold", "#{order.order_number}" }
+                span { class: "text-sm", "{order.elapsed_minutes}min" }
+            }
+            
+            // Customer reference
+            p { class: "text-gray-600 mb-2", "{order.customer_reference}" }
+            
+            // Items
+            for group in &order.items {
+                div { class: "mb-2 pl-2 border-l-4",
+                    style: "border-color: {get_color(group.color_index)}",
+                    span { class: "font-medium",
+                        "{group.total_quantity}x {group.menu_item_name}"
+                    }
+                    for item in &group.items {
+                        if let Some(notes) = &item.notes {
+                            p { class: "text-sm text-gray-500 ml-2", "{notes}" }
+                        }
+                    }
+                }
+            }
+            
+            // Actions
+            div { class: "mt-4",
+                match order.status {
+                    OrderStatus::Confirmed => rsx! {
+                        button {
+                            class: "w-full bg-blue-500 text-white py-2 rounded",
+                            onclick: move |_| on_start_prep.call(order.id.to_string()),
+                            "INICIAR"
+                        }
+                    },
+                    OrderStatus::Preparing => rsx! {
+                        button {
+                            class: "w-full bg-green-500 text-white py-2 rounded",
+                            onclick: move |_| on_mark_ready.call(order.id.to_string()),
+                            "PRONTO"
+                        }
+                    },
+                    _ => rsx! { div {} }
+                }
+            }
+        }
     }
-  }
-
-  startPingInterval() {
-    setInterval(() => {
-      this.send({ type: 'ping' });
-    }, 30000);
-  }
-
-  scheduleReconnect() {
-    const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 30000);
-    this.reconnectAttempts++;
-    setTimeout(() => this.connect(), delay);
-  }
 }
 
-// Uso
-const kds = new KdsWebSocket('unit-uuid', 'jwt-token');
-kds.connect();
-```
-
-### cURL - Listar Pedidos da Estacao
-
-```bash
-curl -X GET "http://localhost:3001/api/v1/kds/stations/:station_id/orders" \
-  --cookie "access_token=<JWT_TOKEN>"
-```
-
-### cURL - Atualizar Status do Pedido
-
-```bash
-curl -X PATCH "http://localhost:3001/api/v1/kds/orders/:order_id/status" \
-  --cookie "access_token=<JWT_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"status": "preparing"}'
-```
-
-### cURL - Reverter Pedido (Ready -> Preparing)
-
-```bash
-curl -X PATCH "http://localhost:3001/api/v1/kds/orders/:order_id/status" \
-  --cookie "access_token=<JWT_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"status": "preparing", "reason": "Erro acidental"}'
-```
-
-### cURL - Obter Configuracao KDS
-
-```bash
-curl -X GET "http://localhost:3001/api/v1/units/:unit_id/kds/config" \
-  --cookie "access_token=<JWT_TOKEN>"
+fn get_color(index: u32) -> &'static str {
+    const COLORS: [&str; 8] = [
+        "#FF6B6B", "#4ECDC4", "#45B7D1", "#96CEB4",
+        "#FFEAA7", "#DDA0DD", "#98D8C8", "#F7DC6F",
+    ];
+    COLORS[(index as usize) % COLORS.len()]
+}
 ```
 
 ---
@@ -887,5 +526,3 @@ curl -X GET "http://localhost:3001/api/v1/units/:unit_id/kds/config" \
 - [Arquitetura KDS](../kds-architecture.md) - Documentacao tecnica detalhada
 - [PRD - Product Requirements Document](../PRD.md)
 - [Fluxos de Sessoes, Comandas e Pedidos](../flows/sessions-tabs-orders.md)
-- [API de Orders](./orders.md)
-- [API de Tabs](./tabs.md)

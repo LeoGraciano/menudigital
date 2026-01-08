@@ -142,3 +142,109 @@ pub fn verify_password(password: &str, hash: &str) -> AppResult<()> {
 
     Ok(())
 }
+
+// ============================================================================
+// Tests
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    mod password_hashing {
+        use super::*;
+
+        #[test]
+        fn test_hash_password_produces_valid_hash() {
+            let password = "SecurePassword123!";
+            let hash = hash_password(password).unwrap();
+
+            // Hash should be non-empty
+            assert!(!hash.is_empty());
+
+            // Hash should start with Argon2 identifier
+            assert!(hash.starts_with("$argon2"));
+        }
+
+        #[test]
+        fn test_hash_password_produces_different_hashes() {
+            let password = "SamePassword123!";
+
+            let hash1 = hash_password(password).unwrap();
+            let hash2 = hash_password(password).unwrap();
+
+            // Same password should produce different hashes (due to random salt)
+            assert_ne!(hash1, hash2);
+        }
+
+        #[test]
+        fn test_verify_password_correct() {
+            let password = "CorrectPassword123!";
+            let hash = hash_password(password).unwrap();
+
+            let result = verify_password(password, &hash);
+            assert!(result.is_ok());
+        }
+
+        #[test]
+        fn test_verify_password_incorrect() {
+            let password = "CorrectPassword123!";
+            let wrong_password = "WrongPassword456!";
+            let hash = hash_password(password).unwrap();
+
+            let result = verify_password(wrong_password, &hash);
+            assert!(result.is_err());
+        }
+
+        #[test]
+        fn test_verify_password_empty_password() {
+            let password = "SomePassword123!";
+            let hash = hash_password(password).unwrap();
+
+            let result = verify_password("", &hash);
+            assert!(result.is_err());
+        }
+
+        #[test]
+        fn test_hash_empty_password() {
+            // Empty passwords should still hash (validation should be done elsewhere)
+            let hash = hash_password("").unwrap();
+            assert!(!hash.is_empty());
+
+            // And verify should work
+            assert!(verify_password("", &hash).is_ok());
+        }
+
+        #[test]
+        fn test_verify_invalid_hash_format() {
+            let result = verify_password("password", "invalid_hash_format");
+            assert!(result.is_err());
+        }
+
+        #[test]
+        fn test_hash_unicode_password() {
+            let password = "Senha@Segura123!áéíóú中文";
+            let hash = hash_password(password).unwrap();
+
+            assert!(verify_password(password, &hash).is_ok());
+            assert!(verify_password("wrong", &hash).is_err());
+        }
+
+        #[test]
+        fn test_hash_long_password() {
+            // Test with a very long password
+            let password = "a".repeat(1000);
+            let hash = hash_password(&password).unwrap();
+
+            assert!(verify_password(&password, &hash).is_ok());
+        }
+
+        #[test]
+        fn test_hash_special_characters() {
+            let password = r#"!@#$%^&*()_+-=[]{}|;':",.<>?/`~"#;
+            let hash = hash_password(password).unwrap();
+
+            assert!(verify_password(password, &hash).is_ok());
+        }
+    }
+}

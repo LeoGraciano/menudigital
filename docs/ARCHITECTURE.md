@@ -1,7 +1,7 @@
 # Arquitetura do Sistema - Menu Digital
 
-**Versao:** 1.0
-**Data:** 31/12/2024
+**Versao:** 1.1
+**Data:** 07/01/2026
 **Status:** Em Desenvolvimento
 
 ---
@@ -14,7 +14,7 @@ O Menu Digital utiliza uma arquitetura **100% Rust** com Dioxus 0.7 Fullstack, p
 - Binario unico para deploy
 - SSR para paginas publicas (SEO + performance)
 - Server Functions para comunicacao type-safe
-- API REST para apps mobile e integracoes
+- KDS real-time via broadcast channels internos
 
 ---
 
@@ -27,11 +27,11 @@ O Menu Digital utiliza uma arquitetura **100% Rust** com Dioxus 0.7 Fullstack, p
 │                      │                      │                               │
 │   ┌──────────────┐   │   ┌──────────────┐   │   ┌──────────────┐           │
 │   │  Browser     │   │   │  App Android │   │   │  App iOS     │           │
-│   │  (Cliente)   │   │   │  (Func.)     │   │   │  (Func.)     │           │
+│   │  (Cliente)   │   │   │  (Futuro)    │   │   │  (Futuro)    │           │
 │   └──────┬───────┘   │   └──────┬───────┘   │   └──────┬───────┘           │
 │          │           │          │           │          │                    │
-│          │ SSR       │          │ REST      │          │ REST               │
-│          │           │          │           │          │                    │
+│          │ SSR       │          │ Server    │          │ Server             │
+│          │           │          │ Functions │          │ Functions          │
 │   ┌──────────────┐   │   ┌──────────────────┴──────────┴───────┐           │
 │   │  Browser     │   │   │                                      │           │
 │   │  (Backoffice)│   │   │          Dioxus Mobile               │           │
@@ -51,21 +51,15 @@ O Menu Digital utiliza uma arquitetura **100% Rust** com Dioxus 0.7 Fullstack, p
 │           │                    │                    │                        │
 │           ▼                    ▼                    ▼                        │
 │  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐             │
-│  │   SSR Engine    │  │ Server Functions│  │   API REST      │             │
+│  │   SSR Engine    │  │ Server Functions│  │  KDS Broadcast  │             │
 │  │                 │  │                 │  │                 │             │
-│  │ - Cardapio      │  │ - Auth          │  │ - /api/auth/*   │             │
-│  │ - Meta tags     │  │ - Menu          │  │ - /api/menu/*   │             │
-│  │ - Hydration     │  │ - Orders        │  │ - /api/orders/* │             │
-│  │                 │  │ - KDS           │  │ - /api/kds/*    │             │
+│  │ - Cardapio      │  │ - Auth          │  │ - NewOrder      │             │
+│  │ - Meta tags     │  │ - Menu          │  │ - StatusChanged │             │
+│  │ - Hydration     │  │ - Orders        │  │ - ItemReady     │             │
+│  │                 │  │ - Tables        │  │                 │             │
 │  └─────────────────┘  └─────────────────┘  └─────────────────┘             │
 │           │                    │                    │                        │
 │           └────────────────────┼────────────────────┘                        │
-│                                ▼                                             │
-│  ┌────────────────────────────────────────────────────────────────────────┐ │
-│  │                        WebSocket Hub                                    │ │
-│  │                   (KDS real-time por unit_id)                          │ │
-│  └────────────────────────────────────────────────────────────────────────┘ │
-│                                │                                             │
 │                                ▼                                             │
 │  ┌────────────────────────────────────────────────────────────────────────┐ │
 │  │                     Business Logic Layer                                │ │
@@ -76,13 +70,13 @@ O Menu Digital utiliza uma arquitetura **100% Rust** com Dioxus 0.7 Fullstack, p
                                  │
                                  ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                           PostgreSQL 16                                      │
+│                           PostgreSQL 18+                                     │
 │                                                                              │
 │  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐           │
 │  │   Tenants   │ │    Units    │ │    Users    │ │   Tables    │           │
 │  └─────────────┘ └─────────────┘ └─────────────┘ └─────────────┘           │
 │  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐           │
-│  │  Sessions   │ │    Tabs     │ │   Orders    │ │     KDS     │           │
+│  │  Sessions   │ │    Tabs     │ │   Orders    │ │ Order Items │           │
 │  └─────────────┘ └─────────────┘ └─────────────┘ └─────────────┘           │
 │                                                                              │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -199,13 +193,13 @@ pub fn PublicMenu(tenant_slug: String) -> Element {
 **Codigo:**
 ```rust
 // src/server/functions/orders.rs
-#[server(CreateOrder)]
+#[server]
 pub async fn create_order(
     tab_id: String,
     items: Vec<CreateOrderItemInput>,
 ) -> Result<OrderResponse, ServerFnError> {
     // Acesso ao estado do servidor
-    let state = extract::<State<AppState>>().await?;
+    let pool = get_pool();
     let user = extract_authenticated_user().await?;
 
     // Validacoes
@@ -214,14 +208,10 @@ pub async fn create_order(
     }
 
     // Logica de negocio
-    let order = state.order_service
-        .create_order(tab_id, items, user.id)
-        .await?;
+    let order = OrderService::create_order(&pool, tab_id, items, user.id).await?;
 
-    // Emitir evento WebSocket
-    state.kds_hub
-        .broadcast_new_order(&order)
-        .await;
+    // Broadcast evento para paineis KDS (via canal interno)
+    KdsBroadcast::new_order(&order).await;
 
     Ok(order)
 }
@@ -249,93 +239,17 @@ fn NewOrderPage(tab_id: String) -> Element {
 }
 ```
 
-### 3.3 API REST
-
-**Uso:** Apps mobile (Dioxus Mobile) e integracoes externas
-
-**Beneficios:**
-- Padrao universal
-- Suporte offline-first no mobile
-- Integracoes com sistemas terceiros
-
-**Fluxo:**
-```
-┌──────────────┐                    ┌──────────────┐                ┌──────────┐
-│  App Mobile  │                    │    Server    │                │    DB    │
-│   (Dioxus)   │                    │   (Axum)     │                │          │
-└──────────────┘                    └──────────────┘                └──────────┘
-       │                                   │                              │
-       │  POST /api/tabs/:id/orders        │                              │
-       │  Authorization: Bearer <token>    │                              │
-       │  Body: { items: [...] }           │                              │
-       │ ─────────────────────────────────>│                              │
-       │                                   │                              │
-       │                                   │   Validate JWT               │
-       │                                   │   INSERT orders              │
-       │                                   │ ────────────────────────────>│
-       │                                   │                              │
-       │                                   │   Return order               │
-       │                                   │ <────────────────────────────│
-       │                                   │                              │
-       │   200 OK                          │                              │
-       │   { order: {...} }                │                              │
-       │ <─────────────────────────────────│                              │
-       │                                   │                              │
-       │   Atualiza cache local            │                              │
-       │                                   │                              │
-```
-
-**Codigo:**
-```rust
-// src/server/api/routes.rs
-pub fn api_routes(state: AppState) -> Router {
-    Router::new()
-        // Auth
-        .route("/api/auth/login", post(login_handler))
-        .route("/api/auth/refresh", post(refresh_handler))
-
-        // Orders
-        .route("/api/tabs/:tab_id/orders", post(create_order_handler))
-        .route("/api/orders/:id", get(get_order_handler))
-        .route("/api/orders/:id/status", patch(update_order_status))
-
-        // KDS
-        .route("/api/kds/stations/:id/orders", get(list_kds_orders))
-        .route("/api/kds/orders/:id/status", patch(update_kds_status))
-
-        // Middleware de autenticacao
-        .layer(middleware::from_fn_with_state(state.clone(), auth_middleware))
-        .with_state(state)
-}
-
-// Handler REST tradicional
-async fn create_order_handler(
-    State(state): State<AppState>,
-    Path(tab_id): Path<Uuid>,
-    AuthUser(user): AuthUser,
-    Json(input): Json<CreateOrderRequest>,
-) -> Result<Json<OrderResponse>, ApiError> {
-    let order = state.order_service
-        .create_order(tab_id, input.items, user.id)
-        .await?;
-
-    Ok(Json(order))
-}
-```
-
 ---
 
-## 4. Fluxo KDS Real-Time
+## 4. Arquitetura KDS (Kitchen Display System)
+
+O KDS utiliza **polling com Server Functions** para atualizacoes em tempo real. Esta abordagem foi escolhida por sua simplicidade e robustez.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│                                KDS HUB                                        │
-│                         (WebSocket por unit_id)                              │
+│                           KDS - POLLING ARCHITECTURE                          │
 └──────────────────────────────────────────────────────────────────────────────┘
-                                    │
-        ┌───────────────────────────┼───────────────────────────┐
-        │                           │                           │
-        ▼                           ▼                           ▼
+
 ┌───────────────┐           ┌───────────────┐           ┌───────────────┐
 │  Cozinha      │           │     Bar       │           │   Expedicao   │
 │  (kitchen)    │           │    (bar)      │           │  (expedition) │
@@ -356,14 +270,42 @@ async fn create_order_handler(
 │ │ [WARNING] │ │           │               │           │               │
 │ └───────────┘ │           │               │           │               │
 └───────────────┘           └───────────────┘           └───────────────┘
+        │                           │                           │
+        └───────────────────────────┼───────────────────────────┘
+                                    │
+                        ┌───────────▼───────────┐
+                        │   Server Functions    │
+                        │                       │
+                        │  get_kds_orders()     │
+                        │  update_item_status() │
+                        │  update_order_status()│
+                        └───────────────────────┘
+```
 
-Eventos WebSocket:
-─────────────────
-→ server_event::NewOrder { order_id, items, table, destination }
-→ server_event::OrderUpdated { order_id, status, items_changed }
-→ server_event::ItemStatusChanged { item_id, status }
-← client_event::UpdateItemStatus { item_id, new_status }
-← client_event::UpdateOrderStatus { order_id, new_status }
+### Fluxo de Atualizacao KDS
+
+```rust
+// Componente KDS com polling
+#[component]
+pub fn KdsPanel(station: KdsStation) -> Element {
+    let orders = use_signal(Vec::new);
+    
+    // Polling a cada 3 segundos
+    use_effect(move || {
+        spawn(async move {
+            loop {
+                if let Ok(new_orders) = get_kds_orders(station.id).await {
+                    orders.set(new_orders);
+                }
+                tokio::time::sleep(Duration::from_secs(3)).await;
+            }
+        });
+    });
+    
+    rsx! {
+        // Renderizar orders...
+    }
+}
 ```
 
 ### Fluxo de Status
@@ -409,130 +351,98 @@ menudigital/
 │
 ├── Cargo.toml                    # Workspace Rust
 │
-├── shared/                       # Crate: Tipos compartilhados
-│   ├── Cargo.toml
-│   └── src/
-│       ├── lib.rs
-│       ├── models/
-│       │   ├── mod.rs
-│       │   ├── user.rs           # UserRole, UserResponse
-│       │   ├── order.rs          # OrderStatus, OrderResponse
-│       │   ├── menu_item.rs      # MenuItem, ItemDestination
-│       │   ├── table.rs          # TableStatus, TableResponse
-│       │   ├── tab.rs            # TabStatus, TabType
-│       │   ├── session.rs        # SessionStatus
-│       │   └── kds.rs            # TimeStatus, KdsOrderResponse
-│       └── websocket/
-│           ├── mod.rs
-│           └── events.rs         # KdsServerEvent, KdsClientEvent
-│
-├── frontend/                     # Crate: Dioxus Fullstack
-│   ├── Cargo.toml
-│   ├── Dioxus.toml
-│   ├── assets/
-│   │   ├── tailwind.css
-│   │   └── images/
-│   └── src/
-│       ├── main.rs               # Entry point
-│       ├── app.rs                # App component
-│       ├── router.rs             # Rotas tipadas
-│       │
-│       ├── server/               # Codigo server-only (74 arquivos)
-│       │   ├── mod.rs            # Modulo principal
-│       │   ├── db.rs             # Pool de conexoes PostgreSQL
-│       │   ├── error.rs          # AppError, AppResult
-│       │   │
-│       │   ├── config/           # Configuracao
-│       │   │   └── mod.rs        # Config, JwtExpirationConfig
-│       │   │
-│       │   ├── middleware/       # Middleware layer
-│       │   │   ├── mod.rs
-│       │   │   ├── auth.rs       # AuthUser extractor, JWT verification
-│       │   │   ├── permissions.rs # RBAC (15+ metodos)
-│       │   │   ├── tenant.rs     # TenantContext
-│       │   │   └── idempotency.rs # Protecao anti-duplicatas
-│       │   │
-│       │   ├── models/           # DTOs e entidades (22 arquivos)
-│       │   │   ├── mod.rs
-│       │   │   ├── user.rs       # User, LoginRequest
-│       │   │   ├── order.rs      # Order, OrderFilter
-│       │   │   ├── table.rs      # Table, TableFilters
-│       │   │   ├── tab.rs        # Tab, TabFilter
-│       │   │   └── ...           # 18+ outros models
-│       │   │
-│       │   ├── repositories/     # Data Access Layer (20 arquivos)
-│       │   │   ├── mod.rs
-│       │   │   ├── user_repository.rs
-│       │   │   ├── order_repository.rs
-│       │   │   ├── table_repository.rs
-│       │   │   └── ...           # 17+ outros repos
-│       │   │
-│       │   ├── services/         # Business Logic Layer (18 arquivos)
-│       │   │   ├── mod.rs
-│       │   │   ├── auth_service.rs   # Login, password (Argon2)
-│       │   │   ├── jwt_service.rs    # Token management
-│       │   │   ├── order_service.rs
-│       │   │   ├── kds_service.rs
-│       │   │   └── ...               # 14+ outros services
-│       │   │
-│       │   ├── websocket/        # KDS real-time
-│       │   │   ├── mod.rs
-│       │   │   ├── events.rs     # KdsServerEvent, KdsClientEvent
-│       │   │   ├── kds_hub.rs    # Gerenciamento de conexoes
-│       │   │   └── handler.rs    # WebSocket upgrade/processing
-│       │   │
-│       │   └── functions/        # Server Functions (RPC)
-│       │       ├── mod.rs
-│       │       ├── auth.rs       # Login, Logout, RefreshToken
-│       │       ├── menu.rs       # GetPublicCategories, GetPublicMenuItems
-│       │       ├── tables.rs     # GetTables, OpenTableSession
-│       │       └── orders.rs     # GetTabOrders, CreateOrder
-│       │
-│       ├── stores/               # State management (Signals)
-│       │   ├── mod.rs
-│       │   ├── auth.rs
-│       │   ├── menu.rs
-│       │   ├── orders.rs
-│       │   └── kds.rs
-│       │
-│       ├── hooks/                # Custom hooks
-│       │   ├── mod.rs
-│       │   ├── use_auth.rs
-│       │   └── use_websocket.rs
-│       │
-│       ├── components/           # Componentes reutilizaveis
-│       │   ├── mod.rs
-│       │   ├── ui/               # Design system
-│       │   │   ├── button.rs
-│       │   │   ├── card.rs
-│       │   │   ├── badge.rs
-│       │   │   ├── modal.rs
-│       │   │   └── skeleton.rs
-│       │   ├── layout/           # Layouts
-│       │   │   ├── header.rs
-│       │   │   ├── sidebar.rs
-│       │   │   └── authenticated_layout.rs
-│       │   ├── menu/             # Componentes de cardapio
-│       │   ├── orders/           # Componentes de pedidos
-│       │   └── kds/              # Componentes KDS
-│       │
-│       └── pages/                # Paginas/Views
-│           ├── mod.rs
-│           ├── public/           # SSR - Cardapio cliente
-│           │   └── menu.rs
-│           ├── auth/
-│           │   └── login.rs
-│           ├── dashboard/
-│           ├── tables/
-│           ├── orders/
-│           ├── kds/
-│           └── admin/
-│
-├── backend/                      # Crate: Backend legado (referencia)
-│   └── ...
-│
-├── _archive/                     # Codigo antigo (consulta)
-│   └── frontend-nextjs/
+├── src/                          # Dioxus Fullstack (unico binario)
+│   ├── main.rs                   # Entry point
+│   ├── app.rs                    # App component
+│   ├── router.rs                 # Rotas tipadas
+│   │
+│   ├── server/                   # Codigo server-only
+│   │   ├── mod.rs                # Modulo principal
+│   │   ├── db.rs                 # Pool de conexoes PostgreSQL
+│   │   ├── error.rs              # AppError, AppResult
+│   │   │
+│   │   ├── config/               # Configuracao
+│   │   │   └── mod.rs            # Config, JwtExpirationConfig
+│   │   │
+│   │   ├── middleware/           # Middleware layer
+│   │   │   ├── mod.rs
+│   │   │   ├── auth.rs           # AuthUser extractor, JWT verification
+│   │   │   ├── permissions.rs    # RBAC (15+ metodos)
+│   │   │   ├── tenant.rs         # TenantContext
+│   │   │   └── idempotency.rs    # Protecao anti-duplicatas
+│   │   │
+│   │   ├── models/               # DTOs e entidades (17 arquivos)
+│   │   │   ├── mod.rs
+│   │   │   ├── user.rs           # User, LoginRequest
+│   │   │   ├── order.rs          # Order, OrderFilter
+│   │   │   ├── table.rs          # Table, TableFilters
+│   │   │   ├── tab.rs            # Tab, TabFilter
+│   │   │   ├── kds.rs            # KdsEvent, KdsOrderResponse
+│   │   │   └── ...               # outros models
+│   │   │
+│   │   ├── repositories/         # Data Access Layer (16 arquivos)
+│   │   │   ├── mod.rs
+│   │   │   ├── user_repository.rs
+│   │   │   ├── order_repository.rs
+│   │   │   ├── table_repository.rs
+│   │   │   └── ...               # outros repos
+│   │   │
+│   │   ├── services/             # Business Logic Layer (16 arquivos)
+│   │   │   ├── mod.rs
+│   │   │   ├── auth_service.rs   # Login, password (Argon2)
+│   │   │   ├── jwt_service.rs    # Token management
+│   │   │   ├── order_service.rs
+│   │   │   └── ...               # outros services
+│   │   │
+│   │   └── functions/            # Server Functions (RPC)
+│   │       ├── mod.rs
+│   │       ├── auth.rs           # Login, Logout, RefreshToken
+│   │       ├── menu.rs           # GetPublicCategories, GetPublicMenuItems
+│   │       ├── tables.rs         # GetTables, OpenTableSession
+│   │       └── orders.rs         # GetTabOrders, CreateOrder
+│   │
+│   ├── shared/                   # Tipos compartilhados client/server
+│   │   ├── mod.rs
+│   │   └── models/               # DTOs publicos
+│   │
+│   ├── stores/                   # State management (Signals)
+│   │   ├── mod.rs
+│   │   ├── auth.rs
+│   │   ├── menu.rs
+│   │   ├── orders.rs
+│   │   └── kds.rs
+│   │
+│   ├── hooks/                    # Custom hooks
+│   │   ├── mod.rs
+│   │   └── use_auth_guard.rs
+│   │
+│   ├── components/               # Componentes reutilizaveis
+│   │   ├── mod.rs
+│   │   ├── ui/                   # Design system
+│   │   │   ├── button.rs
+│   │   │   ├── card.rs
+│   │   │   ├── badge.rs
+│   │   │   ├── modal.rs
+│   │   │   └── skeleton.rs
+│   │   ├── layout/               # Layouts
+│   │   │   ├── header.rs
+│   │   │   ├── sidebar.rs
+│   │   │   └── authenticated_layout.rs
+│   │   ├── menu/                 # Componentes de cardapio
+│   │   ├── orders/               # Componentes de pedidos
+│   │   └── kds/                  # Componentes KDS
+│   │
+│   └── pages/                    # Paginas/Views
+│       ├── mod.rs
+│       ├── public/               # SSR - Cardapio cliente
+│       │   └── menu.rs
+│       ├── auth/
+│       │   └── login.rs
+│       ├── dashboard/
+│       ├── tables/
+│       ├── orders/
+│       ├── kds/
+│       └── admin/
 │
 └── docs/
     ├── PRD.md
@@ -555,8 +465,8 @@ menudigital/
 │   Cliente    │                    │    Server    │                │    DB    │
 └──────────────┘                    └──────────────┘                └──────────┘
        │                                   │                              │
-       │  POST /api/auth/login             │                              │
-       │  { email, password }              │                              │
+       │  login(email, password)           │                              │
+       │  (Server Function)                │                              │
        │ ─────────────────────────────────>│                              │
        │                                   │                              │
        │                                   │   Verify credentials         │
@@ -579,7 +489,7 @@ menudigital/
 │   Cliente    │                    │    Server    │                │    DB    │
 └──────────────┘                    └──────────────┘                └──────────┘
        │                                   │                              │
-       │  GET /api/orders                  │                              │
+       │  get_orders()                     │                              │
        │  Cookie: auth_token=<JWT>         │                              │
        │ ─────────────────────────────────>│                              │
        │                                   │                              │
@@ -592,8 +502,7 @@ menudigital/
        │                                   │   Return orders              │
        │                                   │ <────────────────────────────│
        │                                   │                              │
-       │   200 OK                          │                              │
-       │   { orders: [...] }               │                              │
+       │   Result<Vec<Order>>              │                              │
        │ <─────────────────────────────────│                              │
 ```
 
@@ -683,8 +592,7 @@ WHERE tenant_id = $1           -- Do JWT
 O Dioxus Fullstack gera um unico binario que serve:
 - Frontend (SSR + hydration)
 - Server Functions
-- API REST
-- WebSocket
+- Assets estaticos
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
@@ -753,16 +661,8 @@ docker-compose up -d
 | Metrica | Target | Estrategia |
 |---------|--------|------------|
 | Tempo de resposta | < 100ms | Server Functions locais |
-| Atualizacao KDS | < 50ms | WebSocket |
+| Atualizacao KDS | < 3s | Polling interval |
 | Bundle size | < 500KB | Code splitting |
-
-### Mobile
-
-| Metrica | Target | Estrategia |
-|---------|--------|------------|
-| Startup time | < 2s | Binario nativo |
-| Offline-first | 100% | Cache local |
-| Sync time | < 1s | Delta updates |
 
 ---
 
@@ -785,7 +685,7 @@ docker-compose up -d
 
 3. Autorizacao
    └── RBAC (Role-Based Access Control)
-   └── Verificacao em cada endpoint
+   └── Verificacao em cada Server Function
    └── Tenant isolation
 
 4. Validacao
@@ -807,5 +707,4 @@ docker-compose up -d
 - [Regras de Desenvolvimento](./DEVELOPMENT_GUIDELINES.md)
 - [Status do Projeto](./STATUS.md)
 - [Fluxos de Sessoes, Comandas e Pedidos](./flows/sessions-tabs-orders.md)
-- [Arquitetura KDS](./kds-architecture.md)
 - [Dioxus Documentation](https://dioxuslabs.com/learn/0.7/)

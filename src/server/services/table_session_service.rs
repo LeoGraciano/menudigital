@@ -13,14 +13,11 @@
 //! - Não pode fechar sessão com tabs abertas
 //! - Transferência atualiza status das mesas
 
-use std::str::FromStr;
-
 use rust_decimal::Decimal;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::server::error::{AppError, AppResult};
-use crate::server::models::table::Table;
 use crate::server::models::table_session::{
     ActiveSessionResponse, CreateSessionRequest, CreateSessionResponse, PaginationInfo,
     SessionDetailInfo, SessionDetailResponse, SessionFilters, SessionListItem, SessionResponse,
@@ -29,7 +26,9 @@ use crate::server::models::table_session::{
     TransferSessionRequest, TransferSessionResponse, TransferredSessionInfo,
     UpdateSessionStatusRequest, UpdateSessionStatusResponse, UserInfo,
 };
-use crate::server::repositories::{table_repository, table_session_repository, tab_repository::TabRepository, user_repository};
+use crate::server::repositories::{
+    tab_repository::TabRepository, table_repository, table_session_repository, user_repository,
+};
 use crate::server::services::validate_unit_belongs_to_tenant;
 
 /// Gera token único para sessão
@@ -229,7 +228,8 @@ pub async fn update_session_status(
 
         if !open_tabs.is_empty() {
             return Err(AppError::Conflict(
-                "Não pode fechar sessão com comandas abertas. Feche todas as comandas primeiro.".to_string()
+                "Não pode fechar sessão com comandas abertas. Feche todas as comandas primeiro."
+                    .to_string(),
             ));
         }
 

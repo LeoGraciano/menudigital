@@ -15,8 +15,6 @@ mod server;
 mod shared;
 mod stores;
 
-use dioxus::prelude::*;
-
 fn main() {
     // Server-side initialization
     #[cfg(not(target_arch = "wasm32"))]
@@ -33,6 +31,7 @@ fn main() {
             .build()
             .unwrap()
             .block_on(async {
+                // Initialize database pool
                 if let Err(e) = server::init_pool().await {
                     tracing::error!("Failed to initialize database: {}", e);
                     std::process::exit(1);

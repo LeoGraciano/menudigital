@@ -2,8 +2,8 @@
 //!
 //! Top navigation bar with user info and actions.
 
-use dioxus::prelude::*;
 use crate::stores::auth::use_auth;
+use dioxus::prelude::*;
 
 #[component]
 pub fn Header(on_menu_click: EventHandler<()>) -> Element {

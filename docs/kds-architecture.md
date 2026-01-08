@@ -2,15 +2,17 @@
 
 Este documento descreve a arquitetura, fluxo de dados e decisões de design do sistema KDS para o Menu Digital.
 
+**Atualizado:** 07/01/2026
+
 ---
 
 ## Visão Geral
 
-O KDS é um sistema de exibição em tempo real para gerenciamento de pedidos na cozinha e expedição. Ele consiste em:
+O KDS é um sistema de exibição para gerenciamento de pedidos na cozinha e expedição. Ele consiste em:
 
 1. **Painel Cozinha** - Lista de pedidos ativos para preparo
 2. **Painel Expedição (Cumim/Garçom)** - Pedidos prontos para entrega
-3. **WebSocket** - Atualizações em tempo real
+3. **Polling com Server Functions** - Atualizações periódicas
 4. **Configuração de Tempo** - Limites configuráveis por unidade/tenant
 
 ---
@@ -19,50 +21,42 @@ O KDS é um sistema de exibição em tempo real para gerenciamento de pedidos na
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│                         FRONTEND (Next.js)                           │
+│                      FRONTEND (Dioxus WASM)                          │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────────────────┐   │
 │  │Painel Cozinha│  │Painel Cumim  │  │   Configurações KDS      │   │
 │  └──────────────┘  └──────────────┘  └──────────────────────────┘   │
 │         │                 │                      │                   │
 │         └────────────────┼──────────────────────┘                   │
 │                          │                                           │
-│                    WebSocket + REST                                  │
+│                   Server Functions                                   │
+│                   (Polling 3s)                                       │
 └─────────────────────────────────────────────────────────────────────┘
                            │
                            ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│                         BACKEND (Rust/Axum)                          │
+│                    BACKEND (Dioxus Fullstack)                        │
 │                                                                      │
 │  ┌─────────────────────────────────────────────────────────────┐    │
-│  │                      WebSocket Hub                           │    │
-│  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐          │    │
-│  │  │ Unit 1 Room │  │ Unit 2 Room │  │ Unit N Room │          │    │
-│  │  │  (clients)  │  │  (clients)  │  │  (clients)  │          │    │
-│  │  └─────────────┘  └─────────────┘  └─────────────┘          │    │
+│  │                   Server Functions                           │    │
+│  │  - get_kds_orders()       - update_item_status()            │    │
+│  │  - get_expedition_orders() - get_kds_config()               │    │
+│  │  - update_order_status()                                     │    │
 │  └─────────────────────────────────────────────────────────────┘    │
 │                          │                                           │
 │  ┌───────────────────────┼──────────────────────────────────────┐   │
-│  │                   KDS Service                                 │   │
-│  │  - get_orders_for_station()   - update_order_status()        │   │
-│  │  - get_expedition_orders()     - broadcast_event()           │   │
-│  │  - get_kds_config()           - calculate_time_status()      │   │
-│  └───────────────────────────────────────────────────────────────┘   │
-│                          │                                           │
-│  ┌───────────────────────┼──────────────────────────────────────┐   │
-│  │               KDS View Repository                             │   │
-│  │  - find_orders_for_station()  - get_time_config()            │   │
-│  │  - find_expedition_orders()   - find_order_items()           │   │
+│  │               Order Service / Repository                     │   │
+│  │  - find_orders_for_kds()   - get_time_config()               │   │
+│  │  - find_expedition_orders() - find_order_items()             │   │
 │  └───────────────────────────────────────────────────────────────┘   │
 │                          │                                           │
 └─────────────────────────────────────────────────────────────────────┘
                            │
                            ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│                         PostgreSQL                                   │
+│                         PostgreSQL 18                                │
 │  ┌──────────┐ ┌──────────┐ ┌─────────────┐ ┌─────────────────────┐  │
-│  │  orders  │ │order_items│ │kds_stations │ │ units / tenants     │  │
-│  └──────────┘ └──────────┘ └─────────────┘ │ (kds_warning/critical│  │
-│                                             └─────────────────────┘  │
+│  │  orders  │ │order_items│ │    units    │ │      tenants        │  │
+│  └──────────┘ └──────────┘ └─────────────┘ └─────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -70,105 +64,123 @@ O KDS é um sistema de exibição em tempo real para gerenciamento de pedidos na
 
 ## Fluxo de Dados
 
-### 1. Carga Inicial (REST)
+### 1. Carga Inicial + Polling
 
-Quando o painel KDS é aberto, o frontend faz requisições REST para carregar o estado inicial:
+Quando o painel KDS é aberto, o frontend carrega dados via Server Function e continua fazendo polling:
 
-```
-GET /api/v1/kds/stations/:station_id/orders
-GET /api/v1/kds/config
-```
-
-### 2. Atualizações em Tempo Real (WebSocket)
-
-Após a carga inicial, o frontend conecta via WebSocket para receber atualizações:
-
-```
-ws://api/ws/kds/:unit_id?token=JWT
-```
-
-### 3. Fluxo de Novo Pedido
-
-```
-1. Cliente confirma pedido → POST /orders/:id/confirm
-2. OrderService confirma pedido e muda status para "confirmed"
-3. OrderService notifica KdsHub: "order:new"
-4. KdsHub broadcast para todos os clientes da unit_id
-5. Frontend recebe evento e adiciona pedido à lista
+```rust
+#[component]
+pub fn KdsPanel() -> Element {
+    let orders = use_signal(Vec::new);
+    
+    // Polling a cada 3 segundos
+    use_effect(move || {
+        spawn(async move {
+            loop {
+                if let Ok(data) = get_kds_orders().await {
+                    orders.set(data);
+                }
+                tokio::time::sleep(Duration::from_secs(3)).await;
+            }
+        });
+    });
+    
+    // ... render orders
+}
 ```
 
-### 4. Fluxo de Mudança de Status
+### 2. Fluxo de Novo Pedido
 
 ```
-1. Cozinheiro arrasta pedido para "Pronto"
-2. Frontend envia: { type: "order_mark_ready", payload: { order_id } }
-3. WebSocket handler valida e chama KdsService.update_order_status()
-4. KdsService atualiza no banco e notifica KdsHub
-5. KdsHub broadcast "order:status_changed" para todos
-6. Todos os painéis atualizam em tempo real
+1. Garçom cria pedido → create_order() Server Function
+2. OrderService salva no banco com status "confirmed"
+3. Na próxima atualização (polling), painel KDS recebe novo pedido
+4. Frontend renderiza o novo pedido na lista
+```
+
+### 3. Fluxo de Mudança de Status
+
+```
+1. Cozinheiro clica "Pronto" no pedido
+2. Frontend chama update_order_status() Server Function
+3. Backend atualiza no banco
+4. Na próxima atualização (polling), todos os painéis refletem a mudança
 ```
 
 ---
 
-## WebSocket - Arquitetura
+## Server Functions para KDS
 
-### Conexão
+### get_kds_orders
 
+Retorna pedidos ativos para um destino (kitchen/bar/expedition):
+
+```rust
+#[server]
+pub async fn get_kds_orders(
+    destination: Option<String>,
+) -> Result<Vec<KdsOrderResponse>, ServerFnError> {
+    let user = extract_authenticated_user().await?;
+    let pool = get_pool();
+    
+    let orders = OrderRepository::find_for_kds(
+        &pool,
+        user.tenant_id,
+        user.unit_id,
+        destination,
+    ).await?;
+    
+    Ok(orders)
+}
 ```
-ws://api/ws/kds/:unit_id?token=JWT
+
+### update_order_status
+
+Atualiza status de um pedido:
+
+```rust
+#[server]
+pub async fn update_order_status(
+    order_id: String,
+    new_status: String,
+) -> Result<(), ServerFnError> {
+    let user = extract_authenticated_user().await?;
+    let pool = get_pool();
+    
+    OrderService::update_status(
+        &pool,
+        user.tenant_id,
+        order_id,
+        new_status,
+        user.id,
+    ).await?;
+    
+    Ok(())
+}
 ```
 
-- **Autenticação**: JWT no query param (validado na conexão)
-- **Salas**: Cada `unit_id` é uma sala separada
-- **Heartbeat**: Ping/pong a cada 30 segundos
+### update_item_status
 
-### Eventos Server → Client
+Atualiza status de um item específico:
 
-| Evento | Payload | Descrição |
-|--------|---------|-----------|
-| `order:new` | `KdsOrderResponse` | Novo pedido confirmado |
-| `order:status_changed` | `{ order_id, old_status, new_status }` | Status alterado |
-| `order:cancelled` | `{ order_id, reason }` | Pedido cancelado |
-| `item:status_changed` | `{ order_id, item_id, new_status }` | Item individual alterado |
-| `config:updated` | `KdsConfigResponse` | Configuração KDS alterada |
-
-### Eventos Client → Server
-
-| Evento | Payload | Descrição |
-|--------|---------|-----------|
-| `order:start_prep` | `{ order_id }` | Iniciar preparo (confirmed → preparing) |
-| `order:mark_ready` | `{ order_id }` | Marcar pronto (preparing → ready) |
-| `order:back_to_prep` | `{ order_id, reason? }` | Reverter para preparo (ready → preparing) |
-| `order:delivered` | `{ order_id }` | Marcar entregue (ready → delivered) |
-| `item:mark_ready` | `{ item_id }` | Item individual pronto |
-
-### Exemplo de Payload
-
-```json
-{
-  "type": "order:new",
-  "payload": {
-    "id": "550e8400-e29b-41d4-a716-446655440000",
-    "order_number": 42,
-    "status": "confirmed",
-    "customer_reference": "Mesa 05 - João",
-    "elapsed_minutes": 0,
-    "time_status": "ok",
-    "items": [
-      {
-        "menu_item_id": "...",
-        "menu_item_name": "Picanha 400g",
-        "total_quantity": 3,
-        "color_index": 2,
-        "destination": "kitchen",
-        "items": [
-          { "id": "...", "quantity": 2, "notes": "Mal passado", "status": "pending" },
-          { "id": "...", "quantity": 1, "notes": null, "status": "pending" }
-        ]
-      }
-    ],
-    "notes": "Cliente vegetariano na mesa"
-  }
+```rust
+#[server]
+pub async fn update_item_status(
+    item_id: String,
+    new_status: String,
+) -> Result<(), ServerFnError> {
+    let user = extract_authenticated_user().await?;
+    let pool = get_pool();
+    
+    OrderService::update_item_status(
+        &pool,
+        user.tenant_id,
+        item_id,
+        new_status,
+        user.id,
+    ).await?;
+    
+    Ok(())
 }
 ```
 
@@ -193,23 +205,6 @@ kds_critical_minutes INT DEFAULT NULL
 -- tenants  
 kds_warning_minutes INT DEFAULT 15   -- Padrão: 15 minutos
 kds_critical_minutes INT DEFAULT 25  -- Padrão: 25 minutos
-```
-
-### Query de Configuração
-
-```sql
-SELECT 
-    u.kds_warning_minutes as unit_warning,
-    u.kds_critical_minutes as unit_critical,
-    t.kds_warning_minutes as tenant_warning,
-    t.kds_critical_minutes as tenant_critical
-FROM units u
-JOIN tenants t ON u.tenant_id = t.id
-WHERE u.id = $1;
-
--- Resultado usa COALESCE lógico:
--- warning = unit_warning ?? tenant_warning
--- critical = unit_critical ?? tenant_critical
 ```
 
 ### Indicadores de Tempo
@@ -240,23 +235,19 @@ pub fn calculate_color_index(menu_item_id: Uuid, palette_size: u32) -> u32 {
 }
 ```
 
-### Uso no Frontend
+### Paleta de Cores
 
-```typescript
-const COLOR_PALETTE = [
-  '#FF6B6B', // 0 - Vermelho
-  '#4ECDC4', // 1 - Teal
-  '#45B7D1', // 2 - Azul
-  '#96CEB4', // 3 - Verde
-  '#FFEAA7', // 4 - Amarelo
-  '#DDA0DD', // 5 - Lilás
-  '#98D8C8', // 6 - Menta
-  '#F7DC6F', // 7 - Dourado
+```rust
+const COLOR_PALETTE: [&str; 8] = [
+    "#FF6B6B", // 0 - Vermelho
+    "#4ECDC4", // 1 - Teal
+    "#45B7D1", // 2 - Azul
+    "#96CEB4", // 3 - Verde
+    "#FFEAA7", // 4 - Amarelo
+    "#DDA0DD", // 5 - Lilás
+    "#98D8C8", // 6 - Menta
+    "#F7DC6F", // 7 - Dourado
 ];
-
-function getItemColor(colorIndex: number): string {
-  return COLOR_PALETTE[colorIndex % COLOR_PALETTE.length];
-}
 ```
 
 ---
@@ -310,7 +301,6 @@ Cozinheiros podem acidentalmente marcar um pedido como pronto. A reversão permi
 1. Qualquer staff pode reverter `ready` → `preparing`
 2. A ação é registrada com motivo opcional
 3. Timestamp de `ready_at` é limpo ao reverter
-4. Broadcast para todos os painéis via WebSocket
 
 ### Transições Permitidas
 
@@ -324,82 +314,64 @@ pending → confirmed → preparing → ready → delivered
 
 ## Estrutura de Response Principal
 
-### GET /kds/stations/:id/orders
+### KdsOrderResponse
 
-```json
-{
-  "orders": [
-    {
-      "id": "uuid",
-      "order_number": 42,
-      "status": "preparing",
-      "customer_reference": "Mesa 05 - João",
-      "elapsed_minutes": 12,
-      "time_status": "warning",
-      "notes": "Cliente vegetariano na mesa",
-      "items": [
-        {
-          "menu_item_id": "uuid",
-          "menu_item_name": "Picanha 400g",
-          "total_quantity": 3,
-          "color_index": 2,
-          "destination": "kitchen",
-          "items": [
-            { "id": "uuid", "quantity": 2, "notes": "Mal passado", "status": "preparing" },
-            { "id": "uuid", "quantity": 1, "notes": null, "status": "pending" }
-          ]
-        }
-      ],
-      "created_at": "2024-01-15T10:30:00Z",
-      "confirmed_at": "2024-01-15T10:31:00Z"
-    }
-  ],
-  "summary": {
-    "total_confirmed": 5,
-    "total_preparing": 3,
-    "oldest_minutes": 18
-  }
+```rust
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KdsOrderResponse {
+    pub id: Uuid,
+    pub order_number: i32,
+    pub status: OrderStatus,
+    pub customer_reference: String,
+    pub elapsed_minutes: i64,
+    pub time_status: TimeStatus,  // ok, warning, critical
+    pub notes: Option<String>,
+    pub items: Vec<KdsOrderItemGroup>,
+    pub created_at: DateTime<Utc>,
+    pub confirmed_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KdsOrderItemGroup {
+    pub menu_item_id: Uuid,
+    pub menu_item_name: String,
+    pub total_quantity: i32,
+    pub color_index: u32,
+    pub destination: ItemDestination,
+    pub items: Vec<KdsOrderItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KdsOrderItem {
+    pub id: Uuid,
+    pub quantity: i32,
+    pub notes: Option<String>,
+    pub status: OrderItemStatus,
 }
 ```
 
-### GET /kds/expedition/orders
+### KdsExpeditionGroup
 
-```json
-{
-  "groups": [
-    {
-      "table_number": 5,
-      "table_name": "VIP",
-      "customer_reference": "VIP (5) - João",
-      "orders": [
-        {
-          "id": "uuid",
-          "order_number": 42,
-          "ready_since_minutes": 3,
-          "items_summary": "2x Picanha, 1x Cerveja",
-          "ready_at": "2024-01-15T10:45:00Z"
-        }
-      ],
-      "oldest_ready_minutes": 5,
-      "total_items": 3
-    }
-  ],
-  "total_ready_orders": 12
+```rust
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KdsExpeditionGroup {
+    pub table_number: Option<i32>,
+    pub table_name: Option<String>,
+    pub customer_reference: String,
+    pub orders: Vec<KdsExpeditionOrder>,
+    pub oldest_ready_minutes: i64,
+    pub total_items: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KdsExpeditionOrder {
+    pub id: Uuid,
+    pub order_number: i32,
+    pub ready_since_minutes: i64,
+    pub items_summary: String,
+    pub ready_at: DateTime<Utc>,
 }
 ```
-
----
-
-## Endpoints REST
-
-| Método | Endpoint | Descrição |
-|--------|----------|-----------|
-| GET | `/kds/stations/:id/orders` | Lista pedidos para estação KDS |
-| GET | `/kds/stations/:id/summary` | Resumo com contagem por status |
-| GET | `/kds/expedition/orders` | Pedidos prontos (cumim) |
-| GET | `/kds/config` | Configuração de tempo (cascata) |
-| PATCH | `/kds/orders/:id/status` | Atualiza status (com reversão) |
-| PATCH | `/kds/order-items/:id/status` | Atualiza status de item |
 
 ---
 
@@ -407,13 +379,16 @@ pending → confirmed → preparing → ready → delivered
 
 ### Autenticação
 
-- **REST**: JWT no header `Authorization: Bearer <token>`
-- **WebSocket**: JWT no query param `?token=<jwt>`
+Todas as Server Functions requerem usuário autenticado:
+
+```rust
+let user = extract_authenticated_user().await?;
+```
 
 ### Autorização
 
 - Usuários só veem dados da sua `tenant_id`
-- Usuários só conectam em salas da sua `unit_id`
+- Usuários só veem dados da sua `unit_id`
 - Roles permitidos: `admin`, `manager`, `staff`
 
 ### Multi-Tenant
@@ -431,72 +406,107 @@ WHERE unit_id = $1
 
 ## Considerações de Performance
 
+### Polling vs WebSocket
+
+O sistema usa **polling** (requisições periódicas) em vez de WebSocket por:
+
+1. **Simplicidade** - Menos código, menos bugs
+2. **Robustez** - Não precisa gerenciar reconexões
+3. **Stateless** - Cada requisição é independente
+4. **Suficiente** - Intervalo de 3s é adequado para KDS
+
 ### Queries Otimizadas
 
 1. **Índices**: 
    - `idx_orders_unit_status` em `(unit_id, status)`
    - `idx_order_items_order_id` em `order_id`
 
-2. **Paginação**: Limite padrão de 50 pedidos por requisição
+2. **Limite**: Máximo de 50 pedidos por requisição
 
 3. **Agregação no Backend**: Agrupamento de itens é feito no Rust, não no SQL
-
-### WebSocket
-
-1. **Salas por Unit**: Broadcast apenas para clientes interessados
-2. **Heartbeat**: Detecta conexões mortas
-3. **Reconexão**: Frontend deve implementar reconexão automática
 
 ---
 
 ## Guia de Integração Frontend
 
-### 1. Conexão WebSocket
+### 1. Componente KDS com Polling
 
-```typescript
-const ws = new WebSocket(`${WS_URL}/ws/kds/${unitId}?token=${jwt}`);
-
-ws.onopen = () => console.log('Conectado ao KDS');
-ws.onclose = () => setTimeout(reconnect, 3000);
-ws.onerror = (err) => console.error('Erro WebSocket', err);
-
-ws.onmessage = (event) => {
-  const message = JSON.parse(event.data);
-  
-  switch (message.type) {
-    case 'order:new':
-      addOrder(message.payload);
-      break;
-    case 'order:status_changed':
-      updateOrderStatus(message.payload);
-      break;
-    // ...
-  }
-};
-```
-
-### 2. Enviar Ações
-
-```typescript
-function markOrderReady(orderId: string) {
-  ws.send(JSON.stringify({
-    type: 'order:mark_ready',
-    payload: { order_id: orderId }
-  }));
+```rust
+#[component]
+pub fn KdsKitchenPanel() -> Element {
+    let orders = use_signal(Vec::new);
+    let loading = use_signal(|| true);
+    let error = use_signal(|| None::<String>);
+    
+    // Carga inicial + polling
+    use_effect(move || {
+        spawn(async move {
+            loop {
+                match get_kds_orders(Some("kitchen".to_string())).await {
+                    Ok(data) => {
+                        orders.set(data);
+                        error.set(None);
+                    }
+                    Err(e) => {
+                        error.set(Some(e.to_string()));
+                    }
+                }
+                loading.set(false);
+                
+                // Aguardar 3 segundos antes da próxima requisição
+                tokio::time::sleep(Duration::from_secs(3)).await;
+            }
+        });
+    });
+    
+    rsx! {
+        div { class: "kds-panel",
+            if loading() {
+                LoadingSkeleton {}
+            } else if let Some(err) = error() {
+                ErrorMessage { message: err }
+            } else {
+                div { class: "grid grid-cols-3 gap-4",
+                    for order in orders() {
+                        KdsOrderCard { order }
+                    }
+                }
+            }
+        }
+    }
 }
 ```
 
-### 3. Carga Inicial
+### 2. Ações de Status
 
-```typescript
-async function loadInitialData(stationId: string) {
-  const [orders, config] = await Promise.all([
-    fetch(`/api/v1/kds/stations/${stationId}/orders`),
-    fetch(`/api/v1/kds/config`)
-  ]);
-  
-  setOrders(await orders.json());
-  setConfig(await config.json());
+```rust
+async fn handle_mark_ready(order_id: Uuid) {
+    if let Err(e) = update_order_status(
+        order_id.to_string(),
+        "ready".to_string(),
+    ).await {
+        show_toast_error(e.to_string());
+    }
+    // A próxima atualização do polling refletirá a mudança
+}
+```
+
+### 3. Indicador de Tempo
+
+```rust
+#[component]
+fn TimeIndicator(elapsed: i64, status: TimeStatus) -> Element {
+    let (bg_class, text) = match status {
+        TimeStatus::Ok => ("bg-green-100 text-green-800", "ok"),
+        TimeStatus::Warning => ("bg-yellow-100 text-yellow-800", "atenção"),
+        TimeStatus::Critical => ("bg-red-100 text-red-800 animate-pulse", "crítico"),
+    };
+    
+    rsx! {
+        span { class: "px-2 py-1 rounded-full text-sm {bg_class}",
+            "{elapsed}min"
+        }
+    }
 }
 ```
 
@@ -508,28 +518,33 @@ async function loadInitialData(stationId: string) {
 
 | Arquivo | Descrição |
 |---------|-----------|
-| `src/models/kds_view.rs` | DTOs de response e eventos WebSocket |
-| `src/repositories/kds_view_repository.rs` | Queries otimizadas para display |
-| `src/services/kds_service.rs` | Lógica de negócio KDS |
-| `src/controllers/kds_controller.rs` | Handlers HTTP |
-| `src/routes/kds.rs` | Definição de rotas |
-| `src/websocket/mod.rs` | Módulo WebSocket |
-| `src/websocket/kds_hub.rs` | Gerenciador de conexões |
-| `src/websocket/events.rs` | Tipos de eventos |
-| `migrations/20251230000001_add_kds_time_config.sql` | Campos de tempo |
+| `src/server/models/kds.rs` | DTOs de response (KdsOrderResponse, etc.) |
+| `src/server/models/order.rs` | Tipos de pedido e status |
+| `src/server/repositories/order_repository.rs` | Queries de pedidos |
+| `src/server/services/order_service.rs` | Lógica de negócio |
+| `src/server/functions/orders.rs` | Server Functions |
+
+### Frontend
+
+| Arquivo | Descrição |
+|---------|-----------|
+| `src/pages/kds/mod.rs` | Página principal KDS |
+| `src/components/kds/order_card.rs` | Card de pedido |
+| `src/components/kds/item_list.rs` | Lista de itens |
+| `src/stores/kds.rs` | Estado do KDS |
 
 ### Documentação
 
 | Arquivo | Descrição |
 |---------|-----------|
 | `docs/kds-architecture.md` | Este documento |
-| `docs/api/kds.md` | Documentação da API REST e WebSocket |
 
 ---
 
-## Próximos Passos (Fora do Escopo Atual)
+## Próximos Passos (Futuro)
 
 1. **Som/Alertas no Navegador** - Notificações sonoras para novos pedidos
 2. **Impressão Automática** - Integração com impressoras térmicas
 3. **App Mobile** - Versão mobile do painel KDS
-4. **Métricas e Analytics** - Dashboard com tempo médio de preparo, etc.
+4. **Métricas e Analytics** - Dashboard com tempo médio de preparo
+5. **Streaming (SSE)** - Substituir polling por Dioxus Streaming quando necessário

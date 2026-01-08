@@ -25,6 +25,7 @@ Este documento define as regras, convencoes e boas praticas para o desenvolvimen
 | **uuid** | 1.x | https://docs.rs/uuid/1 |
 | **thiserror** | 2.x | https://docs.rs/thiserror/2 |
 | **Tailwind CSS** | 4.x | https://tailwindcss.com/docs |
+| **PostgreSQL** | 18 | https://www.postgresql.org/docs/18/ |
 
 ---
 
@@ -54,18 +55,14 @@ O sistema utiliza **Dioxus 0.7 Fullstack** como unico backend para TODAS as plat
 │  │     Auth (5) | Menu (5) | Tables (7) | Orders (7)        │   │
 │  └──────────────────────────────────────────────────────────┘   │
 │  ┌──────────────────────────────────────────────────────────┐   │
-│  │                     WebSocket (KDS)                       │   │
-│  │              Real-time por unit_id                        │   │
-│  └──────────────────────────────────────────────────────────┘   │
-│  ┌──────────────────────────────────────────────────────────┐   │
 │  │                  Business Logic                           │   │
-│  │      Services (18) | Repositories (20) | Models (22)     │   │
+│  │     Services (16) | Repositories (16) | Models (17)      │   │
 │  └──────────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                        PostgreSQL 16                             │
+│                        PostgreSQL 18                             │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -77,7 +74,6 @@ O sistema utiliza **Dioxus 0.7 Fullstack** como unico backend para TODAS as plat
 | **Boilerplate** | ✅ Minimo | ❌ Muito codigo |
 | **Serializacao** | ✅ Automatica | ❌ Manual |
 | **Cross-platform** | ✅ Web/Mobile/Desktop | ✅ Universal |
-| **Streaming** | ✅ SSE, WebSocket | ⚠️ Complexo |
 | **Bundle size** | ✅ Code splitting | N/A |
 
 **Server Functions funcionam em TODAS as plataformas Dioxus:**
@@ -90,17 +86,16 @@ O sistema utiliza **Dioxus 0.7 Fullstack** como unico backend para TODAS as plat
 
 | Camada | Localizacao | Responsabilidade |
 |--------|-------------|------------------|
-| **Pages** | `frontend/src/pages/` | Views e paginas |
-| **Components** | `frontend/src/components/` | UI reutilizavel |
-| **Stores** | `frontend/src/stores/` | State (Signals) |
-| **Hooks** | `frontend/src/hooks/` | Logic reutilizavel |
-| **Server Functions** | `frontend/src/server/functions/` | RPC endpoints |
-| **Services** | `frontend/src/server/services/` | Business logic |
-| **Repositories** | `frontend/src/server/repositories/` | Data access |
-| **Models** | `frontend/src/server/models/` | DTOs e entidades |
-| **Middleware** | `frontend/src/server/middleware/` | Auth, RBAC, Tenant |
-| **WebSocket** | `frontend/src/server/websocket/` | KDS real-time |
-| **Shared** | `shared/src/` | Tipos client+server |
+| **Pages** | `src/pages/` | Views e paginas |
+| **Components** | `src/components/` | UI reutilizavel |
+| **Stores** | `src/stores/` | State (Signals) |
+| **Hooks** | `src/hooks/` | Logic reutilizavel |
+| **Server Functions** | `src/server/functions/` | RPC endpoints |
+| **Services** | `src/server/services/` | Business logic |
+| **Repositories** | `src/server/repositories/` | Data access |
+| **Models** | `src/server/models/` | DTOs e entidades |
+| **Middleware** | `src/server/middleware/` | Auth, RBAC, Tenant |
+| **Shared** | `src/shared/` | Tipos client+server |
 
 ---
 
@@ -141,14 +136,14 @@ git checkout -b feat/kds-improvements
 
 Para cada nova feature, seguir esta ordem:
 
-1. **Shared Types** - Tipos em `shared/src/models/` (usado por client e server)
-2. **Server Model** - DTOs em `frontend/src/server/models/`
-3. **Repository** - Data access em `frontend/src/server/repositories/`
-4. **Service** - Business logic em `frontend/src/server/services/`
-5. **Server Function** - RPC em `frontend/src/server/functions/`
-6. **Store** - State management em `frontend/src/stores/`
-7. **Components** - UI em `frontend/src/components/`
-8. **Page** - View em `frontend/src/pages/`
+1. **Shared Types** - Tipos em `src/shared/models/` (usado por client e server)
+2. **Server Model** - DTOs em `src/server/models/`
+3. **Repository** - Data access em `src/server/repositories/`
+4. **Service** - Business logic em `src/server/services/`
+5. **Server Function** - RPC em `src/server/functions/`
+6. **Store** - State management em `src/stores/`
+7. **Components** - UI em `src/components/`
+8. **Page** - View em `src/pages/`
 9. **Testes** - Seguindo TESTING_GUIDELINES.md
 
 ### Checklist Antes do Commit
@@ -186,7 +181,7 @@ chore/<tarefa>      # Manutencao
 ```
 feat(orders): add CreateOrder server function
 fix(auth): handle token refresh correctly
-refactor(kds): extract websocket handler
+refactor(kds): simplify polling logic
 test(tables): add tenant isolation tests
 ```
 
@@ -197,7 +192,7 @@ test(tables): add tenant isolation tests
 ### Anatomia de uma Server Function
 
 ```rust
-// frontend/src/server/functions/orders.rs
+// src/server/functions/orders.rs
 
 use dioxus::prelude::*;
 use crate::server::{
@@ -209,7 +204,7 @@ use crate::server::{
 };
 
 /// Criar novo pedido para uma tab
-#[server(CreateOrder)]
+#[server]
 pub async fn create_order(
     tab_id: String,
     items: Vec<CreateOrderItemInput>,
@@ -224,11 +219,9 @@ pub async fn create_order(
     }
     
     // 3. Obter pool e chamar service
-    let pool = get_pool().await?;
-    let service = OrderService::new(pool);
+    let pool = get_pool();
     
-    let order = service
-        .create_order(user.tenant_id, tab_id, items, user.id)
+    let order = OrderService::create_order(&pool, user.tenant_id, tab_id, items, user.id)
         .await
         .map_err(|e| ServerFnError::new(e.to_string()))?;
     
@@ -242,15 +235,16 @@ pub async fn create_order(
 2. **Validar inputs** - Antes de processar
 3. **Mapear erros** - `AppError` → `ServerFnError`
 4. **Tenant isolation** - Sempre passar `tenant_id` para services
+5. **Usar `#[server]`** - Macro simples (NAO usar `#[server(Nome)]` que e deprecated)
 
 ### Server Functions Implementadas (24)
 
 | Modulo | Functions |
 |--------|-----------|
-| **Auth** | Login, Logout, GetCurrentUser, RefreshToken, ChangePassword |
-| **Menu** | GetTenantBySlug, GetPublicCategories, GetPublicMenuItems, GetPublicMenuItem, SearchPublicMenuItems |
-| **Tables** | GetTables, GetTable, OpenTableSession, CloseTableSession, FreeTable, GetTableTab, GetTablesSummary |
-| **Orders** | GetTabOrders, GetActiveOrders, GetOrder, CreateOrder, UpdateOrderStatus, GetTabOrdersSummary, GetOrdersSummary |
+| **Auth** | login, logout, get_current_user, refresh_token, change_password |
+| **Menu** | get_tenant_by_slug, get_public_categories, get_public_menu_items, get_public_menu_item, search_public_menu_items |
+| **Tables** | get_tables, get_table, open_table_session, close_table_session, free_table, get_table_tab, get_tables_summary |
+| **Orders** | get_tab_orders, get_active_orders, get_order, create_order, update_order_status, get_tab_orders_summary, get_orders_summary |
 
 ### Chamando Server Functions no Cliente
 
@@ -280,7 +274,7 @@ pub fn OrderPage(tab_id: String) -> Element {
 ### Estrutura de Componentes
 
 ```
-frontend/src/components/
+src/components/
 ├── mod.rs
 ├── ui/                   # Design system
 │   ├── button.rs
@@ -415,7 +409,7 @@ pub enum Route {
 ### Signals e Context
 
 ```rust
-// frontend/src/stores/auth.rs
+// src/stores/auth.rs
 
 #[derive(Clone, Default)]
 pub struct AuthState {
@@ -468,22 +462,9 @@ pub fn Header() -> Element {
 
 ## 6. Testes
 
-### Referencia Principal
+### Estrutura de Testes
 
-**[backend/tests/TESTING_GUIDELINES.md](../backend/tests/TESTING_GUIDELINES.md)**
-
-### Arquivos de Teste Existentes (29)
-
-```
-backend/tests/
-├── common/                       # Fixtures e helpers
-│   └── mod.rs
-├── *_http_tests.rs              # Testes HTTP (15 arquivos)
-├── *_tests.rs                   # Testes unitarios (10 arquivos)
-├── state_transition_tests.rs    # Transicoes de estado
-├── validation_edge_cases_tests.rs
-└── websocket_tests.rs
-```
+Testes ficam em `tests/` na raiz do projeto.
 
 ### Regras Obrigatorias
 
@@ -496,29 +477,31 @@ Todo modulo DEVE ter testes que cobrem:
 5. **Validacao de Input** - Campos invalidos = erro
 6. **Transicoes de Estado** - Entidades dependentes
 
-### Testes de Server Functions (NOVO)
-
-Para testar Server Functions, use o padrao:
+### Exemplo de Teste
 
 ```rust
-// tests/server_function_tests.rs
-
 #[tokio::test]
-async fn test_create_order_server_function() {
-    let app = TestApp::new().await;
+async fn test_create_order() {
+    let pool = setup_test_db().await;
     
-    // Setup: Login e obter token
-    let token = app.login_as_restaurant_waiter().await;
+    // Setup
+    let tenant_id = create_test_tenant(&pool).await;
+    let user_id = create_test_user(&pool, tenant_id).await;
+    let tab_id = create_test_tab(&pool, tenant_id).await;
     
-    // Chamar Server Function via HTTP (internamente)
-    let response = app
-        .post_json_with_auth("/api/create_order", json!({
-            "tab_id": fixtures::TAB_OPEN,
-            "items": [{"menu_item_id": fixtures::ITEM_PICANHA, "quantity": 1}]
-        }), &token)
-        .await;
+    // Execute
+    let result = OrderService::create_order(
+        &pool,
+        tenant_id,
+        tab_id.to_string(),
+        vec![CreateOrderItemInput { /* ... */ }],
+        user_id,
+    ).await;
     
-    assert_eq!(response.status, StatusCode::OK);
+    // Assert
+    assert!(result.is_ok());
+    let order = result.unwrap();
+    assert_eq!(order.status, OrderStatus::Pending);
 }
 ```
 
@@ -529,13 +512,13 @@ async fn test_create_order_server_function() {
 cargo test
 
 # Teste especifico
-cargo test order_http_tests
+cargo test test_create_order
 
 # Com output
 cargo test -- --nocapture
 
-# Apenas testes de integracao
-cargo test --test '*_http_tests'
+# Apenas testes de um modulo
+cargo test order
 ```
 
 ---
@@ -565,14 +548,14 @@ sqlx migrate revert
 
 ```rust
 // SEMPRE filtrar por tenant_id
-pub async fn find_by_id(&self, tenant_id: Uuid, id: Uuid) -> Result<Option<Order>> {
+pub async fn find_by_id(pool: &PgPool, tenant_id: Uuid, id: Uuid) -> Result<Option<Order>> {
     sqlx::query_as!(
         Order,
         "SELECT * FROM orders WHERE id = $1 AND tenant_id = $2",
         id,
         tenant_id  // OBRIGATORIO
     )
-    .fetch_optional(&self.pool)
+    .fetch_optional(pool)
     .await
 }
 ```
@@ -590,13 +573,13 @@ dx serve
 # Com hot-reload de Rust (Dioxus 0.7)
 dx serve --hot-reload
 
-# Android
+# Android (futuro)
 dx serve --platform android
 
-# iOS
+# iOS (futuro)
 dx serve --platform ios
 
-# Desktop
+# Desktop (futuro)
 dx serve --platform desktop
 ```
 
@@ -606,24 +589,27 @@ dx serve --platform desktop
 # Web
 dx build --release
 
-# Android APK
+# Android APK (futuro)
 dx bundle --platform android --release
 
-# iOS IPA
+# iOS IPA (futuro)
 dx bundle --platform ios --release
 
-# Desktop
+# Desktop (futuro)
 dx bundle --platform desktop --release
 ```
 
 ### Docker
 
 ```bash
-# Build
-docker build -t menudigital ./frontend
+# Subir ambiente dev
+./scripts/start-dev.sh
 
-# Run
-docker-compose up -d
+# Com fixtures
+./scripts/start-dev.sh --with-fixtures
+
+# Parar
+./scripts/start-dev.sh --stop
 ```
 
 ---
@@ -637,6 +623,7 @@ docker-compose up -d
 - [ ] Inputs validados
 - [ ] Tenant isolation enforced
 - [ ] Erros mapeados corretamente
+- [ ] Usa `#[server]` (NAO `#[server(Nome)]`)
 
 #### Componentes
 - [ ] Props tipados
@@ -649,6 +636,7 @@ docker-compose up -d
 - [ ] `cargo fmt` aplicado
 - [ ] Testes passam
 - [ ] Sem `unwrap()` em producao
+- [ ] Sem codigo morto
 
 ### Regras de Merge
 
@@ -695,6 +683,6 @@ docker-compose up -d
 - [PRD - Product Requirements](./PRD.md)
 - [Arquitetura](./ARCHITECTURE.md)
 - [Status do Projeto](./STATUS.md)
-- [Regras de Testes](../backend/tests/TESTING_GUIDELINES.md)
+- [Regras de Testes](./TESTING_GUIDELINES.md)
 - [Dioxus 0.7 Docs](https://dioxuslabs.com/learn/0.7/)
 - [Dioxus Server Functions](https://dioxuslabs.com/learn/0.7/essentials/fullstack/server_functions)

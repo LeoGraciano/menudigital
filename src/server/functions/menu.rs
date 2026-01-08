@@ -3,15 +3,15 @@
 //! Server functions for fetching menu data (public cardápio).
 //! These access the database directly via repositories.
 
-use dioxus::prelude::*;
 use crate::shared::{CategoryResponse, MenuItemResponse, TenantPublicResponse, TenantTheme};
+use dioxus::prelude::*;
 
 /// Get tenant by slug (public)
-#[server(GetTenantBySlug)]
+#[server]
 pub async fn get_tenant_by_slug(slug: String) -> Result<TenantPublicResponse, ServerFnError> {
     use crate::server::{get_pool, repositories::tenant_repository};
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     let tenant = tenant_repository::find_by_slug(pool, &slug)
         .await
@@ -42,14 +42,17 @@ pub async fn get_tenant_by_slug(slug: String) -> Result<TenantPublicResponse, Se
 }
 
 /// Get all categories for a tenant (public)
-#[server(GetPublicCategories)]
+#[server]
 pub async fn get_public_categories(
     tenant_slug: String,
     _lang: Option<String>,
 ) -> Result<Vec<CategoryResponse>, ServerFnError> {
-    use crate::server::{get_pool, repositories::{tenant_repository, category_repository, menu_item_repository}};
+    use crate::server::{
+        get_pool,
+        repositories::{category_repository, menu_item_repository, tenant_repository},
+    };
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get tenant by slug
     let tenant = tenant_repository::find_by_slug(pool, &tenant_slug)
@@ -95,17 +98,21 @@ pub async fn get_public_categories(
 }
 
 /// Get menu items for a tenant (public)
-#[server(GetPublicMenuItems)]
+#[server]
 pub async fn get_public_menu_items(
     tenant_slug: String,
     category_id: Option<String>,
     _lang: Option<String>,
     featured_only: Option<bool>,
 ) -> Result<Vec<MenuItemResponse>, ServerFnError> {
-    use crate::server::{get_pool, repositories::{tenant_repository, menu_item_repository, tag_repository}, models::menu_item::MenuItemQuery};
+    use crate::server::{
+        get_pool,
+        models::menu_item::MenuItemQuery,
+        repositories::{menu_item_repository, tag_repository, tenant_repository},
+    };
     use uuid::Uuid;
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get tenant by slug
     let tenant = tenant_repository::find_by_slug(pool, &tenant_slug)
@@ -118,9 +125,7 @@ pub async fn get_public_menu_items(
     }
 
     // Parse category_id if provided
-    let cat_id = category_id
-        .as_ref()
-        .and_then(|id| Uuid::parse_str(id).ok());
+    let cat_id = category_id.as_ref().and_then(|id| Uuid::parse_str(id).ok());
 
     // Build query
     let menu_query = MenuItemQuery {
@@ -149,16 +154,17 @@ pub async fn get_public_menu_items(
             .unwrap_or_default();
 
         // Load tags for this item
-        let tags: Vec<crate::shared::TagResponse> = tag_repository::find_tags_by_menu_item(pool, item.id)
-            .await
-            .unwrap_or_default()
-            .into_iter()
-            .map(|t| crate::shared::TagResponse {
-                id: t.id.to_string(),
-                name: t.name,
-                color: t.color,
-            })
-            .collect();
+        let tags: Vec<crate::shared::TagResponse> =
+            tag_repository::find_tags_by_menu_item(pool, item.id)
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .map(|t| crate::shared::TagResponse {
+                    id: t.id.to_string(),
+                    name: t.name,
+                    color: t.color,
+                })
+                .collect();
 
         response.push(MenuItemResponse {
             id: item.id.to_string(),
@@ -195,16 +201,19 @@ pub async fn get_public_menu_items(
 }
 
 /// Get a single menu item by ID (public)
-#[server(GetPublicMenuItem)]
+#[server]
 pub async fn get_public_menu_item(
     tenant_slug: String,
     item_id: String,
     _lang: Option<String>,
 ) -> Result<MenuItemResponse, ServerFnError> {
-    use crate::server::{get_pool, repositories::{tenant_repository, menu_item_repository}};
+    use crate::server::{
+        get_pool,
+        repositories::{menu_item_repository, tenant_repository},
+    };
     use uuid::Uuid;
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Verify tenant exists and is active
     let tenant = tenant_repository::find_by_slug(pool, &tenant_slug)
@@ -217,8 +226,8 @@ pub async fn get_public_menu_item(
     }
 
     // Parse item_id
-    let item_uuid = Uuid::parse_str(&item_id)
-        .map_err(|_| ServerFnError::new("ID do item inválido"))?;
+    let item_uuid =
+        Uuid::parse_str(&item_id).map_err(|_| ServerFnError::new("ID do item inválido"))?;
 
     // Get menu item
     let item = menu_item_repository::find_by_id_and_tenant(pool, item_uuid, tenant.id)
@@ -264,7 +273,7 @@ pub async fn get_public_menu_item(
 }
 
 /// Search menu items (public)
-#[server(SearchPublicMenuItems)]
+#[server]
 pub async fn search_public_menu_items(
     tenant_slug: String,
     query: String,

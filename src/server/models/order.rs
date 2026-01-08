@@ -13,7 +13,6 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 // Re-export from shared crate
-pub use crate::shared::models::order::{OrderDestination, OrderStatus};
 
 // ============================================================================
 // Entities

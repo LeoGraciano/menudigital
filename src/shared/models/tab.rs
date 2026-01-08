@@ -153,3 +153,169 @@ pub struct TabWithOrdersResponse {
 pub struct CreateStandaloneTabRequest {
     pub customer_name: Option<String>,
 }
+
+// ============================================================================
+// Tests
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    mod tab_type {
+        use super::*;
+
+        #[test]
+        fn test_display() {
+            assert_eq!(TabType::Session.to_string(), "session");
+            assert_eq!(TabType::Standalone.to_string(), "standalone");
+        }
+
+        #[test]
+        fn test_from_str() {
+            assert_eq!("session".parse::<TabType>().unwrap(), TabType::Session);
+            assert_eq!(
+                "standalone".parse::<TabType>().unwrap(),
+                TabType::Standalone
+            );
+        }
+
+        #[test]
+        fn test_from_str_case_insensitive() {
+            assert_eq!("SESSION".parse::<TabType>().unwrap(), TabType::Session);
+            assert_eq!(
+                "Standalone".parse::<TabType>().unwrap(),
+                TabType::Standalone
+            );
+        }
+
+        #[test]
+        fn test_from_str_invalid() {
+            assert!("invalid".parse::<TabType>().is_err());
+            assert!("".parse::<TabType>().is_err());
+        }
+
+        #[test]
+        fn test_as_str() {
+            assert_eq!(TabType::Session.as_str(), "session");
+            assert_eq!(TabType::Standalone.as_str(), "standalone");
+        }
+
+        #[test]
+        fn test_serde_roundtrip() {
+            for tab_type in [TabType::Session, TabType::Standalone] {
+                let json = serde_json::to_string(&tab_type).unwrap();
+                let deserialized: TabType = serde_json::from_str(&json).unwrap();
+                assert_eq!(tab_type, deserialized);
+            }
+        }
+    }
+
+    mod tab_status {
+        use super::*;
+
+        #[test]
+        fn test_display() {
+            assert_eq!(TabStatus::Open.to_string(), "open");
+            assert_eq!(TabStatus::AwaitingPayment.to_string(), "awaiting_payment");
+            assert_eq!(TabStatus::Paid.to_string(), "paid");
+            assert_eq!(TabStatus::Cancelled.to_string(), "cancelled");
+            assert_eq!(TabStatus::Merged.to_string(), "merged");
+            assert_eq!(TabStatus::ClosedUnpaid.to_string(), "closed_unpaid");
+        }
+
+        #[test]
+        fn test_from_str() {
+            assert_eq!("open".parse::<TabStatus>().unwrap(), TabStatus::Open);
+            assert_eq!(
+                "awaiting_payment".parse::<TabStatus>().unwrap(),
+                TabStatus::AwaitingPayment
+            );
+            assert_eq!("paid".parse::<TabStatus>().unwrap(), TabStatus::Paid);
+            assert_eq!(
+                "cancelled".parse::<TabStatus>().unwrap(),
+                TabStatus::Cancelled
+            );
+            assert_eq!("merged".parse::<TabStatus>().unwrap(), TabStatus::Merged);
+            assert_eq!(
+                "closed_unpaid".parse::<TabStatus>().unwrap(),
+                TabStatus::ClosedUnpaid
+            );
+        }
+
+        #[test]
+        fn test_from_str_case_insensitive() {
+            assert_eq!("OPEN".parse::<TabStatus>().unwrap(), TabStatus::Open);
+            assert_eq!(
+                "Awaiting_Payment".parse::<TabStatus>().unwrap(),
+                TabStatus::AwaitingPayment
+            );
+        }
+
+        #[test]
+        fn test_from_str_invalid() {
+            assert!("invalid".parse::<TabStatus>().is_err());
+            assert!("".parse::<TabStatus>().is_err());
+        }
+
+        #[test]
+        fn test_as_str() {
+            assert_eq!(TabStatus::Open.as_str(), "open");
+            assert_eq!(TabStatus::AwaitingPayment.as_str(), "awaiting_payment");
+            assert_eq!(TabStatus::Paid.as_str(), "paid");
+            assert_eq!(TabStatus::Cancelled.as_str(), "cancelled");
+            assert_eq!(TabStatus::Merged.as_str(), "merged");
+            assert_eq!(TabStatus::ClosedUnpaid.as_str(), "closed_unpaid");
+        }
+
+        #[test]
+        fn test_is_terminal() {
+            // Terminal states
+            assert!(TabStatus::Paid.is_terminal());
+            assert!(TabStatus::Cancelled.is_terminal());
+            assert!(TabStatus::Merged.is_terminal());
+            assert!(TabStatus::ClosedUnpaid.is_terminal());
+
+            // Non-terminal states
+            assert!(!TabStatus::Open.is_terminal());
+            assert!(!TabStatus::AwaitingPayment.is_terminal());
+        }
+
+        #[test]
+        fn test_can_accept_orders() {
+            // Only open tabs can accept orders
+            assert!(TabStatus::Open.can_accept_orders());
+
+            // All other states cannot accept orders
+            assert!(!TabStatus::AwaitingPayment.can_accept_orders());
+            assert!(!TabStatus::Paid.can_accept_orders());
+            assert!(!TabStatus::Cancelled.can_accept_orders());
+            assert!(!TabStatus::Merged.can_accept_orders());
+            assert!(!TabStatus::ClosedUnpaid.can_accept_orders());
+        }
+
+        #[test]
+        fn test_serde_roundtrip() {
+            let statuses = [
+                TabStatus::Open,
+                TabStatus::AwaitingPayment,
+                TabStatus::Paid,
+                TabStatus::Cancelled,
+                TabStatus::Merged,
+                TabStatus::ClosedUnpaid,
+            ];
+
+            for status in statuses {
+                let json = serde_json::to_string(&status).unwrap();
+                let deserialized: TabStatus = serde_json::from_str(&json).unwrap();
+                assert_eq!(status, deserialized);
+            }
+        }
+
+        #[test]
+        fn test_serde_snake_case() {
+            let json = serde_json::to_string(&TabStatus::AwaitingPayment).unwrap();
+            assert_eq!(json, "\"awaiting_payment\"");
+        }
+    }
+}

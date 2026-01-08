@@ -4,9 +4,9 @@
 
 use dioxus::prelude::*;
 
-use crate::shared::models::order::{OrderResponse, OrderStatus, OrderItemResponse};
-use crate::stores::{use_auth, use_orders, OrdersProvider};
 use crate::server::functions::orders::{get_active_orders, update_order_status};
+use crate::shared::models::order::{OrderItemResponse, OrderResponse, OrderStatus};
+use crate::stores::{OrdersProvider, use_auth, use_orders};
 
 // ============================================================================
 // KDS Kitchen Panel
@@ -37,7 +37,9 @@ fn KdsPanelInner() -> Element {
             if let Some(uid) = unit {
                 get_active_orders(uid).await
             } else {
-                Err(dioxus::prelude::ServerFnError::new("Unidade nao encontrada"))
+                Err(dioxus::prelude::ServerFnError::new(
+                    "Unidade nao encontrada",
+                ))
             }
         }
     });
@@ -134,9 +136,8 @@ fn KdsOrderCard(order: OrderResponse, on_refresh: EventHandler<()>) -> Element {
         let refresh = on_refresh.clone();
         spawn(async move {
             is_updating.set(true);
-            let request = crate::shared::models::order::UpdateOrderStatusRequest {
-                status: new_status,
-            };
+            let request =
+                crate::shared::models::order::UpdateOrderStatusRequest { status: new_status };
             match update_order_status(oid, request).await {
                 Ok(_) => {
                     refresh.call(());
@@ -300,7 +301,9 @@ fn KdsExpeditionInner() -> Element {
             if let Some(uid) = unit {
                 get_active_orders(uid).await
             } else {
-                Err(dioxus::prelude::ServerFnError::new("Unidade nao encontrada"))
+                Err(dioxus::prelude::ServerFnError::new(
+                    "Unidade nao encontrada",
+                ))
             }
         }
     });

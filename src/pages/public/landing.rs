@@ -949,11 +949,11 @@ pub struct PublicTenantInfo {
     pub business_type: String,
 }
 
-#[server(GetPublicTenants)]
+#[server]
 pub async fn get_public_tenants() -> Result<Vec<PublicTenantInfo>, ServerFnError> {
     use crate::server::db::get_pool;
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     let tenants: Vec<(String, String, String)> = sqlx::query_as(
         r#"

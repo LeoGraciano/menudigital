@@ -2,13 +2,13 @@
 //!
 //! Waiter panel for order management.
 
+use crate::shared::models::order::OrderStatus;
 use dioxus::prelude::*;
-use crate::shared::models::order::{OrderResponse, OrderStatus};
 
 use crate::components::orders::OrderCard;
 use crate::components::ui::Skeleton;
 use crate::server::functions::orders::{
-    get_active_orders, get_orders_summary, update_order_status, OrdersSummary,
+    OrdersSummary, get_active_orders, get_orders_summary, update_order_status,
 };
 
 #[component]

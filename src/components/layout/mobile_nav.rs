@@ -2,8 +2,8 @@
 //!
 //! Slide-out navigation drawer for mobile devices.
 
-use dioxus::prelude::*;
 use crate::router::Route;
+use dioxus::prelude::*;
 
 #[component]
 pub fn MobileNav(on_close: EventHandler<()>) -> Element {
@@ -130,7 +130,7 @@ fn MobileNavItem(
     to: Route,
     icon: &'static str,
     label: &'static str,
-    on_click: EventHandler<()>
+    on_click: EventHandler<()>,
 ) -> Element {
     rsx! {
         Link {

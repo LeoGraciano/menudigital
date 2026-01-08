@@ -9,7 +9,9 @@ use uuid::Uuid;
 use crate::server::error::{AppError, AppResult};
 use crate::server::models::user::{User, UserRole};
 use crate::server::models::user_invite::{AcceptInviteRequest, CreateInviteRequest, UserInvite};
-use crate::server::repositories::{user_invite_repository, user_persona_repository, user_repository};
+use crate::server::repositories::{
+    user_invite_repository, user_persona_repository, user_repository,
+};
 use crate::server::services::auth_service;
 use crate::server::services::validate_unit_belongs_to_tenant;
 

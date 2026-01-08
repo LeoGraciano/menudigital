@@ -2,8 +2,8 @@
 //!
 //! Global authentication state management.
 
-use dioxus::prelude::*;
 use crate::server::functions::auth::{AuthUser, LoginResponse};
+use dioxus::prelude::*;
 
 // ============================================================================
 // Types
@@ -172,7 +172,7 @@ impl UseAuth {
 #[component]
 pub fn AuthProvider(children: Element) -> Element {
     // Create local auth state signal
-    let auth_state = use_signal(AuthState::default);
+    let mut auth_state = use_signal(AuthState::default);
 
     // Provide to children
     use_context_provider(|| auth_state);
@@ -180,9 +180,38 @@ pub fn AuthProvider(children: Element) -> Element {
     // Check for existing session on mount
     use_effect(move || {
         spawn(async move {
-            // TODO: Check for existing session/token
-            // For now, just set as unauthenticated
-            // let user = get_current_user().await;
+            // Get stored token from client-side storage (if any)
+            #[cfg(target_arch = "wasm32")]
+            {
+                use crate::server::functions::auth::get_current_user;
+
+                // Try to get token from localStorage
+                if let Some(window) = web_sys::window() {
+                    if let Ok(Some(storage)) = window.local_storage() {
+                        if let Ok(Some(token)) = storage.get_item("access_token") {
+                            if !token.is_empty() {
+                                // Validate token with server
+                                match get_current_user(token.clone()).await {
+                                    Ok(Some(user)) => {
+                                        auth_state.write().status = AuthStatus::Authenticated;
+                                        auth_state.write().user = Some(user);
+                                        auth_state.write().token = Some(token);
+                                        return;
+                                    }
+                                    _ => {
+                                        // Token invalid, clear it
+                                        let _ = storage.remove_item("access_token");
+                                        let _ = storage.remove_item("refresh_token");
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // No valid session found
+            auth_state.write().status = AuthStatus::Unauthenticated;
         });
     });
 

@@ -2,8 +2,8 @@
 //!
 //! Horizontal scrollable list of categories for filtering menu items.
 
-use dioxus::prelude::*;
 use crate::shared::CategoryResponse;
+use dioxus::prelude::*;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct CategoryListProps {

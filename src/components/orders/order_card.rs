@@ -2,8 +2,8 @@
 //!
 //! Displays an order with its items and actions.
 
-use dioxus::prelude::*;
 use crate::shared::models::order::{OrderDestination, OrderResponse, OrderStatus};
+use dioxus::prelude::*;
 
 use super::{OrderItemRow, OrderStatusBadge};
 

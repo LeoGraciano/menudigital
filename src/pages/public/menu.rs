@@ -2,14 +2,14 @@
 //!
 //! Customer-facing menu with SSR for SEO and fast first paint.
 
+use crate::shared::MenuItemResponse;
 use dioxus::prelude::*;
-use crate::shared::{CategoryResponse, MenuItemResponse, TenantPublicResponse};
 
-use crate::components::menu::{CategoryList, MenuHeader, MenuItemCard, SearchBar, SearchOverlay};
+use crate::components::menu::{CategoryList, MenuHeader, MenuItemCard, SearchOverlay};
 use crate::components::ui::Skeleton;
 use crate::server::functions::menu::{
-    get_public_categories, get_public_menu_items, get_public_menu_item,
-    get_tenant_by_slug, search_public_menu_items,
+    get_public_categories, get_public_menu_item, get_public_menu_items, get_tenant_by_slug,
+    search_public_menu_items,
 };
 
 /// Public Menu Page
@@ -320,31 +320,37 @@ fn parse_error_for_user(error: &str) -> (&'static str, &'static str, &'static st
         (
             "🍽️",
             "Restaurante não encontrado",
-            "O cardápio que você está procurando não está disponível. Verifique o endereço ou entre em contato com o estabelecimento."
+            "O cardápio que você está procurando não está disponível. Verifique o endereço ou entre em contato com o estabelecimento.",
         )
-    } else if error_lower.contains("connection") || error_lower.contains("network") || error_lower.contains("timeout") {
+    } else if error_lower.contains("connection")
+        || error_lower.contains("network")
+        || error_lower.contains("timeout")
+    {
         (
             "📡",
             "Problema de conexão",
-            "Não foi possível conectar ao servidor. Verifique sua conexão com a internet e tente novamente."
+            "Não foi possível conectar ao servidor. Verifique sua conexão com a internet e tente novamente.",
         )
-    } else if error_lower.contains("permission") || error_lower.contains("unauthorized") || error_lower.contains("forbidden") {
+    } else if error_lower.contains("permission")
+        || error_lower.contains("unauthorized")
+        || error_lower.contains("forbidden")
+    {
         (
             "🔒",
             "Acesso restrito",
-            "Você não tem permissão para acessar este conteúdo."
+            "Você não tem permissão para acessar este conteúdo.",
         )
     } else if error_lower.contains("maintenance") || error_lower.contains("unavailable") {
         (
             "🔧",
             "Em manutenção",
-            "O sistema está em manutenção. Por favor, tente novamente em alguns minutos."
+            "O sistema está em manutenção. Por favor, tente novamente em alguns minutos.",
         )
     } else {
         (
             "😕",
             "Ops! Algo deu errado",
-            "Ocorreu um erro inesperado. Por favor, tente novamente mais tarde."
+            "Ocorreu um erro inesperado. Por favor, tente novamente mais tarde.",
         )
     }
 }

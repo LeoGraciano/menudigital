@@ -55,7 +55,8 @@ impl OrdersState {
 
     /// Get orders for kitchen (confirmed + preparing)
     pub fn kitchen_orders(&self) -> Vec<&OrderResponse> {
-        let mut orders: Vec<_> = self.orders
+        let mut orders: Vec<_> = self
+            .orders
             .values()
             .filter(|o| o.status == OrderStatus::Confirmed || o.status == OrderStatus::Preparing)
             .collect();
@@ -141,7 +142,11 @@ impl UseOrders {
 
     /// Get expedition orders (ready)
     pub fn expedition_orders(&self) -> Vec<OrderResponse> {
-        self.state().expedition_orders().into_iter().cloned().collect()
+        self.state()
+            .expedition_orders()
+            .into_iter()
+            .cloned()
+            .collect()
     }
 
     /// Count pending orders

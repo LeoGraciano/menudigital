@@ -2,9 +2,9 @@
 //!
 //! Primary layout for authenticated pages with sidebar and header.
 
-use dioxus::prelude::*;
-use super::{Header, Sidebar, MobileNav};
+use super::{Header, MobileNav, Sidebar};
 use crate::hooks::use_auth_guard;
+use dioxus::prelude::*;
 
 /// Main layout for authenticated users
 #[component]

@@ -177,12 +177,12 @@ pub async fn find_by_tenant(
 
     sql.push_str(" ORDER BY mi.display_order ASC, mi.name_pt ASC");
 
-    if let Some(limit) = query.limit {
+    if let Some(_limit) = query.limit {
         param_count += 1;
         sql.push_str(&format!(" LIMIT ${}", param_count));
     }
 
-    if let Some(offset) = query.offset {
+    if let Some(_offset) = query.offset {
         param_count += 1;
         sql.push_str(&format!(" OFFSET ${}", param_count));
     }

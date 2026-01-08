@@ -2,8 +2,8 @@
 //!
 //! Displays a single item within an order.
 
-use dioxus::prelude::*;
 use crate::shared::models::order::{OrderDestination, OrderItemResponse};
+use dioxus::prelude::*;
 
 use super::OrderStatusBadge;
 

@@ -2,8 +2,8 @@
 //!
 //! Displays tables in a grid/map layout for quick overview.
 
-use dioxus::prelude::*;
 use crate::shared::models::table::{TableResponse, TableStatus};
+use dioxus::prelude::*;
 
 use super::TableCard;
 use crate::server::functions::tables::TablesSummary;
@@ -25,7 +25,12 @@ pub struct TableMapProps {
 pub fn TableMap(props: TableMapProps) -> Element {
     // Filter tables based on status filter
     let filtered_tables: Vec<_> = if let Some(filter) = props.filter {
-        props.tables.iter().filter(|t| t.status == filter).cloned().collect()
+        props
+            .tables
+            .iter()
+            .filter(|t| t.status == filter)
+            .cloned()
+            .collect()
     } else {
         props.tables.clone()
     };

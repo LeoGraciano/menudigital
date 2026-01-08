@@ -2,8 +2,8 @@
 //!
 //! Displays the status of a table with appropriate styling.
 
-use dioxus::prelude::*;
 use crate::shared::models::table::TableStatus;
+use dioxus::prelude::*;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct TableStatusBadgeProps {

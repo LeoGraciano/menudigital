@@ -2,13 +2,13 @@
 //!
 //! Waiter panel for table management.
 
-use dioxus::prelude::*;
 use crate::shared::models::table::{TableResponse, TableStatus};
+use dioxus::prelude::*;
 
 use crate::components::tables::{TableFilter, TableMap, ViewToggle};
 use crate::components::ui::Skeleton;
 use crate::router::Route;
-use crate::server::functions::tables::{get_tables, get_tables_summary, TablesSummary};
+use crate::server::functions::tables::{get_tables, get_tables_summary};
 
 #[component]
 pub fn Tables() -> Element {

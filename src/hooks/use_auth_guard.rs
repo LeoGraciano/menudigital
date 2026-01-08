@@ -2,9 +2,9 @@
 //!
 //! Protects routes that require authentication.
 
-use dioxus::prelude::*;
 use crate::router::Route;
-use crate::stores::auth::{use_auth, AuthStatus};
+use crate::stores::auth::{AuthStatus, use_auth};
+use dioxus::prelude::*;
 
 /// Auth guard hook - redirects to login if not authenticated
 ///
@@ -55,7 +55,9 @@ pub fn use_auth_guard_with_role(required_role: &'static str) {
                 // Check role
                 let has_access = match required_role {
                     "super_admin" => state.has_role("super_admin"),
-                    "staff_admin" => matches!(state.role(), Some("super_admin") | Some("staff_admin")),
+                    "staff_admin" => {
+                        matches!(state.role(), Some("super_admin") | Some("staff_admin"))
+                    }
                     "tenant_admin" => state.is_admin(),
                     "manager" => state.is_manager_or_above(),
                     _ => state.has_role(required_role) || state.is_admin(),

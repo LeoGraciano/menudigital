@@ -363,7 +363,7 @@ pub struct SessionTabStats {
 }
 
 /// Conta tabs e total por sessão
-pub async fn get_session_tab_stats(pool: &PgPool, session_id: Uuid) -> AppResult<SessionTabStats> {
+pub async fn get_session_tab_stats(_pool: &PgPool, session_id: Uuid) -> AppResult<SessionTabStats> {
     // Por enquanto retorna zeros até implementar Tabs
     Ok(SessionTabStats {
         session_id,
@@ -374,7 +374,7 @@ pub async fn get_session_tab_stats(pool: &PgPool, session_id: Uuid) -> AppResult
 
 /// Conta tabs e totais para múltiplas sessões
 pub async fn get_sessions_tab_stats(
-    pool: &PgPool,
+    _pool: &PgPool,
     session_ids: &[Uuid],
 ) -> AppResult<Vec<SessionTabStats>> {
     if session_ids.is_empty() {

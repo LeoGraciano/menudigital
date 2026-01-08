@@ -10,8 +10,6 @@
 //! - Registrar logs de uso
 //! - Gerar estatisticas
 
-use std::str::FromStr;
-
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -26,7 +24,9 @@ use crate::server::models::qr_code::{
     UpdateQrCodeStatusRequest, UpdateQrCodeStatusResponse,
 };
 use crate::server::models::tab::TabType;
-use crate::server::repositories::{qr_code_repository, tab_repository::TabRepository, user_repository};
+use crate::server::repositories::{
+    qr_code_repository, tab_repository::TabRepository, user_repository,
+};
 use crate::server::services::validate_unit_belongs_to_tenant;
 
 // ============================================================================
@@ -303,7 +303,8 @@ pub async fn get_qr_code_history(
     let logs = qr_code_repository::find_usage_logs(pool, qr_code_id).await?;
 
     // Buscar nomes dos usuarios que performaram as acoes
-    let mut history: Vec<crate::server::models::qr_code::QrCodeUsageLogResponse> = Vec::with_capacity(logs.len());
+    let mut history: Vec<crate::server::models::qr_code::QrCodeUsageLogResponse> =
+        Vec::with_capacity(logs.len());
 
     for log in logs {
         // Buscar nome do usuário
@@ -478,7 +479,9 @@ pub async fn bind_qr_code(
         request.customer_document.clone(),
         qr_code.table_id, // current_table_id do QR code
         None,             // current_area_id - QR codes não têm área associada
-        request.minimum_consumption.unwrap_or(rust_decimal::Decimal::ZERO),
+        request
+            .minimum_consumption
+            .unwrap_or(rust_decimal::Decimal::ZERO),
     )
     .await?;
 

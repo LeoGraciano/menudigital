@@ -98,38 +98,65 @@ impl OrderRepository {
         let limit = filter.limit.unwrap_or(50);
         let offset = filter.offset.unwrap_or(0);
 
-        let mut query = String::from(
-            r#"
-            SELECT
-                o.id,
-                o.order_number,
-                o.status,
-                o.subtotal,
-                o.total,
-                o.customer_name,
-                o.notes,
-                o.tab_id,
-                o.created_at,
-                o.updated_at,
-                o.delivered_at,
-                COALESCE((SELECT COUNT(*) FROM order_items WHERE order_id = o.id), 0) as items_count
-            FROM orders o
-            WHERE o.tab_id = $1 AND o.tenant_id = $2
-            "#,
-        );
-
-        if let Some(ref status) = filter.status {
-            query.push_str(&format!(" AND o.status = '{}'", status));
-        }
-
-        query.push_str(" ORDER BY o.created_at DESC");
-        query.push_str(&format!(" LIMIT {} OFFSET {}", limit, offset));
-
-        let orders = sqlx::query_as::<_, OrderListItem>(&query)
+        // Use parameterized queries to prevent SQL injection
+        let orders = if let Some(ref status) = filter.status {
+            sqlx::query_as::<_, OrderListItem>(
+                r#"
+                SELECT
+                    o.id,
+                    o.order_number,
+                    o.status,
+                    o.subtotal,
+                    o.total,
+                    o.customer_name,
+                    o.notes,
+                    o.tab_id,
+                    o.created_at,
+                    o.updated_at,
+                    o.delivered_at,
+                    COALESCE((SELECT COUNT(*) FROM order_items WHERE order_id = o.id), 0) as items_count
+                FROM orders o
+                WHERE o.tab_id = $1 AND o.tenant_id = $2 AND o.status = $3
+                ORDER BY o.created_at DESC
+                LIMIT $4 OFFSET $5
+                "#,
+            )
             .bind(tab_id)
             .bind(tenant_id)
+            .bind(status)
+            .bind(limit)
+            .bind(offset)
             .fetch_all(pool)
-            .await?;
+            .await?
+        } else {
+            sqlx::query_as::<_, OrderListItem>(
+                r#"
+                SELECT
+                    o.id,
+                    o.order_number,
+                    o.status,
+                    o.subtotal,
+                    o.total,
+                    o.customer_name,
+                    o.notes,
+                    o.tab_id,
+                    o.created_at,
+                    o.updated_at,
+                    o.delivered_at,
+                    COALESCE((SELECT COUNT(*) FROM order_items WHERE order_id = o.id), 0) as items_count
+                FROM orders o
+                WHERE o.tab_id = $1 AND o.tenant_id = $2
+                ORDER BY o.created_at DESC
+                LIMIT $3 OFFSET $4
+                "#,
+            )
+            .bind(tab_id)
+            .bind(tenant_id)
+            .bind(limit)
+            .bind(offset)
+            .fetch_all(pool)
+            .await?
+        };
 
         Ok(orders)
     }
@@ -141,23 +168,33 @@ impl OrderRepository {
         tenant_id: Uuid,
         filter: &OrderFilter,
     ) -> AppResult<i64> {
-        let mut query = String::from(
-            r#"
-            SELECT COUNT(*) as count
-            FROM orders
-            WHERE tab_id = $1 AND tenant_id = $2
-            "#,
-        );
-
-        if let Some(ref status) = filter.status {
-            query.push_str(&format!(" AND status = '{}'", status));
-        }
-
-        let result: (i64,) = sqlx::query_as(&query)
+        // Use parameterized queries to prevent SQL injection
+        let result: (i64,) = if let Some(ref status) = filter.status {
+            sqlx::query_as(
+                r#"
+                SELECT COUNT(*) as count
+                FROM orders
+                WHERE tab_id = $1 AND tenant_id = $2 AND status = $3
+                "#,
+            )
+            .bind(tab_id)
+            .bind(tenant_id)
+            .bind(status)
+            .fetch_one(pool)
+            .await?
+        } else {
+            sqlx::query_as(
+                r#"
+                SELECT COUNT(*) as count
+                FROM orders
+                WHERE tab_id = $1 AND tenant_id = $2
+                "#,
+            )
             .bind(tab_id)
             .bind(tenant_id)
             .fetch_one(pool)
-            .await?;
+            .await?
+        };
 
         Ok(result.0)
     }
@@ -172,38 +209,65 @@ impl OrderRepository {
         let limit = filter.limit.unwrap_or(50);
         let offset = filter.offset.unwrap_or(0);
 
-        let mut query = String::from(
-            r#"
-            SELECT
-                o.id,
-                o.order_number,
-                o.status,
-                o.subtotal,
-                o.total,
-                o.customer_name,
-                o.notes,
-                o.tab_id,
-                o.created_at,
-                o.updated_at,
-                o.delivered_at,
-                COALESCE((SELECT COUNT(*) FROM order_items WHERE order_id = o.id), 0) as items_count
-            FROM orders o
-            WHERE o.unit_id = $1 AND o.tenant_id = $2
-            "#,
-        );
-
-        if let Some(ref status) = filter.status {
-            query.push_str(&format!(" AND o.status = '{}'", status));
-        }
-
-        query.push_str(" ORDER BY o.created_at DESC");
-        query.push_str(&format!(" LIMIT {} OFFSET {}", limit, offset));
-
-        let orders = sqlx::query_as::<_, OrderListItem>(&query)
+        // Use parameterized queries to prevent SQL injection
+        let orders = if let Some(ref status) = filter.status {
+            sqlx::query_as::<_, OrderListItem>(
+                r#"
+                SELECT
+                    o.id,
+                    o.order_number,
+                    o.status,
+                    o.subtotal,
+                    o.total,
+                    o.customer_name,
+                    o.notes,
+                    o.tab_id,
+                    o.created_at,
+                    o.updated_at,
+                    o.delivered_at,
+                    COALESCE((SELECT COUNT(*) FROM order_items WHERE order_id = o.id), 0) as items_count
+                FROM orders o
+                WHERE o.unit_id = $1 AND o.tenant_id = $2 AND o.status = $3
+                ORDER BY o.created_at DESC
+                LIMIT $4 OFFSET $5
+                "#,
+            )
             .bind(unit_id)
             .bind(tenant_id)
+            .bind(status)
+            .bind(limit)
+            .bind(offset)
             .fetch_all(pool)
-            .await?;
+            .await?
+        } else {
+            sqlx::query_as::<_, OrderListItem>(
+                r#"
+                SELECT
+                    o.id,
+                    o.order_number,
+                    o.status,
+                    o.subtotal,
+                    o.total,
+                    o.customer_name,
+                    o.notes,
+                    o.tab_id,
+                    o.created_at,
+                    o.updated_at,
+                    o.delivered_at,
+                    COALESCE((SELECT COUNT(*) FROM order_items WHERE order_id = o.id), 0) as items_count
+                FROM orders o
+                WHERE o.unit_id = $1 AND o.tenant_id = $2
+                ORDER BY o.created_at DESC
+                LIMIT $3 OFFSET $4
+                "#,
+            )
+            .bind(unit_id)
+            .bind(tenant_id)
+            .bind(limit)
+            .bind(offset)
+            .fetch_all(pool)
+            .await?
+        };
 
         Ok(orders)
     }
@@ -237,23 +301,33 @@ impl OrderRepository {
         tenant_id: Uuid,
         filter: &OrderFilter,
     ) -> AppResult<i64> {
-        let mut query = String::from(
-            r#"
-            SELECT COUNT(*) as count
-            FROM orders
-            WHERE unit_id = $1 AND tenant_id = $2
-            "#,
-        );
-
-        if let Some(ref status) = filter.status {
-            query.push_str(&format!(" AND status = '{}'", status));
-        }
-
-        let result: (i64,) = sqlx::query_as(&query)
+        // Use parameterized queries to prevent SQL injection
+        let result: (i64,) = if let Some(ref status) = filter.status {
+            sqlx::query_as(
+                r#"
+                SELECT COUNT(*) as count
+                FROM orders
+                WHERE unit_id = $1 AND tenant_id = $2 AND status = $3
+                "#,
+            )
+            .bind(unit_id)
+            .bind(tenant_id)
+            .bind(status)
+            .fetch_one(pool)
+            .await?
+        } else {
+            sqlx::query_as(
+                r#"
+                SELECT COUNT(*) as count
+                FROM orders
+                WHERE unit_id = $1 AND tenant_id = $2
+                "#,
+            )
             .bind(unit_id)
             .bind(tenant_id)
             .fetch_one(pool)
-            .await?;
+            .await?
+        };
 
         Ok(result.0)
     }

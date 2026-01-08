@@ -5,9 +5,9 @@
 use dioxus::prelude::*;
 use rust_decimal::Decimal;
 
-use crate::shared::models::tab::TabStatus;
-use crate::stores::{use_auth, OrdersProvider};
 use crate::server::functions::tables::get_tables;
+use crate::shared::models::tab::TabStatus;
+use crate::stores::{OrdersProvider, use_auth};
 
 // ============================================================================
 // Cashier Page
@@ -37,7 +37,9 @@ fn CashierInner() -> Element {
             if let Some(uid) = unit {
                 get_tables(uid).await
             } else {
-                Err(dioxus::prelude::ServerFnError::new("Unidade nao encontrada"))
+                Err(dioxus::prelude::ServerFnError::new(
+                    "Unidade nao encontrada",
+                ))
             }
         }
     });
@@ -117,15 +119,17 @@ fn CashierInner() -> Element {
                         }
                         div { class: "grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4",
                             for table in awaiting_payment {
-                                TabCard {
-                                    key: "{table.id}",
-                                    table_name: table.name.clone().unwrap_or_else(|| format!("Mesa {}", table.number)),
-                                    table_number: table.number,
-                                    session: table.active_session.clone().unwrap(),
-                                    is_priority: true,
-                                    on_select: move |tab_id: String| {
-                                        selected_tab.set(Some(tab_id));
-                                        show_payment_modal.set(true);
+                                if let Some(session) = table.active_session.clone() {
+                                    TabCard {
+                                        key: "{table.id}",
+                                        table_name: table.name.clone().unwrap_or_else(|| format!("Mesa {}", table.number)),
+                                        table_number: table.number,
+                                        session: session,
+                                        is_priority: true,
+                                        on_select: move |tab_id: String| {
+                                            selected_tab.set(Some(tab_id));
+                                            show_payment_modal.set(true);
+                                        }
                                     }
                                 }
                             }
@@ -142,15 +146,17 @@ fn CashierInner() -> Element {
                         }
                         div { class: "grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4",
                             for table in open_consuming {
-                                TabCard {
-                                    key: "{table.id}",
-                                    table_name: table.name.clone().unwrap_or_else(|| format!("Mesa {}", table.number)),
-                                    table_number: table.number,
-                                    session: table.active_session.clone().unwrap(),
-                                    is_priority: false,
-                                    on_select: move |tab_id: String| {
-                                        selected_tab.set(Some(tab_id));
-                                        show_payment_modal.set(true);
+                                if let Some(session) = table.active_session.clone() {
+                                    TabCard {
+                                        key: "{table.id}",
+                                        table_name: table.name.clone().unwrap_or_else(|| format!("Mesa {}", table.number)),
+                                        table_number: table.number,
+                                        session: session,
+                                        is_priority: false,
+                                        on_select: move |tab_id: String| {
+                                            selected_tab.set(Some(tab_id));
+                                            show_payment_modal.set(true);
+                                        }
                                     }
                                 }
                             }
@@ -332,7 +338,7 @@ fn PaymentModal(
     on_close: EventHandler<()>,
     on_success: EventHandler<()>,
 ) -> Element {
-    let mut payment_method = use_signal(|| "pix".to_string());
+    let payment_method = use_signal(|| "pix".to_string());
     let mut is_processing = use_signal(|| false);
 
     // Fetch tab details
@@ -343,19 +349,27 @@ fn PaymentModal(
             Ok::<_, dioxus::prelude::ServerFnError>(TabDetails {
                 id: tid,
                 table_name: "Mesa".to_string(),
-                subtotal: Decimal::new(15000, 2), // R$ 150.00
+                subtotal: Decimal::new(15000, 2),   // R$ 150.00
                 service_fee: Decimal::new(1500, 2), // R$ 15.00
-                total: Decimal::new(16500, 2), // R$ 165.00
+                total: Decimal::new(16500, 2),      // R$ 165.00
                 items: vec![
-                    TabItem { name: "Picanha 400g".to_string(), quantity: 2, total: Decimal::new(11800, 2) },
-                    TabItem { name: "Refrigerante".to_string(), quantity: 4, total: Decimal::new(3200, 2) },
+                    TabItem {
+                        name: "Picanha 400g".to_string(),
+                        quantity: 2,
+                        total: Decimal::new(11800, 2),
+                    },
+                    TabItem {
+                        name: "Refrigerante".to_string(),
+                        quantity: 4,
+                        total: Decimal::new(3200, 2),
+                    },
                 ],
             })
         }
     });
 
     let handle_payment = move |_| {
-        let method = payment_method.read().clone();
+        let _method = payment_method.read().clone();
         let success = on_success.clone();
 
         spawn(async move {

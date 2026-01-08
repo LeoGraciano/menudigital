@@ -33,7 +33,10 @@ async fn get_table_info_from_tab(
 
     if let Some(table_id) = tab.current_table_id {
         if let Ok(Some(table)) = table_repository::find_by_id(pool, table_id).await {
-            let display_name = table.display_name.clone().unwrap_or_else(|| table.get_display_name());
+            let display_name = table
+                .display_name
+                .clone()
+                .unwrap_or_else(|| table.get_display_name());
             return TableInfo {
                 table_number: table.number.parse().ok(),
                 table_name: Some(display_name),
@@ -55,8 +58,12 @@ fn calculate_order_destination(items: &[OrderItemResponse]) -> OrderDestination 
         return OrderDestination::Kitchen;
     }
 
-    let has_kitchen = items.iter().any(|i| i.destination == OrderDestination::Kitchen || i.destination == OrderDestination::Both);
-    let has_bar = items.iter().any(|i| i.destination == OrderDestination::Bar || i.destination == OrderDestination::Both);
+    let has_kitchen = items.iter().any(|i| {
+        i.destination == OrderDestination::Kitchen || i.destination == OrderDestination::Both
+    });
+    let has_bar = items
+        .iter()
+        .any(|i| i.destination == OrderDestination::Bar || i.destination == OrderDestination::Both);
 
     match (has_kitchen, has_bar) {
         (true, true) => OrderDestination::Both,
@@ -67,19 +74,22 @@ fn calculate_order_destination(items: &[OrderItemResponse]) -> OrderDestination 
 }
 
 /// Get orders for a tab
-#[server(GetTabOrders)]
+#[server]
 pub async fn get_tab_orders(tab_id: String) -> Result<Vec<OrderResponse>, ServerFnError> {
     use crate::server::{
         db::get_pool,
         models::OrderFilter,
-        repositories::{order_item_repository::OrderItemRepository, order_repository::OrderRepository, tab_repository::TabRepository},
+        repositories::{
+            order_item_repository::OrderItemRepository, order_repository::OrderRepository,
+            tab_repository::TabRepository,
+        },
     };
     use uuid::Uuid;
 
-    let tab_uuid = Uuid::parse_str(&tab_id)
-        .map_err(|_| ServerFnError::new("ID de comanda inválido"))?;
+    let tab_uuid =
+        Uuid::parse_str(&tab_id).map_err(|_| ServerFnError::new("ID de comanda inválido"))?;
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get tab to validate and get tenant_id
     let tab = TabRepository::find_by_id(pool, tab_uuid)
@@ -109,7 +119,11 @@ pub async fn get_tab_orders(tab_id: String) -> Result<Vec<OrderResponse>, Server
             .map(|item| OrderItemResponse {
                 id: item.id.to_string(),
                 menu_item_id: item.menu_item_id.to_string(),
-                menu_item_name: if item.menu_item_name.is_empty() { "Item".to_string() } else { item.menu_item_name.clone() },
+                menu_item_name: if item.menu_item_name.is_empty() {
+                    "Item".to_string()
+                } else {
+                    item.menu_item_name.clone()
+                },
                 quantity: item.quantity,
                 unit_price: item.unit_price,
                 total_price: item.total_price,
@@ -131,8 +145,19 @@ pub async fn get_tab_orders(tab_id: String) -> Result<Vec<OrderResponse>, Server
             items: item_responses,
             notes: order.notes.clone(),
             subtotal: order.subtotal,
-            created_at: order.created_at.map(|dt| dt.to_rfc3339()).unwrap_or_default(),
-            updated_at: order.updated_at.map(|dt| dt.to_rfc3339()).unwrap_or_else(|| order.created_at.map(|dt| dt.to_rfc3339()).unwrap_or_default()),
+            created_at: order
+                .created_at
+                .map(|dt| dt.to_rfc3339())
+                .unwrap_or_default(),
+            updated_at: order
+                .updated_at
+                .map(|dt| dt.to_rfc3339())
+                .unwrap_or_else(|| {
+                    order
+                        .created_at
+                        .map(|dt| dt.to_rfc3339())
+                        .unwrap_or_default()
+                }),
             table_number: table_info.table_number,
             table_name: table_info.table_name.clone(),
             customer_name: order.customer_name,
@@ -143,19 +168,22 @@ pub async fn get_tab_orders(tab_id: String) -> Result<Vec<OrderResponse>, Server
 }
 
 /// Get all active orders for a unit (for waiter overview)
-#[server(GetActiveOrders)]
+#[server]
 pub async fn get_active_orders(unit_id: String) -> Result<Vec<OrderResponse>, ServerFnError> {
     use crate::server::{
         db::get_pool,
         models::OrderFilter,
-        repositories::{order_item_repository::OrderItemRepository, order_repository::OrderRepository, tab_repository::TabRepository, unit_repository},
+        repositories::{
+            order_item_repository::OrderItemRepository, order_repository::OrderRepository,
+            tab_repository::TabRepository, unit_repository,
+        },
     };
     use uuid::Uuid;
 
-    let unit_uuid = Uuid::parse_str(&unit_id)
-        .map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
+    let unit_uuid =
+        Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get unit to find tenant_id
     let unit = unit_repository::find_by_id_any_tenant(pool, unit_uuid)
@@ -186,7 +214,11 @@ pub async fn get_active_orders(unit_id: String) -> Result<Vec<OrderResponse>, Se
                 .map(|item| OrderItemResponse {
                     id: item.id.to_string(),
                     menu_item_id: item.menu_item_id.to_string(),
-                    menu_item_name: if item.menu_item_name.is_empty() { "Item".to_string() } else { item.menu_item_name.clone() },
+                    menu_item_name: if item.menu_item_name.is_empty() {
+                        "Item".to_string()
+                    } else {
+                        item.menu_item_name.clone()
+                    },
                     quantity: item.quantity,
                     unit_price: item.unit_price,
                     total_price: item.total_price,
@@ -219,8 +251,19 @@ pub async fn get_active_orders(unit_id: String) -> Result<Vec<OrderResponse>, Se
                 items: item_responses,
                 notes: order.notes.clone(),
                 subtotal: order.subtotal,
-                created_at: order.created_at.map(|dt| dt.to_rfc3339()).unwrap_or_default(),
-                updated_at: order.updated_at.map(|dt| dt.to_rfc3339()).unwrap_or_else(|| order.created_at.map(|dt| dt.to_rfc3339()).unwrap_or_default()),
+                created_at: order
+                    .created_at
+                    .map(|dt| dt.to_rfc3339())
+                    .unwrap_or_default(),
+                updated_at: order
+                    .updated_at
+                    .map(|dt| dt.to_rfc3339())
+                    .unwrap_or_else(|| {
+                        order
+                            .created_at
+                            .map(|dt| dt.to_rfc3339())
+                            .unwrap_or_default()
+                    }),
                 table_number,
                 table_name,
                 customer_name: order.customer_name,
@@ -232,18 +275,21 @@ pub async fn get_active_orders(unit_id: String) -> Result<Vec<OrderResponse>, Se
 }
 
 /// Get a single order by ID
-#[server(GetOrder)]
+#[server]
 pub async fn get_order(order_id: String) -> Result<OrderResponse, ServerFnError> {
     use crate::server::{
         db::get_pool,
-        repositories::{order_item_repository::OrderItemRepository, order_repository::OrderRepository, tab_repository::TabRepository},
+        repositories::{
+            order_item_repository::OrderItemRepository, order_repository::OrderRepository,
+            tab_repository::TabRepository,
+        },
     };
     use uuid::Uuid;
 
-    let order_uuid = Uuid::parse_str(&order_id)
-        .map_err(|_| ServerFnError::new("ID de pedido inválido"))?;
+    let order_uuid =
+        Uuid::parse_str(&order_id).map_err(|_| ServerFnError::new("ID de pedido inválido"))?;
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     let order = OrderRepository::find_by_id(pool, order_uuid)
         .await
@@ -259,7 +305,11 @@ pub async fn get_order(order_id: String) -> Result<OrderResponse, ServerFnError>
         .map(|item| OrderItemResponse {
             id: item.id.to_string(),
             menu_item_id: item.menu_item_id.to_string(),
-            menu_item_name: if item.menu_item_name.is_empty() { "Item".to_string() } else { item.menu_item_name.clone() },
+            menu_item_name: if item.menu_item_name.is_empty() {
+                "Item".to_string()
+            } else {
+                item.menu_item_name.clone()
+            },
             quantity: item.quantity,
             unit_price: item.unit_price,
             total_price: item.total_price,
@@ -292,8 +342,14 @@ pub async fn get_order(order_id: String) -> Result<OrderResponse, ServerFnError>
         items: item_responses,
         notes: order.notes,
         subtotal: order.subtotal,
-        created_at: order.created_at.map(|dt| dt.to_rfc3339()).unwrap_or_default(),
-        updated_at: order.updated_at.map(|dt| dt.to_rfc3339()).unwrap_or_default(),
+        created_at: order
+            .created_at
+            .map(|dt| dt.to_rfc3339())
+            .unwrap_or_default(),
+        updated_at: order
+            .updated_at
+            .map(|dt| dt.to_rfc3339())
+            .unwrap_or_default(),
         table_number,
         table_name,
         customer_name: order.customer_name,
@@ -301,7 +357,7 @@ pub async fn get_order(order_id: String) -> Result<OrderResponse, ServerFnError>
 }
 
 /// Create a new order
-#[server(CreateOrder)]
+#[server]
 pub async fn create_order(request: CreateOrderRequest) -> Result<OrderResponse, ServerFnError> {
     use crate::server::{
         db::get_pool,
@@ -315,7 +371,7 @@ pub async fn create_order(request: CreateOrderRequest) -> Result<OrderResponse, 
     let tab_uuid = Uuid::parse_str(&request.tab_id)
         .map_err(|_| ServerFnError::new("ID de comanda inválido"))?;
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get tab
     let tab = TabRepository::find_by_id(pool, tab_uuid)
@@ -325,7 +381,9 @@ pub async fn create_order(request: CreateOrderRequest) -> Result<OrderResponse, 
 
     // Validate tab is open
     if tab.status != "open" {
-        return Err(ServerFnError::new("Comanda não está aberta para novos pedidos"));
+        return Err(ServerFnError::new(
+            "Comanda não está aberta para novos pedidos",
+        ));
     }
 
     // Calculate subtotal and validate items
@@ -342,13 +400,22 @@ pub async fn create_order(request: CreateOrderRequest) -> Result<OrderResponse, 
             .ok_or_else(|| ServerFnError::new("Item do menu não encontrado"))?;
 
         if !menu_item.is_available {
-            return Err(ServerFnError::new(format!("Item '{}' não está disponível", menu_item.name_pt)));
+            return Err(ServerFnError::new(format!(
+                "Item '{}' não está disponível",
+                menu_item.name_pt
+            )));
         }
 
         let item_total = menu_item.price * Decimal::from(item_req.quantity);
         subtotal += item_total;
 
-        validated_items.push((menu_item_uuid, menu_item, item_req.quantity, item_req.notes.clone(), item_total));
+        validated_items.push((
+            menu_item_uuid,
+            menu_item,
+            item_req.quantity,
+            item_req.notes.clone(),
+            item_total,
+        ));
     }
 
     // Create order
@@ -364,7 +431,7 @@ pub async fn create_order(request: CreateOrderRequest) -> Result<OrderResponse, 
         request.notes.as_deref(),
         subtotal,
         subtotal, // total = subtotal for now
-        None, // attendant_id
+        None,     // attendant_id
     )
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao criar pedido: {}", e)))?;
@@ -373,7 +440,11 @@ pub async fn create_order(request: CreateOrderRequest) -> Result<OrderResponse, 
     let mut item_responses = Vec::new();
 
     for (menu_item_id, menu_item, quantity, notes, item_total) in validated_items {
-        let destination = if menu_item.destination.is_empty() { "kitchen" } else { &menu_item.destination };
+        let destination = if menu_item.destination.is_empty() {
+            "kitchen"
+        } else {
+            &menu_item.destination
+        };
 
         let order_item = OrderItemRepository::create(
             pool,
@@ -421,8 +492,14 @@ pub async fn create_order(request: CreateOrderRequest) -> Result<OrderResponse, 
         items: item_responses,
         notes: request.notes,
         subtotal,
-        created_at: order.created_at.map(|dt| dt.to_rfc3339()).unwrap_or_default(),
-        updated_at: order.updated_at.map(|dt| dt.to_rfc3339()).unwrap_or_default(),
+        created_at: order
+            .created_at
+            .map(|dt| dt.to_rfc3339())
+            .unwrap_or_default(),
+        updated_at: order
+            .updated_at
+            .map(|dt| dt.to_rfc3339())
+            .unwrap_or_default(),
         table_number: table_info.table_number,
         table_name: table_info.table_name,
         customer_name: tab.customer_name,
@@ -430,21 +507,24 @@ pub async fn create_order(request: CreateOrderRequest) -> Result<OrderResponse, 
 }
 
 /// Update order status (for waiter - mainly to mark as delivered)
-#[server(UpdateOrderStatus)]
+#[server]
 pub async fn update_order_status(
     order_id: String,
     request: UpdateOrderStatusRequest,
 ) -> Result<OrderResponse, ServerFnError> {
     use crate::server::{
         db::get_pool,
-        repositories::{order_item_repository::OrderItemRepository, order_repository::OrderRepository, tab_repository::TabRepository},
+        repositories::{
+            order_item_repository::OrderItemRepository, order_repository::OrderRepository,
+            tab_repository::TabRepository,
+        },
     };
     use uuid::Uuid;
 
-    let order_uuid = Uuid::parse_str(&order_id)
-        .map_err(|_| ServerFnError::new("ID de pedido inválido"))?;
+    let order_uuid =
+        Uuid::parse_str(&order_id).map_err(|_| ServerFnError::new("ID de pedido inválido"))?;
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get current order
     let current = OrderRepository::find_by_id(pool, order_uuid)
@@ -478,7 +558,11 @@ pub async fn update_order_status(
         .map(|item| OrderItemResponse {
             id: item.id.to_string(),
             menu_item_id: item.menu_item_id.to_string(),
-            menu_item_name: if item.menu_item_name.is_empty() { "Item".to_string() } else { item.menu_item_name.clone() },
+            menu_item_name: if item.menu_item_name.is_empty() {
+                "Item".to_string()
+            } else {
+                item.menu_item_name.clone()
+            },
             quantity: item.quantity,
             unit_price: item.unit_price,
             total_price: item.total_price,
@@ -511,8 +595,14 @@ pub async fn update_order_status(
         items: item_responses,
         notes: order.notes,
         subtotal: order.subtotal,
-        created_at: order.created_at.map(|dt| dt.to_rfc3339()).unwrap_or_default(),
-        updated_at: order.updated_at.map(|dt| dt.to_rfc3339()).unwrap_or_default(),
+        created_at: order
+            .created_at
+            .map(|dt| dt.to_rfc3339())
+            .unwrap_or_default(),
+        updated_at: order
+            .updated_at
+            .map(|dt| dt.to_rfc3339())
+            .unwrap_or_default(),
         table_number,
         table_name,
         customer_name: order.customer_name,
@@ -520,7 +610,7 @@ pub async fn update_order_status(
 }
 
 /// Get orders summary for a tab
-#[server(GetTabOrdersSummary)]
+#[server]
 pub async fn get_tab_orders_summary(tab_id: String) -> Result<TabOrdersSummary, ServerFnError> {
     use crate::server::{
         db::get_pool,
@@ -529,10 +619,10 @@ pub async fn get_tab_orders_summary(tab_id: String) -> Result<TabOrdersSummary, 
     };
     use uuid::Uuid;
 
-    let tab_uuid = Uuid::parse_str(&tab_id)
-        .map_err(|_| ServerFnError::new("ID de comanda inválido"))?;
+    let tab_uuid =
+        Uuid::parse_str(&tab_id).map_err(|_| ServerFnError::new("ID de comanda inválido"))?;
 
-    let pool = get_pool();
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get tab
     let tab = TabRepository::find_by_id(pool, tab_uuid)
@@ -576,13 +666,22 @@ pub async fn get_tab_orders_summary(tab_id: String) -> Result<TabOrdersSummary, 
 }
 
 /// Get orders summary for all active orders in unit
-#[server(GetOrdersSummary)]
+#[server]
 pub async fn get_orders_summary(unit_id: String) -> Result<OrdersSummary, ServerFnError> {
     let orders = get_active_orders(unit_id).await?;
 
-    let pending = orders.iter().filter(|o| o.status == OrderStatus::Pending).count() as i32;
-    let preparing = orders.iter().filter(|o| o.status == OrderStatus::Preparing || o.status == OrderStatus::Confirmed).count() as i32;
-    let ready = orders.iter().filter(|o| o.status == OrderStatus::Ready).count() as i32;
+    let pending = orders
+        .iter()
+        .filter(|o| o.status == OrderStatus::Pending)
+        .count() as i32;
+    let preparing = orders
+        .iter()
+        .filter(|o| o.status == OrderStatus::Preparing || o.status == OrderStatus::Confirmed)
+        .count() as i32;
+    let ready = orders
+        .iter()
+        .filter(|o| o.status == OrderStatus::Ready)
+        .count() as i32;
 
     Ok(OrdersSummary {
         pending,

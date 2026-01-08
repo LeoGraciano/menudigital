@@ -2,12 +2,12 @@
 //!
 //! Application layouts and structural components.
 
-mod main_layout;
 mod header;
-mod sidebar;
+mod main_layout;
 mod mobile_nav;
+mod sidebar;
 
-pub use main_layout::MainLayout;
 pub use header::Header;
-pub use sidebar::Sidebar;
+pub use main_layout::MainLayout;
 pub use mobile_nav::MobileNav;
+pub use sidebar::Sidebar;

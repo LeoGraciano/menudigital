@@ -5,17 +5,17 @@
 use dioxus::prelude::*;
 
 // Import page components
+use crate::components::layout::MainLayout;
+use crate::pages::admin::{AdminCategories, AdminMenu, AdminSettings, AdminUsers};
+use crate::pages::auth::login::Login;
+use crate::pages::cashier::Cashier;
+use crate::pages::dashboard::Dashboard;
+use crate::pages::kds::{KdsExpedition, KdsPanel};
+use crate::pages::not_found::NotFound;
+use crate::pages::orders::{NewOrder, Orders};
 use crate::pages::public::landing::Landing;
 use crate::pages::public::menu::{PublicMenu, PublicMenuItem};
-use crate::pages::auth::login::Login;
-use crate::pages::dashboard::Dashboard;
 use crate::pages::tables::Tables;
-use crate::pages::orders::{Orders, NewOrder};
-use crate::pages::kds::{KdsPanel, KdsExpedition};
-use crate::pages::cashier::Cashier;
-use crate::pages::admin::{AdminMenu, AdminCategories, AdminUsers, AdminSettings};
-use crate::pages::not_found::NotFound;
-use crate::components::layout::MainLayout;
 
 /// Application routes
 #[derive(Clone, Routable, Debug, PartialEq)]

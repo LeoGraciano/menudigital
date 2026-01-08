@@ -80,7 +80,11 @@ pub fn Button(props: ButtonProps) -> Element {
     let variant_class = props.variant.class();
     let size_class = props.size.class();
     let width_class = if props.full_width { "w-full" } else { "" };
-    let loading_class = if props.loading { "opacity-75 cursor-wait" } else { "" };
+    let loading_class = if props.loading {
+        "opacity-75 cursor-wait"
+    } else {
+        ""
+    };
 
     rsx! {
         button {

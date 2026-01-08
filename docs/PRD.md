@@ -49,7 +49,7 @@ O Menu Digital e uma plataforma SaaS multi-tenant para gestao de restaurantes, b
 | **Frontend Mobile** | Dioxus Mobile | 0.7 |
 | **Banco de Dados** | PostgreSQL | 16 |
 | **Autenticacao** | JWT via HttpOnly Cookies | - |
-| **Real-time** | WebSocket | - |
+| **Real-time** | Server Functions + Polling | - |
 | **Infraestrutura** | Docker, Docker Compose | - |
 
 ### 2.2 Arquitetura 100% Rust
@@ -82,8 +82,8 @@ O sistema utiliza **Rust** em todas as camadas, permitindo:
 │  │              (Para apps mobile e integracoes)            │   │
 │  └──────────────────────────────────────────────────────────┘   │
 │  ┌──────────────────────────────────────────────────────────┐   │
-│  │                     WebSocket                             │   │
-│  │              (KDS real-time por unit_id)                 │   │
+│  │                  KDS Real-time                            │   │
+│  │           (Server Functions + Polling por unit_id)       │   │
 │  └──────────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────────┘
                               │
@@ -108,16 +108,12 @@ O sistema utiliza **Rust** em todas as camadas, permitindo:
 menudigital/
 ├── Cargo.toml                    # Workspace Rust
 ├── backend/                      # API REST legada (referencia)
-├── shared/                       # Tipos compartilhados
-│   └── src/
-│       ├── models/               # Enums, DTOs
-│       └── websocket/            # Eventos KDS
-├── frontend/                     # Dioxus Fullstack
-│   └── src/
-│       ├── server/               # Server Functions + API REST
-│       ├── pages/                # Paginas/Views
-│       ├── components/           # Componentes UI
-│       └── stores/               # State management
+├── src/                          # Dioxus Fullstack (codigo principal)
+│   ├── server/                   # Server Functions + logica backend
+│   ├── shared/                   # Tipos compartilhados client/server
+│   ├── pages/                    # Paginas/Views
+│   ├── components/               # Componentes UI
+│   └── stores/                   # State management
 ├── _archive/                     # Codigo antigo (consulta)
 │   └── frontend-nextjs/
 └── docs/
@@ -183,7 +179,7 @@ Platform (Super Admin)
 | **Orders** | Pedidos | OK |
 | **Order Items** | Itens do pedido | OK |
 | **KDS** | Kitchen Display System | OK |
-| **WebSocket** | Real-time KDS | OK |
+| **KDS Real-time** | Server Functions + Polling | OK |
 
 ### 3.2 Modulos Frontend (A Implementar)
 
@@ -516,7 +512,7 @@ pub async fn create_order(tab_id: String, items: Vec<OrderItem>) -> Result<Order
 |--------|----------|-----------|
 | GET | `/api/kds/stations/:id/orders` | Pedidos da estacao |
 | PATCH | `/api/kds/orders/:id/status` | Atualizar status |
-| WS | `/ws/kds?unit_id=X` | Real-time updates |
+| GET | `/api/kds/orders` | Polling updates |
 
 ---
 
@@ -593,7 +589,7 @@ TAB_MERGE_HISTORY
 - [x] Fase 2: Sessions e Tabs
 - [x] Fase 3: Orders
 - [x] Fase 4: Operacoes Avancadas
-- [x] Fase 5: KDS e WebSocket
+- [x] Fase 5: KDS Real-time
 
 ### Frontend Dioxus (EM ANDAMENTO)
 - [ ] Fase 0: Documentacao
