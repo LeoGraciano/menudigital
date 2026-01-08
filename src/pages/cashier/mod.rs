@@ -1,13 +1,21 @@
 //! Cashier Page
 //!
 //! Cash register panel for closing tabs and processing payments.
+//! Supports two modes:
+//! - Confirmation Mode: Just confirm external payment was made
+//! - Full Mode: Process payments internally (future)
 
 use dioxus::prelude::*;
-use rust_decimal::Decimal;
 
-use crate::server::functions::tables::get_tables;
+use crate::server::functions::cashier::{
+    confirm_external_payment, get_cashier_tab_details, get_cashier_tabs, reopen_tab,
+    request_payment,
+};
+use crate::shared::models::cashier::{
+    CashierMode, CashierTabResponse, ConfirmExternalPaymentRequest, PaymentMethodHint,
+};
 use crate::shared::models::tab::TabStatus;
-use crate::stores::{OrdersProvider, use_auth};
+use crate::stores::use_auth;
 
 // ============================================================================
 // Cashier Page
@@ -15,65 +23,60 @@ use crate::stores::{OrdersProvider, use_auth};
 
 #[component]
 pub fn Cashier() -> Element {
-    rsx! {
-        OrdersProvider {
-            CashierInner {}
-        }
-    }
-}
-
-#[component]
-fn CashierInner() -> Element {
     let auth = use_auth();
     let mut selected_tab = use_signal(|| None::<String>);
-    let mut show_payment_modal = use_signal(|| false);
+    let mut show_confirmation_modal = use_signal(|| false);
+    let mut active_filter = use_signal(|| "awaiting_payment".to_string());
 
     let unit_id = auth.user().and_then(|u| u.unit_id.clone());
 
-    // Fetch tables with open tabs
-    let mut tables_resource = use_resource(move || {
+    // Fetch tabs using new cashier server function
+    let mut tabs_resource = use_resource(move || {
         let unit = unit_id.clone();
+        let filter = active_filter.read().clone();
         async move {
             if let Some(uid) = unit {
-                get_tables(uid).await
+                let filter_opt = if filter == "all" {
+                    None
+                } else {
+                    Some(filter)
+                };
+                get_cashier_tabs(uid, filter_opt).await
             } else {
                 Err(dioxus::prelude::ServerFnError::new(
-                    "Unidade nao encontrada",
+                    "Unidade não encontrada",
                 ))
             }
         }
     });
 
-    // Filter tables with active sessions (open tabs)
-    let open_tabs: Vec<_> = match tables_resource.read().as_ref() {
-        Some(Ok(tables)) => tables
-            .iter()
-            .filter(|t| t.active_session.is_some())
-            .cloned()
-            .collect(),
-        _ => vec![],
-    };
+    // Get data from resource
+    let (tabs, cashier_mode, awaiting_count, open_count, paid_count) =
+        match tabs_resource.read().as_ref() {
+            Some(Ok(response)) => (
+                response.tabs.clone(),
+                response.cashier_mode,
+                response.awaiting_payment_count,
+                response.open_count,
+                response.paid_today_count,
+            ),
+            _ => (vec![], CashierMode::Confirmation, 0, 0, 0),
+        };
 
-    // Separate by status
-    let awaiting_payment: Vec<_> = open_tabs
+    // Filter tabs based on active filter
+    let filtered_tabs: Vec<CashierTabResponse> = tabs
         .iter()
-        .filter(|t| {
-            t.active_session
-                .as_ref()
-                .map(|s| s.tab_status == TabStatus::AwaitingPayment)
-                .unwrap_or(false)
+        .filter(|t| match active_filter.read().as_str() {
+            "awaiting_payment" => t.status == TabStatus::AwaitingPayment,
+            "open" => t.status == TabStatus::Open,
+            "paid" => t.status == TabStatus::Paid,
+            _ => true,
         })
+        .cloned()
         .collect();
 
-    let open_consuming: Vec<_> = open_tabs
-        .iter()
-        .filter(|t| {
-            t.active_session
-                .as_ref()
-                .map(|s| s.tab_status == TabStatus::Open)
-                .unwrap_or(false)
-        })
-        .collect();
+    let has_tabs = !filtered_tabs.is_empty();
+    let is_loaded = tabs_resource.read().is_some();
 
     rsx! {
         div { class: "min-h-screen bg-secondary-50",
@@ -83,23 +86,31 @@ fn CashierInner() -> Element {
                     div { class: "flex items-center justify-between",
                         div {
                             h1 { class: "text-2xl font-bold text-secondary-900", "Caixa" }
-                            p { class: "text-sm text-secondary-500", "Fechamento de comandas e pagamentos" }
-                        }
-                        div { class: "flex items-center gap-4",
-                            // Summary badges
-                            div { class: "flex gap-3",
-                                div { class: "px-4 py-2 bg-yellow-100 text-yellow-800 rounded-lg",
-                                    span { class: "font-bold", "{awaiting_payment.len()}" }
-                                    span { class: "text-sm ml-1", "aguardando" }
-                                }
-                                div { class: "px-4 py-2 bg-green-100 text-green-800 rounded-lg",
-                                    span { class: "font-bold", "{open_consuming.len()}" }
-                                    span { class: "text-sm ml-1", "consumindo" }
+                            p { class: "text-sm text-secondary-500",
+                                if cashier_mode == CashierMode::Confirmation {
+                                    "Modo Conferência - Confirme pagamentos realizados externamente"
+                                } else {
+                                    "Modo Completo - Processe pagamentos diretamente"
                                 }
                             }
+                        }
+                        div { class: "flex items-center gap-4",
+                            // Mode badge
+                            div { class: if cashier_mode == CashierMode::Confirmation {
+                                    "px-3 py-1 bg-blue-100 text-blue-800 text-xs font-medium rounded-full"
+                                } else {
+                                    "px-3 py-1 bg-purple-100 text-purple-800 text-xs font-medium rounded-full"
+                                },
+                                if cashier_mode == CashierMode::Confirmation {
+                                    "CONFERÊNCIA"
+                                } else {
+                                    "COMPLETO"
+                                }
+                            }
+                            // Refresh button
                             button {
                                 class: "p-2 text-secondary-600 hover:text-secondary-900 hover:bg-secondary-100 rounded-lg",
-                                onclick: move |_| tables_resource.restart(),
+                                onclick: move |_| tabs_resource.restart(),
                                 svg { class: "w-5 h-5", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
                                     path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" }
                                 }
@@ -110,53 +121,50 @@ fn CashierInner() -> Element {
             }
 
             div { class: "container mx-auto px-4 py-6",
-                // Awaiting Payment Section
-                if !awaiting_payment.is_empty() {
-                    section { class: "mb-8",
-                        h2 { class: "text-lg font-semibold text-secondary-900 mb-4 flex items-center gap-2",
-                            div { class: "w-3 h-3 bg-yellow-500 rounded-full animate-pulse" }
-                            "Aguardando Pagamento"
-                        }
-                        div { class: "grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4",
-                            for table in awaiting_payment {
-                                if let Some(session) = table.active_session.clone() {
-                                    TabCard {
-                                        key: "{table.id}",
-                                        table_name: table.name.clone().unwrap_or_else(|| format!("Mesa {}", table.number)),
-                                        table_number: table.number,
-                                        session: session,
-                                        is_priority: true,
-                                        on_select: move |tab_id: String| {
-                                            selected_tab.set(Some(tab_id));
-                                            show_payment_modal.set(true);
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                // Filter tabs
+                div { class: "flex gap-2 mb-6 overflow-x-auto pb-2",
+                    FilterTab {
+                        label: "Aguardando Pagamento",
+                        count: awaiting_count,
+                        is_active: *active_filter.read() == "awaiting_payment",
+                        color: "yellow",
+                        on_click: move |_| active_filter.set("awaiting_payment".to_string())
+                    }
+                    FilterTab {
+                        label: "Consumindo",
+                        count: open_count,
+                        is_active: *active_filter.read() == "open",
+                        color: "green",
+                        on_click: move |_| active_filter.set("open".to_string())
+                    }
+                    FilterTab {
+                        label: "Pagas Hoje",
+                        count: paid_count,
+                        is_active: *active_filter.read() == "paid",
+                        color: "blue",
+                        on_click: move |_| active_filter.set("paid".to_string())
                     }
                 }
 
-                // Open Tabs Section
-                if !open_consuming.is_empty() {
-                    section {
-                        h2 { class: "text-lg font-semibold text-secondary-900 mb-4 flex items-center gap-2",
-                            div { class: "w-3 h-3 bg-green-500 rounded-full" }
-                            "Comandas Abertas"
-                        }
-                        div { class: "grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4",
-                            for table in open_consuming {
-                                if let Some(session) = table.active_session.clone() {
-                                    TabCard {
-                                        key: "{table.id}",
-                                        table_name: table.name.clone().unwrap_or_else(|| format!("Mesa {}", table.number)),
-                                        table_number: table.number,
-                                        session: session,
-                                        is_priority: false,
-                                        on_select: move |tab_id: String| {
-                                            selected_tab.set(Some(tab_id));
-                                            show_payment_modal.set(true);
-                                        }
+                // Tabs grid
+                if has_tabs {
+                    div { class: "grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4",
+                        for tab in filtered_tabs {
+                            CashierTabCard {
+                                key: "{tab.id}",
+                                tab: tab.clone(),
+                                cashier_mode: cashier_mode,
+                                on_select: {
+                                    let tab_id = tab.id.clone();
+                                    move |_| {
+                                        selected_tab.set(Some(tab_id.clone()));
+                                        show_confirmation_modal.set(true);
+                                    }
+                                },
+                                on_reopen: {
+                                    let mut resource = tabs_resource.clone();
+                                    move |_| {
+                                        resource.restart();
                                     }
                                 }
                             }
@@ -165,24 +173,31 @@ fn CashierInner() -> Element {
                 }
 
                 // Empty state
-                if open_tabs.is_empty() {
+                if !has_tabs && is_loaded {
                     div { class: "flex flex-col items-center justify-center py-20",
                         div { class: "w-20 h-20 bg-secondary-100 rounded-full flex items-center justify-center mb-6",
                             svg { class: "w-10 h-10 text-secondary-400", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
                                 path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" }
                             }
                         }
-                        h3 { class: "text-xl font-semibold text-secondary-900 mb-2", "Nenhuma comanda aberta" }
-                        p { class: "text-secondary-500", "Comandas abertas aparecerão aqui para fechamento" }
+                        h3 { class: "text-xl font-semibold text-secondary-900 mb-2",
+                            match active_filter.read().as_str() {
+                                "awaiting_payment" => "Nenhuma comanda aguardando pagamento",
+                                "open" => "Nenhuma comanda aberta",
+                                "paid" => "Nenhuma comanda paga hoje",
+                                _ => "Nenhuma comanda encontrada"
+                            }
+                        }
+                        p { class: "text-secondary-500", "As comandas aparecerão aqui conforme forem criadas" }
                     }
                 }
 
                 // Loading state
-                match tables_resource.read().as_ref() {
+                match tabs_resource.read().as_ref() {
                     None => rsx! {
                         div { class: "grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4",
                             for _ in 0..4 {
-                                div { class: "h-40 bg-white rounded-xl animate-pulse" }
+                                div { class: "h-48 bg-white rounded-xl animate-pulse" }
                             }
                         }
                     },
@@ -191,7 +206,7 @@ fn CashierInner() -> Element {
                             p { class: "text-red-600", "Erro ao carregar comandas: {e}" }
                             button {
                                 class: "mt-4 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700",
-                                onclick: move |_| tables_resource.restart(),
+                                onclick: move |_| tabs_resource.restart(),
                                 "Tentar novamente"
                             }
                         }
@@ -200,19 +215,20 @@ fn CashierInner() -> Element {
                 }
             }
 
-            // Payment Modal
-            if *show_payment_modal.read() {
+            // Confirmation Modal (for Confirmation Mode)
+            if *show_confirmation_modal.read() {
                 if let Some(tab_id) = selected_tab.read().clone() {
-                    PaymentModal {
+                    ConfirmationModal {
                         tab_id: tab_id,
+                        cashier_mode: cashier_mode,
                         on_close: move |_| {
-                            show_payment_modal.set(false);
+                            show_confirmation_modal.set(false);
                             selected_tab.set(None);
                         },
                         on_success: move |_| {
-                            show_payment_modal.set(false);
+                            show_confirmation_modal.set(false);
                             selected_tab.set(None);
-                            tables_resource.restart();
+                            tabs_resource.restart();
                         }
                     }
                 }
@@ -222,54 +238,178 @@ fn CashierInner() -> Element {
 }
 
 // ============================================================================
-// Tab Card Component
+// Filter Tab Component
 // ============================================================================
 
 #[component]
-fn TabCard(
-    table_name: String,
-    table_number: i32,
-    session: crate::shared::models::table::TableSessionSummary,
-    is_priority: bool,
-    on_select: EventHandler<String>,
+fn FilterTab(
+    label: &'static str,
+    count: i32,
+    is_active: bool,
+    color: &'static str,
+    on_click: EventHandler<()>,
 ) -> Element {
-    let border_color = if is_priority {
-        "border-yellow-400 bg-yellow-50"
-    } else {
-        "border-secondary-200 bg-white"
+    let (bg_active, bg_inactive, text_active, text_inactive, badge_bg) = match color {
+        "yellow" => (
+            "bg-yellow-500",
+            "bg-white hover:bg-yellow-50",
+            "text-white",
+            "text-secondary-700",
+            "bg-yellow-400",
+        ),
+        "green" => (
+            "bg-green-500",
+            "bg-white hover:bg-green-50",
+            "text-white",
+            "text-secondary-700",
+            "bg-green-400",
+        ),
+        "blue" => (
+            "bg-blue-500",
+            "bg-white hover:bg-blue-50",
+            "text-white",
+            "text-secondary-700",
+            "bg-blue-400",
+        ),
+        _ => (
+            "bg-secondary-500",
+            "bg-white hover:bg-secondary-50",
+            "text-white",
+            "text-secondary-700",
+            "bg-secondary-400",
+        ),
     };
 
-    let status_badge = if is_priority {
+    let (bg, text) = if is_active {
+        (bg_active, text_active)
+    } else {
+        (bg_inactive, text_inactive)
+    };
+
+    rsx! {
+        button {
+            class: "flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors whitespace-nowrap border {bg} {text}",
+            class: if is_active { "border-transparent shadow-md" } else { "border-secondary-200" },
+            onclick: move |_| on_click.call(()),
+            span { "{label}" }
+            span {
+                class: if is_active { "px-2 py-0.5 rounded-full text-xs font-bold {badge_bg} text-white" } else { "px-2 py-0.5 rounded-full text-xs font-bold bg-secondary-100 text-secondary-600" },
+                "{count}"
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Cashier Tab Card Component
+// ============================================================================
+
+#[component]
+fn CashierTabCard(
+    tab: CashierTabResponse,
+    cashier_mode: CashierMode,
+    on_select: EventHandler<()>,
+    on_reopen: EventHandler<()>,
+) -> Element {
+    let mut is_reopening = use_signal(|| false);
+    let mut is_requesting_payment = use_signal(|| false);
+
+    let is_awaiting = tab.status == TabStatus::AwaitingPayment;
+    let is_open = tab.status == TabStatus::Open;
+    let is_paid = tab.status == TabStatus::Paid;
+
+    let border_color = if is_awaiting {
+        "border-yellow-400 bg-yellow-50"
+    } else if is_open {
+        "border-green-400 bg-white"
+    } else {
+        "border-secondary-200 bg-secondary-50"
+    };
+
+    let status_badge = if is_awaiting {
         rsx! {
             span { class: "px-2 py-1 bg-yellow-100 text-yellow-800 text-xs font-medium rounded-full",
                 "Aguardando pagamento"
             }
         }
-    } else {
+    } else if is_open {
         rsx! {
             span { class: "px-2 py-1 bg-green-100 text-green-800 text-xs font-medium rounded-full",
                 "Consumindo"
             }
         }
+    } else if is_paid {
+        rsx! {
+            span { class: "px-2 py-1 bg-blue-100 text-blue-800 text-xs font-medium rounded-full",
+                if tab.payment_confirmed_externally { "Pago (externo)" } else { "Pago" }
+            }
+        }
+    } else {
+        rsx! {}
     };
 
-    // Calculate elapsed time
-    let elapsed = calculate_elapsed(&session.started_at);
+    // Format duration
+    let duration_text = if tab.duration_minutes >= 60 {
+        format!("{}h {}min", tab.duration_minutes / 60, tab.duration_minutes % 60)
+    } else {
+        format!("{}min", tab.duration_minutes)
+    };
 
-    // Clone tab_id for use in multiple closures
-    let tab_id_for_card = session.tab_id.clone();
-    let tab_id_for_button = session.tab_id.clone();
+    // Table display
+    let table_display = tab
+        .table_name
+        .clone()
+        .or_else(|| tab.table_number.clone().map(|n| format!("Mesa {}", n)))
+        .unwrap_or_else(|| format!("Comanda {}", tab.tab_number));
+
+    // Handle reopen
+    let tab_id_for_reopen = tab.id.clone();
+    let handle_reopen = move |_| {
+        let tid = tab_id_for_reopen.clone();
+        let on_reopen = on_reopen.clone();
+        spawn(async move {
+            is_reopening.set(true);
+            match reopen_tab(tid).await {
+                Ok(_) => {
+                    on_reopen.call(());
+                }
+                Err(_e) => {
+                    // TODO: Show error toast
+                }
+            }
+            is_reopening.set(false);
+        });
+    };
+
+    // Handle request payment
+    let tab_id_for_request = tab.id.clone();
+    let handle_request_payment = move |e: Event<MouseData>| {
+        e.stop_propagation();
+        let tid = tab_id_for_request.clone();
+        let on_reopen = on_reopen.clone();
+        spawn(async move {
+            is_requesting_payment.set(true);
+            match request_payment(tid).await {
+                Ok(_) => {
+                    on_reopen.call(());
+                }
+                Err(_e) => {
+                    // TODO: Show error toast
+                }
+            }
+            is_requesting_payment.set(false);
+        });
+    };
 
     rsx! {
         div {
-            class: "rounded-xl border-2 {border_color} overflow-hidden hover:shadow-lg transition-shadow cursor-pointer",
-            onclick: move |_| on_select.call(tab_id_for_card.clone()),
+            class: "rounded-xl border-2 {border_color} overflow-hidden hover:shadow-lg transition-shadow",
 
             // Header
             div { class: "px-4 py-3 border-b border-secondary-100",
                 div { class: "flex items-center justify-between",
                     div { class: "flex items-center gap-2",
-                        span { class: "text-lg font-bold text-secondary-900", "{table_name}" }
+                        span { class: "text-lg font-bold text-secondary-900", "{table_display}" }
                     }
                     {status_badge}
                 }
@@ -278,50 +418,97 @@ fn TabCard(
             // Content
             div { class: "p-4",
                 // Customer info
-                if let Some(ref name) = session.customer_name {
+                if let Some(ref name) = tab.customer_name {
                     div { class: "flex items-center gap-2 text-sm text-secondary-600 mb-3",
                         svg { class: "w-4 h-4", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
                             path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" }
                         }
                         span { "{name}" }
-                        span { class: "text-secondary-400", "({session.customer_count} pessoas)" }
+                        span { class: "text-secondary-400", "({tab.customer_count} pessoas)" }
                     }
                 }
 
                 // Time
-                div { class: "flex items-center gap-2 text-sm text-secondary-500 mb-4",
+                div { class: "flex items-center gap-2 text-sm text-secondary-500 mb-3",
                     svg { class: "w-4 h-4", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
                         path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" }
                     }
-                    span { "{elapsed}" }
+                    span { "{duration_text}" }
                 }
 
                 // Orders info
-                if session.pending_orders > 0 {
-                    div { class: "flex items-center gap-2 text-sm text-orange-600 mb-4",
+                if tab.pending_orders_count > 0 {
+                    div { class: "flex items-center gap-2 text-sm text-orange-600 mb-3",
                         svg { class: "w-4 h-4", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
                             path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" }
                         }
-                        span { "{session.pending_orders} pedidos pendentes" }
+                        span { "{tab.pending_orders_count} pedidos pendentes" }
+                    }
+                }
+
+                // Payment method hint (for paid tabs)
+                if is_paid {
+                    if let Some(ref method) = tab.payment_method_hint {
+                        div { class: "flex items-center gap-2 text-sm text-secondary-500 mb-3",
+                            span { class: "text-secondary-400", "Forma:" }
+                            span { "{method.display_name()}" }
+                        }
                     }
                 }
 
                 // Total
                 div { class: "flex items-center justify-between pt-3 border-t border-secondary-100",
                     span { class: "text-sm text-secondary-500", "Total" }
-                    span { class: "text-xl font-bold text-secondary-900", "R$ {session.total_amount:.2}" }
+                    span { class: "text-xl font-bold text-secondary-900", "R$ {tab.total:.2}" }
                 }
             }
 
-            // Action button
+            // Action buttons
             div { class: "px-4 py-3 bg-secondary-50",
-                button {
-                    class: if is_priority { "w-full py-2 bg-yellow-500 hover:bg-yellow-600 text-white font-medium rounded-lg transition-colors" } else { "w-full py-2 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-lg transition-colors" },
-                    onclick: move |e| {
-                        e.stop_propagation();
-                        on_select.call(tab_id_for_button.clone());
-                    },
-                    if is_priority { "Receber Pagamento" } else { "Ver Detalhes" }
+                if is_awaiting {
+                    button {
+                        class: "w-full py-2 bg-yellow-500 hover:bg-yellow-600 text-white font-medium rounded-lg transition-colors",
+                        onclick: move |_| on_select.call(()),
+                        if cashier_mode == CashierMode::Confirmation {
+                            "Confirmar Pagamento"
+                        } else {
+                            "Receber Pagamento"
+                        }
+                    }
+                } else if is_open {
+                    div { class: "flex gap-2",
+                        button {
+                            class: "flex-1 py-2 bg-secondary-200 hover:bg-secondary-300 text-secondary-700 font-medium rounded-lg transition-colors",
+                            onclick: move |_| on_select.call(()),
+                            "Ver Detalhes"
+                        }
+                        button {
+                            class: "flex-1 py-2 bg-yellow-500 hover:bg-yellow-600 text-white font-medium rounded-lg transition-colors disabled:opacity-50",
+                            disabled: *is_requesting_payment.read(),
+                            onclick: handle_request_payment,
+                            if *is_requesting_payment.read() { "..." } else { "Pedir Conta" }
+                        }
+                    }
+                } else if is_paid && tab.can_reopen {
+                    div { class: "flex gap-2",
+                        button {
+                            class: "flex-1 py-2 bg-secondary-200 hover:bg-secondary-300 text-secondary-700 font-medium rounded-lg transition-colors",
+                            onclick: move |_| on_select.call(()),
+                            "Ver Detalhes"
+                        }
+                        button {
+                            class: "flex-1 py-2 bg-orange-500 hover:bg-orange-600 text-white font-medium rounded-lg transition-colors disabled:opacity-50",
+                            disabled: *is_reopening.read(),
+                            onclick: handle_reopen,
+                            if *is_reopening.read() { "Reabrindo..." } else { "Reabrir" }
+                        }
+                    }
+                } else {
+                    button {
+                        class: "w-full py-2 bg-secondary-200 hover:bg-secondary-300 text-secondary-700 font-medium rounded-lg transition-colors",
+                        onclick: move |_| on_select.call(()),
+                        "Ver Detalhes"
+                    }
                 }
             }
         }
@@ -329,62 +516,58 @@ fn TabCard(
 }
 
 // ============================================================================
-// Payment Modal
+// Confirmation Modal (for Confirmation Mode)
 // ============================================================================
 
 #[component]
-fn PaymentModal(
+fn ConfirmationModal(
     tab_id: String,
+    cashier_mode: CashierMode,
     on_close: EventHandler<()>,
     on_success: EventHandler<()>,
 ) -> Element {
-    let payment_method = use_signal(|| "pix".to_string());
+    let selected_method = use_signal(|| None::<PaymentMethodHint>);
     let mut is_processing = use_signal(|| false);
+    let mut error_message = use_signal(|| None::<String>);
+
+    // Clone tab_id for use in multiple closures
+    let tab_id_for_resource = tab_id.clone();
+    let tab_id_for_confirm = tab_id.clone();
 
     // Fetch tab details
     let tab_resource = use_resource(move || {
-        let tid = tab_id.clone();
-        async move {
-            // For now, we'll use a placeholder. In production, fetch tab details.
-            Ok::<_, dioxus::prelude::ServerFnError>(TabDetails {
-                id: tid,
-                table_name: "Mesa".to_string(),
-                subtotal: Decimal::new(15000, 2),   // R$ 150.00
-                service_fee: Decimal::new(1500, 2), // R$ 15.00
-                total: Decimal::new(16500, 2),      // R$ 165.00
-                items: vec![
-                    TabItem {
-                        name: "Picanha 400g".to_string(),
-                        quantity: 2,
-                        total: Decimal::new(11800, 2),
-                    },
-                    TabItem {
-                        name: "Refrigerante".to_string(),
-                        quantity: 4,
-                        total: Decimal::new(3200, 2),
-                    },
-                ],
-            })
-        }
+        let tid = tab_id_for_resource.clone();
+        async move { get_cashier_tab_details(tid).await }
     });
 
-    let handle_payment = move |_| {
-        let _method = payment_method.read().clone();
-        let success = on_success.clone();
+    let handle_confirm = move |_| {
+        let tid = tab_id_for_confirm.clone();
+        let method = *selected_method.read();
+        let on_success = on_success.clone();
 
         spawn(async move {
             is_processing.set(true);
+            error_message.set(None);
 
-            // Simulate payment processing
-            #[cfg(target_arch = "wasm32")]
-            {
-                gloo_timers::future::TimeoutFuture::new(1500).await;
+            let request = ConfirmExternalPaymentRequest {
+                tab_id: tid,
+                payment_method_hint: method,
+            };
+
+            match confirm_external_payment(request).await {
+                Ok(response) => {
+                    if response.success {
+                        on_success.call(());
+                    } else {
+                        error_message.set(Some(response.message));
+                    }
+                }
+                Err(e) => {
+                    error_message.set(Some(format!("Erro: {}", e)));
+                }
             }
 
-            // In production: call close_tab server function
-
             is_processing.set(false);
-            success.call(());
         });
     };
 
@@ -401,7 +584,13 @@ fn PaymentModal(
 
                 // Header
                 div { class: "flex items-center justify-between px-6 py-4 border-b border-secondary-100",
-                    h2 { class: "text-xl font-bold text-secondary-900", "Fechar Comanda" }
+                    h2 { class: "text-xl font-bold text-secondary-900",
+                        if cashier_mode == CashierMode::Confirmation {
+                            "Confirmar Pagamento Externo"
+                        } else {
+                            "Fechar Comanda"
+                        }
+                    }
                     button {
                         class: "p-2 text-secondary-400 hover:text-secondary-600 rounded-lg hover:bg-secondary-100",
                         onclick: move |_| on_close.call(()),
@@ -414,15 +603,35 @@ fn PaymentModal(
                 // Content
                 div { class: "p-6 overflow-y-auto max-h-96",
                     match tab_resource.read().as_ref() {
-                        Some(Ok(tab)) => rsx! {
+                        Some(Ok(details)) => rsx! {
+                            // Tab info
+                            div { class: "mb-4 pb-4 border-b border-secondary-100",
+                                div { class: "flex justify-between items-center",
+                                    span { class: "text-secondary-500", "Comanda" }
+                                    span { class: "font-medium", "{details.tab.tab_number}" }
+                                }
+                                if let Some(ref name) = details.tab.customer_name {
+                                    div { class: "flex justify-between items-center mt-1",
+                                        span { class: "text-secondary-500", "Cliente" }
+                                        span { class: "font-medium", "{name}" }
+                                    }
+                                }
+                                if let Some(ref table_name) = details.tab.table_name {
+                                    div { class: "flex justify-between items-center mt-1",
+                                        span { class: "text-secondary-500", "Mesa" }
+                                        span { class: "font-medium", "{table_name}" }
+                                    }
+                                }
+                            }
+
                             // Items list
-                            div { class: "mb-6",
+                            div { class: "mb-4",
                                 h3 { class: "text-sm font-medium text-secondary-500 mb-3", "Itens consumidos" }
-                                div { class: "space-y-2",
-                                    for item in &tab.items {
+                                div { class: "space-y-2 max-h-40 overflow-y-auto",
+                                    for item in &details.items {
                                         div { class: "flex justify-between text-sm",
-                                            span { class: "text-secondary-700", "{item.quantity}x {item.name}" }
-                                            span { class: "text-secondary-900 font-medium", "R$ {item.total:.2}" }
+                                            span { class: "text-secondary-700", "{item.quantity}x {item.menu_item_name}" }
+                                            span { class: "text-secondary-900 font-medium", "R$ {item.total_price:.2}" }
                                         }
                                     }
                                 }
@@ -432,26 +641,95 @@ fn PaymentModal(
                             div { class: "border-t border-secondary-100 pt-4 space-y-2",
                                 div { class: "flex justify-between text-sm",
                                     span { class: "text-secondary-500", "Subtotal" }
-                                    span { class: "text-secondary-700", "R$ {tab.subtotal:.2}" }
+                                    span { class: "text-secondary-700", "R$ {details.tab.subtotal:.2}" }
                                 }
-                                div { class: "flex justify-between text-sm",
-                                    span { class: "text-secondary-500", "Taxa de serviço (10%)" }
-                                    span { class: "text-secondary-700", "R$ {tab.service_fee:.2}" }
+                                if details.tab.service_fee > rust_decimal::Decimal::ZERO {
+                                    div { class: "flex justify-between text-sm",
+                                        span { class: "text-secondary-500",
+                                            "Taxa de serviço ({details.tab.service_fee_pct}%)"
+                                        }
+                                        span { class: "text-secondary-700", "R$ {details.tab.service_fee:.2}" }
+                                    }
+                                }
+                                if details.tab.discount > rust_decimal::Decimal::ZERO {
+                                    div { class: "flex justify-between text-sm text-green-600",
+                                        span { "Desconto" }
+                                        span { "-R$ {details.tab.discount:.2}" }
+                                    }
                                 }
                                 div { class: "flex justify-between text-lg font-bold pt-2 border-t border-secondary-100",
                                     span { class: "text-secondary-900", "Total" }
-                                    span { class: "text-primary-600", "R$ {tab.total:.2}" }
+                                    span { class: "text-primary-600", "R$ {details.tab.total:.2}" }
                                 }
                             }
 
-                            // Payment method
-                            div { class: "mt-6",
-                                h3 { class: "text-sm font-medium text-secondary-500 mb-3", "Forma de pagamento" }
-                                div { class: "grid grid-cols-2 gap-3",
-                                    PaymentMethodButton { method: "pix", label: "PIX", icon: "💠", selected: payment_method }
-                                    PaymentMethodButton { method: "credit", label: "Crédito", icon: "💳", selected: payment_method }
-                                    PaymentMethodButton { method: "debit", label: "Débito", icon: "💳", selected: payment_method }
-                                    PaymentMethodButton { method: "cash", label: "Dinheiro", icon: "💵", selected: payment_method }
+                            // Confirmation mode notice
+                            if cashier_mode == CashierMode::Confirmation {
+                                div { class: "mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg",
+                                    div { class: "flex items-start gap-3",
+                                        svg { class: "w-5 h-5 text-blue-600 mt-0.5 flex-shrink-0", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                            path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" }
+                                        }
+                                        div {
+                                            p { class: "text-sm text-blue-800 font-medium", "Modo Conferência" }
+                                            p { class: "text-xs text-blue-600 mt-1",
+                                                "O pagamento deve ser realizado no sistema de caixa externo. "
+                                                "Clique abaixo apenas para confirmar que o cliente já pagou."
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Payment method hint (optional)
+                                div { class: "mt-4",
+                                    h3 { class: "text-sm font-medium text-secondary-500 mb-3",
+                                        "Forma de pagamento utilizada (opcional)"
+                                    }
+                                    div { class: "grid grid-cols-3 gap-2",
+                                        PaymentHintButton {
+                                            method: PaymentMethodHint::Pix,
+                                            label: "PIX",
+                                            icon: "💠",
+                                            selected: selected_method
+                                        }
+                                        PaymentHintButton {
+                                            method: PaymentMethodHint::Credit,
+                                            label: "Crédito",
+                                            icon: "💳",
+                                            selected: selected_method
+                                        }
+                                        PaymentHintButton {
+                                            method: PaymentMethodHint::Debit,
+                                            label: "Débito",
+                                            icon: "💳",
+                                            selected: selected_method
+                                        }
+                                        PaymentHintButton {
+                                            method: PaymentMethodHint::Cash,
+                                            label: "Dinheiro",
+                                            icon: "💵",
+                                            selected: selected_method
+                                        }
+                                        PaymentHintButton {
+                                            method: PaymentMethodHint::Voucher,
+                                            label: "Voucher",
+                                            icon: "🎫",
+                                            selected: selected_method
+                                        }
+                                        PaymentHintButton {
+                                            method: PaymentMethodHint::Other,
+                                            label: "Outro",
+                                            icon: "📝",
+                                            selected: selected_method
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Error message
+                            if let Some(ref err) = *error_message.read() {
+                                div { class: "mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm",
+                                    "{err}"
                                 }
                             }
                         },
@@ -465,6 +743,7 @@ fn PaymentModal(
                                 div { class: "h-4 bg-secondary-100 rounded animate-pulse" }
                                 div { class: "h-4 bg-secondary-100 rounded animate-pulse w-3/4" }
                                 div { class: "h-4 bg-secondary-100 rounded animate-pulse w-1/2" }
+                                div { class: "h-20 bg-secondary-100 rounded animate-pulse mt-4" }
                             }
                         }
                     }
@@ -481,9 +760,11 @@ fn PaymentModal(
                         button {
                             class: "flex-1 py-3 bg-green-600 text-white font-medium rounded-xl hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed",
                             disabled: *is_processing.read(),
-                            onclick: handle_payment,
+                            onclick: handle_confirm,
                             if *is_processing.read() {
                                 "Processando..."
+                            } else if cashier_mode == CashierMode::Confirmation {
+                                "✓ Confirmar Pagamento Externo"
                             } else {
                                 "Confirmar Pagamento"
                             }
@@ -495,14 +776,18 @@ fn PaymentModal(
     }
 }
 
+// ============================================================================
+// Payment Hint Button Component
+// ============================================================================
+
 #[component]
-fn PaymentMethodButton(
-    method: &'static str,
+fn PaymentHintButton(
+    method: PaymentMethodHint,
     label: &'static str,
     icon: &'static str,
-    selected: Signal<String>,
+    selected: Signal<Option<PaymentMethodHint>>,
 ) -> Element {
-    let is_selected = *selected.read() == method;
+    let is_selected = *selected.read() == Some(method);
     let border_class = if is_selected {
         "border-primary-500 bg-primary-50"
     } else {
@@ -511,50 +796,16 @@ fn PaymentMethodButton(
 
     rsx! {
         button {
-            class: "flex items-center gap-2 p-3 border-2 rounded-xl transition-colors {border_class}",
-            onclick: move |_| selected.set(method.to_string()),
+            class: "flex flex-col items-center gap-1 p-2 border-2 rounded-lg transition-colors {border_class}",
+            onclick: move |_| {
+                if is_selected {
+                    selected.set(None);
+                } else {
+                    selected.set(Some(method));
+                }
+            },
             span { class: "text-lg", "{icon}" }
-            span { class: "font-medium text-secondary-900", "{label}" }
+            span { class: "text-xs font-medium text-secondary-700", "{label}" }
         }
-    }
-}
-
-// ============================================================================
-// Helper Types
-// ============================================================================
-
-#[derive(Debug, Clone)]
-struct TabDetails {
-    id: String,
-    table_name: String,
-    subtotal: Decimal,
-    service_fee: Decimal,
-    total: Decimal,
-    items: Vec<TabItem>,
-}
-
-#[derive(Debug, Clone)]
-struct TabItem {
-    name: String,
-    quantity: i32,
-    total: Decimal,
-}
-
-fn calculate_elapsed(started_at: &str) -> String {
-    use chrono::{DateTime, Utc};
-
-    if let Ok(started) = DateTime::parse_from_rfc3339(started_at) {
-        let now = Utc::now();
-        let duration = now.signed_duration_since(started.with_timezone(&Utc));
-        let hours = duration.num_hours();
-        let minutes = duration.num_minutes() % 60;
-
-        if hours > 0 {
-            format!("{}h {}min", hours, minutes)
-        } else {
-            format!("{}min", minutes)
-        }
-    } else {
-        "—".to_string()
     }
 }

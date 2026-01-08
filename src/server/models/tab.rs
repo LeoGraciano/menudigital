@@ -54,6 +54,10 @@ pub struct Tab {
     pub notes: Option<String>,
     pub created_at: Option<DateTime<Utc>>,
     pub updated_at: Option<DateTime<Utc>>,
+    // Payment tracking fields (added for cashier mode)
+    pub paid_at: Option<DateTime<Utc>>,
+    pub payment_confirmed_externally: bool,
+    pub payment_method_hint: Option<String>,
 }
 
 /// Tab Location History entity
@@ -243,6 +247,10 @@ pub struct TabResponse {
     pub total: rust_decimal::Decimal,
     pub opened_at: DateTime<Utc>,
     pub closed_at: Option<DateTime<Utc>>,
+    // Payment tracking fields
+    pub paid_at: Option<DateTime<Utc>>,
+    pub payment_confirmed_externally: bool,
+    pub payment_method_hint: Option<String>,
 }
 
 impl From<Tab> for TabResponse {
@@ -271,6 +279,9 @@ impl From<Tab> for TabResponse {
             total: tab.total,
             opened_at: tab.opened_at,
             closed_at: tab.closed_at,
+            paid_at: tab.paid_at,
+            payment_confirmed_externally: tab.payment_confirmed_externally,
+            payment_method_hint: tab.payment_method_hint,
         }
     }
 }

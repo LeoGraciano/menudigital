@@ -2,6 +2,7 @@
 //!
 //! Domain models shared between backend and frontend.
 
+pub mod cashier;
 pub mod category;
 pub mod menu_item;
 pub mod order;
