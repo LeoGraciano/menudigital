@@ -149,10 +149,15 @@
 - [x] Pagina KDS criada
 - [x] Eventos: OrderNew, OrderStatusChanged, ItemStatusChanged
 
-### Fase 8: Caixa - PARCIAL
-- [x] Pagina Cashier criada
-- [ ] Lista de comandas funcional
-- [ ] Fechamento de conta
+### Fase 8: Caixa - MODO CONFERÊNCIA COMPLETO ✅
+- [x] Pagina Cashier refatorada
+- [x] Server Functions: get_cashier_tabs, confirm_external_payment, reopen_tab, request_payment
+- [x] Lista de comandas com filtros (aguardando, abertas, pagas)
+- [x] Modal de confirmação de pagamento externo
+- [x] Seleção opcional de forma de pagamento (estatísticas)
+- [x] Reabrir comanda (até 30 min)
+- [x] Fechamento automático de sessão/mesa
+- [ ] Modo Completo (processamento interno de pagamentos) - Fase 2
 
 ### Fase 9: Admin - PARCIAL
 - [x] Pagina Admin criada
@@ -225,6 +230,7 @@ dx build --release --platform fullstack
 
 ## Proximos Passos
 
-1. **Caixa**: Fechamento de comandas funcional
+1. **Caixa Modo Completo**: Processamento interno de pagamentos (Fase 2)
 2. **Admin**: CRUDs de menu, categorias, usuarios
 3. **Mobile**: Builds Android/iOS
+4. **Relatórios**: Dashboard com métricas de vendas
