@@ -5,6 +5,7 @@
 pub mod admin;
 pub mod auth;
 pub mod cashier;
+pub mod health;
 pub mod kds;
 pub mod menu;
 pub mod orders;

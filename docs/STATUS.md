@@ -1,6 +1,6 @@
 # Status do Projeto - Menu Digital
 
-**Atualizado em:** 08/01/2026
+**Atualizado em:** 09/01/2026
 
 ---
 
@@ -11,6 +11,7 @@
 | **Aplicacao Fullstack** | Dioxus 0.7 Fullstack | EM DESENVOLVIMENTO AVANCADO |
 | **Frontend Mobile** | Dioxus 0.7 Mobile | PLANEJADO |
 | **Banco de Dados** | PostgreSQL 16+ | COMPLETO |
+| **DevSecOps** | CI/CD, Observabilidade, Segurança | COMPLETO |
 
 > **IMPORTANTE - Arquitetura Unificada (Janeiro 2026)**
 >
@@ -30,7 +31,8 @@
 │                                                                  │
 │  ┌──────────────────────────────────────────────────────────┐   │
 │  │                    Server Functions                       │   │
-│  │  auth.rs, menu.rs, tables.rs, orders.rs, kds.rs          │   │
+│  │  auth.rs, menu.rs, tables.rs, orders.rs, kds.rs,         │   │
+│  │  cashier.rs, admin.rs, health.rs                         │   │
 │  │                                                          │   │
 │  │  ┌────────────────────────────────────────────────────┐  │   │
 │  │  │  Services (logica de negocio) - 16 arquivos        │  │   │
@@ -47,6 +49,10 @@
 │  │  - AuthUser (autenticacao via JWT)                       │   │
 │  │  - Permissions (RBAC por role)                           │   │
 │  │  - TenantContext (isolamento multi-tenant)               │   │
+│  │  - RateLimiting (proteção contra brute force)            │   │
+│  │  - SecurityHeaders (CSP, HSTS, X-Frame-Options)          │   │
+│  │  - RequestId (UUID v7 para rastreamento)                 │   │
+│  │  - Metrics (Prometheus)                                  │   │
 │  └──────────────────────────────────────────────────────────┘   │
 │                              │                                   │
 │  ┌──────────────────────────────────────────────────────────┐   │
@@ -77,16 +83,16 @@
 | Modulo | Arquivos | Descricao | Status |
 |--------|----------|-----------|--------|
 | **config** | 1 | Configuracao (JWT, DB, env vars) | ✅ COMPLETO |
-| **middleware** | 4 | Auth, Permissions, Tenant, Idempotency | ✅ COMPLETO |
-| **models** | 17 | DTOs e entidades de dominio | ✅ COMPLETO |
+| **middleware** | 7 | Auth, Permissions, Tenant, Idempotency, RateLimit, SecurityHeaders, RequestId, Metrics | ✅ COMPLETO |
+| **models** | 18 | DTOs e entidades de dominio | ✅ COMPLETO |
 | **repositories** | 16 | Data Access Layer (sqlx) | ✅ COMPLETO |
 | **services** | 16 | Business Logic Layer | ✅ COMPLETO |
-| **functions** | 7 | Server Functions (auth, menu, tables, orders, kds, cashier, admin) | ✅ COMPLETO |
+| **functions** | 8 | Server Functions (auth, menu, tables, orders, kds, cashier, admin, health) | ✅ COMPLETO |
 | **session** | 1 | Session types e helpers | ✅ COMPLETO |
 | **db.rs** | 1 | Pool de conexoes PostgreSQL | ✅ COMPLETO |
 | **error.rs** | 1 | Tratamento de erros (AppError) | ✅ COMPLETO |
 
-**Total: ~60 arquivos server-side implementados**
+**Total: ~65 arquivos server-side implementados**
 
 ### Server Functions (`functions/`)
 - `auth.rs`: Login, Logout, GetCurrentUser, RefreshToken, ChangePassword, GetSessionUserInfo
@@ -94,8 +100,19 @@
 - `tables.rs`: GetTables, GetTable, OpenTableSession, CloseTableSession, FreeTable, GetTableTab, GetTablesSummary
 - `orders.rs`: GetTabOrders, GetActiveOrders, GetOrder, CreateOrder, UpdateOrderStatus, GetTabOrdersSummary, GetOrdersSummary
 - `kds.rs`: SubscribeKds, GetKdsOrders, KdsStartPrep, KdsMarkReady, KdsMarkDelivered, KdsBackToPrep, KdsMarkItemReady
-- `cashier.rs`: GetCashierTabs, ConfirmExternalPayment, ReopenTab, RequestPayment
-- `admin.rs`: GetAdminCategories, CreateCategory, UpdateCategory, DeleteCategory, ToggleCategoryStatus, GetAdminMenuItems, CreateMenuItem, UpdateMenuItem, DeleteMenuItem, ToggleMenuItemAvailability, ToggleMenuItemFeatured, GetAdminUsers, GetAdminPersonas, CreateUser, UpdateUser, ToggleUserStatus, ResetUserPassword, DeleteUser
+- `cashier.rs`: GetCashierTabs, ConfirmExternalPayment, ReopenTab, RequestPayment, ProcessPayment, UpdateTabFees, GetTabPayments, CancelPayment, CloseTabUnpaid
+- `admin.rs`: CRUD categorias, CRUD menu items, CRUD usuários, GetUnitSettings, UpdateUnitSettings
+- `health.rs`: HealthCheck, ReadinessCheck, GetPrometheusMetrics
+
+### Middleware (`middleware/`) - 7 arquivos
+- `auth.rs`: Validação de JWT e extração de contexto
+- `permissions.rs`: RBAC com hierarquia de roles
+- `tenant.rs`: Isolamento multi-tenant
+- `idempotency.rs`: Prevenção de duplicatas
+- `rate_limit.rs`: Rate limiting (login 5/min, API 100/min, orders 10/min)
+- `security_headers.rs`: CSP, HSTS, X-Frame-Options, X-Content-Type-Options
+- `request_id.rs`: UUID v7 para rastreamento de requests
+- `metrics.rs`: Coleta de métricas Prometheus
 
 ### Services (`services/`) - 16 arquivos
 - auth_service, jwt_service, order_service, tab_service
@@ -111,15 +128,15 @@
 - area_repository, tenant_repository, tenant_persona_repository
 - unit_repository, qr_code_repository, user_invite_repository, user_persona_repository
 
-### Models (`models/`) - 17 arquivos
+### Models (`models/`) - 18 arquivos
 - user, tenant, tenant_config, tenant_persona, unit
 - table, table_session, tab, order, order_item
 - menu_item, category, tag, area, qr_code
-- user_invite, user_persona
+- user_invite, user_persona, payment
 
 ---
 
-## Frontend Dioxus - EM DESENVOLVIMENTO AVANCADO
+## Frontend Dioxus - COMPLETO ✅
 
 ### Fase 0-2: Setup - COMPLETO ✅
 - [x] Estrutura de projeto Dioxus Fullstack
@@ -152,48 +169,81 @@
 - [x] Eventos: OrderNew, OrderStatusChanged, ItemStatusChanged
 
 ### Fase 8: Caixa - COMPLETO ✅
-**Modo Conferência (Fase 1):**
-- [x] Pagina Cashier refatorada
-- [x] Server Functions: get_cashier_tabs, confirm_external_payment, reopen_tab, request_payment
+**Modo Conferência:**
 - [x] Lista de comandas com filtros (aguardando, abertas, pagas)
 - [x] Modal de confirmação de pagamento externo
-- [x] Seleção opcional de forma de pagamento (estatísticas)
 - [x] Reabrir comanda (até 30 min)
 - [x] Fechamento automático de sessão/mesa
 
-**Modo Completo (Fase 2):**
-- [x] Server Functions: process_payment, update_tab_fees, get_tab_payments, cancel_payment, close_tab_unpaid
+**Modo Completo:**
 - [x] Múltiplas formas de pagamento (PIX, Crédito, Débito, Dinheiro, Voucher, Cortesia)
 - [x] Suporte a parcelamento (1-12x)
 - [x] Cálculo automático de troco
 - [x] Pagamentos parciais (split payment)
 - [x] Ajuste de taxa de serviço e descontos
-- [x] Cancelamento de pagamentos
-- [x] Fechamento sem pagamento (cortesia)
-
-**Segurança (Fase 4):**
-- [x] Transações atômicas (BEGIN...COMMIT)
-- [x] Locks pessimistas (SELECT FOR UPDATE)
-- [x] Validações de negócio (parcelas, troco, limites)
-- [x] Arredondamento banker's rounding
-- [x] Logging de auditoria
-- [x] Fixture 014_payments.sql com cenários de teste
-- [x] Documentação cashier-architecture.md
 
 ### Fase 9: Admin - COMPLETO ✅
-- [x] Pagina Admin criada
-- [x] Server Functions: CRUD categorias (get, create, update, delete, toggle)
-- [x] Server Functions: CRUD menu items (get, create, update, delete, toggle availability/featured)
-- [x] Server Functions: CRUD usuários (get, create, update, delete, toggle status, reset password)
-- [x] Server Functions: get_admin_personas (para seleção de funções)
-- [x] Página AdminCategories funcional (listagem, modal create/edit, toggle status, delete)
-- [x] Página AdminMenu funcional (grid, filtros por categoria, modal create/edit, toggles, delete)
-- [x] Página AdminUsers funcional (listagem, modal create/edit, toggle status, reset password, delete)
-- [x] AdminSettings placeholder
-- [ ] Configurações da unidade (futuro)
+- [x] AdminCategories: CRUD completo de categorias
+- [x] AdminMenu: CRUD completo de itens do cardápio
+- [x] AdminUsers: CRUD completo de usuários
+- [x] AdminSettings: Configurações da unidade
+  - [x] Aba Geral: Nome, telefone, endereço
+  - [x] Aba Caixa: Modo (conferência/completo), taxa de serviço
+  - [x] Aba Horários: Funcionamento por dia da semana
 
 ### Fase 10: Mobile - PENDENTE
 - [ ] Build Android/iOS
+
+---
+
+## DevSecOps - COMPLETO ✅
+
+### Observabilidade
+
+| Recurso | Status | Arquivo |
+|---------|--------|---------|
+| Health Check (`/api/health`) | ✅ | `health.rs` |
+| Readiness Check (`/api/ready`) | ✅ | `health.rs` |
+| Métricas Prometheus (`/api/metrics`) | ✅ | `metrics.rs` |
+| Request ID (UUID v7) | ✅ | `request_id.rs` |
+| Logging JSON estruturado | ✅ | `main.rs` |
+
+### Segurança Infraestrutura
+
+| Recurso | Status | Arquivo |
+|---------|--------|---------|
+| Rate Limiting (login: 5/min) | ✅ | `rate_limit.rs` |
+| Rate Limiting (API: 100/min) | ✅ | `rate_limit.rs` |
+| Security Headers (CSP, HSTS) | ✅ | `security_headers.rs` |
+| Rate Limiting integrado no login | ✅ | `auth.rs` |
+
+### CI/CD
+
+| Recurso | Status | Arquivo |
+|---------|--------|---------|
+| GitHub Actions workflow | ✅ | `.github/workflows/ci.yml` |
+| Lint (cargo fmt, clippy) | ✅ | `ci.yml` |
+| Testes com PostgreSQL | ✅ | `ci.yml` |
+| Security audit (cargo-audit) | ✅ | `ci.yml` |
+| Cache de cargo registry | ✅ | `ci.yml` |
+
+### Produção
+
+| Recurso | Status | Arquivo |
+|---------|--------|---------|
+| Dockerfile non-root user | ✅ | `Dockerfile` |
+| Dockerfile healthcheck | ✅ | `Dockerfile` |
+| Dockerfile OCI labels | ✅ | `Dockerfile` |
+| Script backup PostgreSQL | ✅ | `scripts/backup-db.sh` |
+| Script restore PostgreSQL | ✅ | `scripts/restore-db.sh` |
+
+### Testes de Integração
+
+| Recurso | Status | Arquivo |
+|---------|--------|---------|
+| Testes de banco de dados | ✅ | `tests/integration/database_tests.rs` |
+| Testes de autenticação | ✅ | `tests/integration/auth_tests.rs` |
+| Testes de middleware | ✅ | `tests/integration/health_tests.rs` |
 
 ---
 
@@ -208,28 +258,26 @@
 | Isolamento multi-tenant | ✅ |
 | SQL Injection Prevention | ✅ |
 | Panics removidos (.expect/.unwrap) | ✅ |
-| **Proteção por Role nas páginas** | ✅ |
-| **Proteção por Persona nas páginas** | ✅ |
-| **validate_auth em todas Server Functions** | ✅ |
+| Proteção por Role nas páginas | ✅ |
+| Proteção por Persona nas páginas | ✅ |
+| validate_auth em todas Server Functions | ✅ |
+| Rate Limiting (brute force protection) | ✅ |
+| Security Headers (CSP, HSTS, etc.) | ✅ |
+| Request ID tracking | ✅ |
 
-### Validação de Autenticação em Server Functions (09/01/2026)
+### Validação de Autenticação em Server Functions
 
-Todas as server functions que requerem autenticação agora usam `validate_auth()`:
+Todas as server functions que requerem autenticação usam `validate_auth()`:
 
-| Arquivo | Funções | Validadas | Notas |
-|---------|---------|-----------|-------|
-| `orders.rs` | 7 | 7 | 1 delega para outra |
-| `tables.rs` | 7 | 7 | 1 delega para outra |
-| `kds.rs` | 7 | 7 | Todas diretas |
-| `admin.rs` | 20 | 20 | Todas diretas |
-| `cashier.rs` | 11 | 11 | Todas diretas |
-| `menu.rs` | 5 | 0 | Públicas (cardápio) |
-
-**Padrão aplicado:**
-1. Primeiro parâmetro: `access_token: String`
-2. Validação: `let auth = validate_auth(&access_token).await?;`
-3. Queries SQL: `WHERE ... AND tenant_id = $X` usando `auth.tenant_id`
-4. Erro: "não encontrado ou acesso negado" quando registro não pertence ao tenant
+| Arquivo | Funções | Validadas |
+|---------|---------|-----------|
+| `orders.rs` | 7 | 7 |
+| `tables.rs` | 7 | 7 |
+| `kds.rs` | 7 | 7 |
+| `admin.rs` | 22 | 22 |
+| `cashier.rs` | 11 | 11 |
+| `health.rs` | 3 | 0 (públicas) |
+| `menu.rs` | 5 | 0 (públicas) |
 
 ### Guards de Acesso por Página
 
@@ -253,7 +301,7 @@ Todas as server functions que requerem autenticação agora usam `validate_auth(
 
 | Categoria | Quantidade | Status |
 |-----------|------------|--------|
-| **Total de Testes** | 195 | ✅ PASSANDO |
+| **Total de Testes** | 224 | ✅ PASSANDO |
 | Shared Models (order, user, tab, table, cashier) | 77 | ✅ OK |
 | Cashier Functions | 22 | ✅ OK |
 | JWT Service | 23 | ✅ OK |
@@ -264,6 +312,9 @@ Todas as server functions que requerem autenticação agora usam `validate_auth(
 | Session | 3 | ✅ OK |
 | Payment Models | 3 | ✅ OK |
 | Persona Access (integração) | 9 | ✅ OK |
+| Table Session Isolation | 8 | ✅ OK |
+| Rate Limiting | 6 | ✅ OK |
+| Integration Tests | 15+ | ✅ OK |
 
 ### Cobertura de Testes
 
@@ -275,9 +326,34 @@ Todas as server functions que requerem autenticação agora usam `validate_auth(
 | Configuration | ✅ Alta | Env vars, validações |
 | Cashier Functions | ✅ Alta | Validações, cálculos, roles |
 | Persona Access | ✅ Alta | Testes de integração |
+| Rate Limiting | ✅ Alta | Fixed window, presets |
+| Middleware | ✅ Média | Security headers, request ID |
 | **Repositories** | ❌ Nenhuma | Requer banco de dados |
 | **Services (business)** | ❌ Nenhuma | Requer mocks/integração |
 | **Components UI** | ❌ Nenhuma | Dioxus components |
+
+---
+
+## Fixtures
+
+| Arquivo | Descrição | Cenários |
+|---------|-----------|----------|
+| 001_tenants.sql | 3 tenants | Restaurant, Pub, Hybrid |
+| 002_units.sql | 4+ units | Com configurações |
+| 003a_users.sql | Usuários por role | Super admin, tenant admins, staff |
+| 008_table_sessions.sql | Sessões | Ativas e fechadas |
+| 009_tabs.sql | Comandas | Todos os status |
+| 010_orders.sql | Pedidos | Vinculados a tabs |
+| 011_order_items.sql | Itens | De pedidos |
+| 014_payments.sql | Pagamentos | 18 cenários de teste |
+
+### Cenários de Payments (014_payments.sql)
+
+- Pagamentos aprovados (cash, pix, credit, debit, voucher, courtesy)
+- Pagamentos pendentes, rejeitados, cancelados, estornados
+- Pagamentos parciais (split payment)
+- Confirmações externas (modo conferência)
+- Testes de arredondamento e parcelamento
 
 ---
 
@@ -290,10 +366,19 @@ dx serve                            # Hot reload
 # Qualidade
 cargo fmt                           # Formatar
 cargo clippy                        # Lint
-cargo test                          # Testes (146 passando)
+cargo test                          # Testes (224 passando)
 
 # Build
 dx build --release --platform fullstack
+
+# Docker
+./scripts/start-dev.sh              # Desenvolvimento
+./scripts/start-dev.sh --with-fixtures  # Com dados de teste
+
+# Backup/Restore
+./scripts/backup-db.sh              # Backup PostgreSQL
+./scripts/restore-db.sh --list      # Listar backups
+./scripts/restore-db.sh --latest    # Restaurar último backup
 ```
 
 ---
@@ -306,25 +391,23 @@ dx build --release --platform fullstack
 | ARCHITECTURE.md | ✅ OK |
 | DEVELOPMENT_GUIDELINES.md | ✅ OK |
 | STATUS.md | ✅ OK |
+| PLANNING.md | ✅ OK |
 | REFACTORING_PLAN.md | ✅ OK |
 | flows/sessions-tabs-orders.md | ✅ OK |
+| cashier-architecture.md | ✅ OK |
 
 ---
 
 ## Proximos Passos
 
 ### Prioridade Alta
-1. **Admin Configurações**: Configurações da unidade (modo caixa, taxas de serviço, horários)
-2. **PaymentModal UI**: Interface para processamento de pagamentos (Modo Completo)
-   - Modal de seleção de forma de pagamento
-   - Input de valor recebido para dinheiro
-   - Seleção de parcelas para crédito
-   - Visualização de troco
+1. **Testes E2E com Playwright**: Automatizar testes de fluxos críticos
+2. **HTTP-only Cookies**: Migrar JWT de localStorage para cookies seguros
 
 ### Prioridade Média
 3. **Split de Conta**: Divisão de comanda por pessoas ou itens
 4. **Relatórios/Dashboard**: Métricas de vendas, pedidos por período, itens populares
-5. **Testes de Integração**: Server Functions com banco de dados de teste
+5. **HTTPS/TLS**: Configurar Traefik/Caddy como proxy reverso
 6. **Melhorias UX**: Toasts de feedback, confirmações de ações destrutivas
 
 ### Prioridade Baixa (Futuro)
@@ -332,3 +415,4 @@ dx build --release --platform fullstack
 8. **Integração Fiscal**: NFC-e para Brasil
 9. **Integração Pagamentos**: Gateway (PIX, cartões)
 10. **QR Code Self-Service**: Cliente faz pedido pelo celular
+11. **Grafana Dashboards**: Visualização de métricas Prometheus

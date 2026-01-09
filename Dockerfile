@@ -142,14 +142,36 @@ FROM alpine:3.21 AS production
 
 WORKDIR /app
 
-RUN apk add --no-cache ca-certificates libgcc libpq
+# Install runtime dependencies
+RUN apk add --no-cache ca-certificates libgcc libpq curl
 
+# Create non-root user for security
+RUN addgroup -g 1000 menudigital && \
+    adduser -u 1000 -G menudigital -s /bin/sh -D menudigital
+
+# Copy built artifacts
 COPY --from=builder /app/target/dx/menudigital/release/web /app/dist
 COPY --from=builder /app/migrations /app/migrations
+
+# Set ownership to non-root user
+RUN chown -R menudigital:menudigital /app
+
+# Switch to non-root user
+USER menudigital
 
 EXPOSE 3000
 
 ENV HOST=0.0.0.0
 ENV PORT=3000
+
+# Health check for container orchestrators
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:3000/api/health || exit 1
+
+# Labels for container metadata
+LABEL org.opencontainers.image.title="Menu Digital" \
+    org.opencontainers.image.description="Restaurant/Bar Digital Menu System" \
+    org.opencontainers.image.vendor="Menu Digital" \
+    org.opencontainers.image.source="https://github.com/menudigital/menudigital"
 
 CMD ["/app/dist/server"]

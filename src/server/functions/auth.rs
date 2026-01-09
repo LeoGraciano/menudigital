@@ -48,9 +48,10 @@ pub struct AuthUser {
 /// Login with email and password
 ///
 /// This function:
-/// 1. Validates credentials against the database
-/// 2. Creates a session record in active_sessions table for revocation support
-/// 3. Returns JWT tokens
+/// 1. Applies rate limiting (5 attempts per minute per email)
+/// 2. Validates credentials against the database
+/// 3. Creates a session record in active_sessions table for revocation support
+/// 4. Returns JWT tokens
 #[server]
 pub async fn login(email: String, password: String) -> Result<LoginResponse, ServerFnError> {
     use chrono::Utc;
@@ -60,6 +61,7 @@ pub async fn login(email: String, password: String) -> Result<LoginResponse, Ser
     use crate::server::{
         config::Config,
         db::get_pool,
+        middleware::rate_limit::check_login_rate_limit,
         models::user::LoginRequest as DbLoginRequest,
         repositories::{user_persona_repository, session_repository},
         services::auth_service,
@@ -68,6 +70,15 @@ pub async fn login(email: String, password: String) -> Result<LoginResponse, Ser
     // Validate input
     if email.is_empty() || password.is_empty() {
         return Err(ServerFnError::new("Email e senha são obrigatórios"));
+    }
+
+    // Apply rate limiting by email (prevents brute force on specific accounts)
+    if let Err(e) = check_login_rate_limit(&email) {
+        tracing::warn!(email = %email, "Login rate limit exceeded");
+        return Err(ServerFnError::new(format!(
+            "Muitas tentativas de login. Aguarde alguns segundos e tente novamente. {}",
+            e
+        )));
     }
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
@@ -577,10 +588,11 @@ pub struct SuccessResponse {
 /// Login with HTTP-only cookies
 ///
 /// This function:
-/// 1. Validates credentials
-/// 2. Creates session in database
-/// 3. Sets HTTP-only cookies for access_token and refresh_token
-/// 4. Returns user info and CSRF token (for client to send in headers)
+/// 1. Applies rate limiting (5 attempts per minute per email)
+/// 2. Validates credentials
+/// 3. Creates session in database
+/// 4. Sets HTTP-only cookies for access_token and refresh_token
+/// 5. Returns user info and CSRF token (for client to send in headers)
 #[server]
 pub async fn login_secure(email: String, password: String) -> Result<CookieLoginResponse, ServerFnError> {
     use chrono::Utc;
@@ -590,6 +602,7 @@ pub async fn login_secure(email: String, password: String) -> Result<CookieLogin
     use crate::server::{
         config::Config,
         db::get_pool,
+        middleware::rate_limit::check_login_rate_limit,
         models::user::LoginRequest as DbLoginRequest,
         repositories::{user_persona_repository, session_repository},
         services::{auth_service, cookie_service},
@@ -598,6 +611,15 @@ pub async fn login_secure(email: String, password: String) -> Result<CookieLogin
     // Validate input
     if email.is_empty() || password.is_empty() {
         return Err(ServerFnError::new("Email e senha são obrigatórios"));
+    }
+
+    // Apply rate limiting by email (prevents brute force on specific accounts)
+    if let Err(e) = check_login_rate_limit(&email) {
+        tracing::warn!(email = %email, "Login rate limit exceeded (secure)");
+        return Err(ServerFnError::new(format!(
+            "Muitas tentativas de login. Aguarde alguns segundos e tente novamente. {}",
+            e
+        )));
     }
 
     // Get pool and config
