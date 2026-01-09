@@ -1,35 +1,68 @@
 //! Tables Page
 //!
 //! Waiter panel for table management.
-
-use crate::shared::models::table::{TableResponse, TableStatus};
-use dioxus::prelude::*;
+//!
+//! Access Control:
+//! - TenantAdmin, TenantStaff, Manager: Full access
+//! - Employee with "waiter" or "reception" persona: Full access
+//! - Other employees: No access (redirected to dashboard)
 
 use crate::components::tables::{TableFilter, TableMap, ViewToggle};
-use crate::components::ui::Skeleton;
+use crate::components::ui::{use_toast, Skeleton};
+use crate::hooks::use_auth_guard_with_personas;
 use crate::router::Route;
-use crate::server::functions::tables::{get_tables, get_tables_summary};
+use crate::server::functions::tables::{get_tables, get_tables_summary, open_table_session};
+use crate::shared::models::table::{OpenSessionRequest, TableResponse, TableStatus};
+use crate::stores::use_auth;
+use dioxus::prelude::*;
 
 #[component]
 pub fn Tables() -> Element {
+    // Require waiter or reception persona, or admin/manager role
+    use_auth_guard_with_personas(&["waiter", "reception"]);
+
+    // Get auth context
+    let auth = use_auth();
+    let mut toast = use_toast();
+    let unit_id = auth.user().and_then(|u| u.unit_id.clone());
+    let token = auth.token();
+
     // State
     let mut filter = use_signal(|| None::<TableStatus>);
     let mut compact_view = use_signal(|| false);
     let mut selected_table = use_signal(|| None::<TableResponse>);
+    let mut is_opening = use_signal(|| false);
 
-    // Fetch tables - using unit-1 as mock unit ID
-    // TODO: Get actual unit_id from auth context
-    let unit_id = "unit-1".to_string();
-    let unit_id_clone = unit_id.clone();
-
+    let unit_id_for_tables = unit_id.clone();
+    let token_for_tables = token.clone();
     let mut tables_future = use_resource(move || {
-        let unit = unit_id.clone();
-        async move { get_tables(unit).await }
+        let unit = unit_id_for_tables.clone();
+        let tkn = token_for_tables.clone();
+        async move {
+            if let (Some(uid), Some(t)) = (unit, tkn) {
+                get_tables(t, uid).await
+            } else {
+                Err(dioxus::prelude::ServerFnError::new(
+                    "Unidade não encontrada ou não autenticado",
+                ))
+            }
+        }
     });
 
+    let unit_id_for_summary = unit_id.clone();
+    let token_for_summary = token.clone();
     let mut summary_future = use_resource(move || {
-        let unit = unit_id_clone.clone();
-        async move { get_tables_summary(unit).await }
+        let unit = unit_id_for_summary.clone();
+        let tkn = token_for_summary.clone();
+        async move {
+            if let (Some(uid), Some(t)) = (unit, tkn) {
+                get_tables_summary(t, uid).await
+            } else {
+                Err(dioxus::prelude::ServerFnError::new(
+                    "Unidade não encontrada ou não autenticado",
+                ))
+            }
+        }
     });
 
     let navigator = use_navigator();
@@ -133,12 +166,32 @@ pub fn Tables() -> Element {
             // Open Session Modal
             if let Some(table) = selected_table.read().clone() {
                 OpenSessionModal {
-                    table: table,
+                    table: table.clone(),
+                    is_loading: *is_opening.read(),
                     on_close: move |_| selected_table.set(None),
-                    on_confirm: move |_| {
-                        // TODO: Call open_table_session
-                        selected_table.set(None);
-                        tables_future.restart();
+                    on_confirm: move |(customer_name, customer_count): (String, i32)| {
+                        let table_id = table.id.clone();
+                        let tkn = auth.token();
+                        spawn(async move {
+                            is_opening.set(true);
+                            if let Some(token) = tkn {
+                                let request = OpenSessionRequest {
+                                    customer_name: if customer_name.is_empty() { None } else { Some(customer_name) },
+                                    customer_count,
+                                };
+                                match open_table_session(token, table_id, request).await {
+                                    Ok(_) => {
+                                        toast.success("Mesa aberta com sucesso!");
+                                        selected_table.set(None);
+                                        tables_future.restart();
+                                    }
+                                    Err(e) => {
+                                        toast.error(format!("Erro ao abrir mesa: {}", e));
+                                    }
+                                }
+                            }
+                            is_opening.set(false);
+                        });
                     },
                 }
             }
@@ -179,13 +232,15 @@ fn TablesLoading() -> Element {
 #[derive(Props, Clone, PartialEq)]
 struct OpenSessionModalProps {
     table: TableResponse,
+    #[props(default = false)]
+    is_loading: bool,
     on_close: EventHandler<()>,
     on_confirm: EventHandler<(String, i32)>, // (customer_name, customer_count)
 }
 
 #[component]
 fn OpenSessionModal(props: OpenSessionModalProps) -> Element {
-    let mut customer_name = use_signal(|| String::new());
+    let mut customer_name = use_signal(String::new);
     let mut customer_count = use_signal(|| 1i32);
 
     let table_display = if let Some(ref name) = props.table.name {
@@ -281,18 +336,24 @@ fn OpenSessionModal(props: OpenSessionModalProps) -> Element {
                 // Actions
                 div { class: "p-6 border-t border-gray-100 flex gap-3",
                     button {
-                        class: "flex-1 px-4 py-3 bg-gray-100 text-gray-700 rounded-lg font-medium hover:bg-gray-200",
+                        class: "flex-1 px-4 py-3 bg-gray-100 text-gray-700 rounded-lg font-medium hover:bg-gray-200 disabled:opacity-50",
+                        disabled: props.is_loading,
                         onclick: move |_| props.on_close.call(()),
                         "Cancelar"
                     }
                     button {
-                        class: "flex-1 px-4 py-3 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700",
+                        class: "flex-1 px-4 py-3 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50",
+                        disabled: props.is_loading,
                         onclick: move |_| {
                             let name = customer_name.read().clone();
                             let count = *customer_count.read();
                             props.on_confirm.call((name, count));
                         },
-                        "Abrir Mesa"
+                        if props.is_loading {
+                            "Abrindo..."
+                        } else {
+                            "Abrir Mesa"
+                        }
                     }
                 }
             }

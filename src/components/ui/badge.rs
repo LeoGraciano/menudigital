@@ -4,7 +4,8 @@
 
 use dioxus::prelude::*;
 
-/// Badge variants
+/// Badge variants for styling badges with different colors/meanings.
+/// All variants are used by StatusBadge component for status display.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum BadgeVariant {
     #[default]

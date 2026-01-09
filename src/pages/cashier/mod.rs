@@ -4,18 +4,29 @@
 //! Supports two modes:
 //! - Confirmation Mode: Just confirm external payment was made
 //! - Full Mode: Process payments internally (future)
+//!
+//! Access Control:
+//! - TenantAdmin, TenantStaff, Manager: Full access
+//! - Employee with "cashier" persona: Full access
+//! - Other employees: No access (redirected to dashboard)
 
 use dioxus::prelude::*;
 
+use rust_decimal::Decimal;
+
+use crate::components::layout::UnitSwitcher;
+use crate::components::ui::use_toast;
+use crate::hooks::use_auth_guard_with_persona;
 use crate::server::functions::cashier::{
-    confirm_external_payment, get_cashier_tab_details, get_cashier_tabs, reopen_tab,
-    request_payment,
+    confirm_external_payment, get_cashier_tab_details, get_cashier_tabs, get_tab_payments,
+    process_payment, reopen_tab, request_payment, update_tab_fees,
 };
 use crate::shared::models::cashier::{
-    CashierMode, CashierTabResponse, ConfirmExternalPaymentRequest, PaymentMethodHint,
+    CashierMode, CashierTabResponse, CashierTabsResponse, ConfirmExternalPaymentRequest,
+    CreatePaymentInput, PaymentMethod, PaymentMethodHint,
 };
 use crate::shared::models::tab::TabStatus;
-use crate::stores::use_auth;
+use crate::stores::{use_auth, use_unit_context};
 
 // ============================================================================
 // Cashier Page
@@ -23,29 +34,45 @@ use crate::stores::use_auth;
 
 #[component]
 pub fn Cashier() -> Element {
+    // Require cashier persona or admin/manager role
+    use_auth_guard_with_persona("cashier");
+
     let auth = use_auth();
+    let unit_ctx = use_unit_context();
     let mut selected_tab = use_signal(|| None::<String>);
     let mut show_confirmation_modal = use_signal(|| false);
     let mut active_filter = use_signal(|| "awaiting_payment".to_string());
 
-    let unit_id = auth.user().and_then(|u| u.unit_id.clone());
+    // Get effective unit ID from context
+    let user_unit_id = auth.user().and_then(|u| u.unit_id.clone());
+    let effective_unit_id = unit_ctx.effective_unit_id(user_unit_id);
+    let _show_unit_selector = unit_ctx.can_switch() && effective_unit_id.is_none();
 
-    // Fetch tabs using new cashier server function
+    // Clone for use in resource closure
+    let effective_unit_id_for_resource = effective_unit_id.clone();
+
+    // Fetch tabs using cashier server function
     let mut tabs_resource = use_resource(move || {
-        let unit = unit_id.clone();
+        let unit = effective_unit_id_for_resource.clone();
         let filter = active_filter.read().clone();
+        let token = auth.token();
         async move {
-            if let Some(uid) = unit {
+            if let (Some(uid), Some(tkn)) = (unit, token) {
                 let filter_opt = if filter == "all" {
                     None
                 } else {
                     Some(filter)
                 };
-                get_cashier_tabs(uid, filter_opt).await
+                get_cashier_tabs(tkn, uid, filter_opt).await
             } else {
-                Err(dioxus::prelude::ServerFnError::new(
-                    "Unidade não encontrada",
-                ))
+                // Return empty response when no unit selected or not authenticated
+                Ok(CashierTabsResponse {
+                    tabs: vec![],
+                    cashier_mode: CashierMode::Confirmation,
+                    awaiting_payment_count: 0,
+                    open_count: 0,
+                    paid_today_count: 0,
+                })
             }
         }
     });
@@ -94,7 +121,10 @@ pub fn Cashier() -> Element {
                                 }
                             }
                         }
-                        div { class: "flex items-center gap-4",
+                        div { class: "flex items-center gap-3",
+                            // Unit Switcher for admins
+                            UnitSwitcher {}
+
                             // Mode badge
                             div { class: if cashier_mode == CashierMode::Confirmation {
                                     "px-3 py-1 bg-blue-100 text-blue-800 text-xs font-medium rounded-full"
@@ -162,7 +192,7 @@ pub fn Cashier() -> Element {
                                     }
                                 },
                                 on_reopen: {
-                                    let mut resource = tabs_resource.clone();
+                                    let mut resource = tabs_resource;
                                     move |_| {
                                         resource.restart();
                                     }
@@ -201,11 +231,25 @@ pub fn Cashier() -> Element {
                             }
                         }
                     },
-                    Some(Err(e)) => rsx! {
-                        div { class: "bg-red-50 border border-red-200 rounded-xl p-6 text-center",
-                            p { class: "text-red-600", "Erro ao carregar comandas: {e}" }
+                    Some(Err(_e)) => rsx! {
+                        div { class: "bg-amber-50 border border-amber-200 rounded-xl p-8 text-center max-w-md mx-auto",
+                            div { class: "w-16 h-16 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-4",
+                                svg { class: "w-8 h-8 text-amber-600", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                    path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" }
+                                }
+                            }
+                            h3 { class: "text-lg font-semibold text-amber-800 mb-2",
+                                "Não foi possível carregar as comandas"
+                            }
+                            p { class: "text-amber-700 text-sm mb-4",
+                                if effective_unit_id.is_none() {
+                                    "Selecione uma unidade para visualizar as comandas."
+                                } else {
+                                    "Ocorreu um problema ao buscar os dados. Tente novamente."
+                                }
+                            }
                             button {
-                                class: "mt-4 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700",
+                                class: "px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors",
                                 onclick: move |_| tabs_resource.restart(),
                                 "Tentar novamente"
                             }
@@ -215,20 +259,37 @@ pub fn Cashier() -> Element {
                 }
             }
 
-            // Confirmation Modal (for Confirmation Mode)
+            // Modal based on cashier mode
             if *show_confirmation_modal.read() {
                 if let Some(tab_id) = selected_tab.read().clone() {
-                    ConfirmationModal {
-                        tab_id: tab_id,
-                        cashier_mode: cashier_mode,
-                        on_close: move |_| {
-                            show_confirmation_modal.set(false);
-                            selected_tab.set(None);
-                        },
-                        on_success: move |_| {
-                            show_confirmation_modal.set(false);
-                            selected_tab.set(None);
-                            tabs_resource.restart();
+                    if cashier_mode == CashierMode::Confirmation {
+                        // Confirmation Mode - Simple external payment confirmation
+                        ConfirmationModal {
+                            tab_id: tab_id,
+                            cashier_mode: cashier_mode,
+                            on_close: move |_| {
+                                show_confirmation_modal.set(false);
+                                selected_tab.set(None);
+                            },
+                            on_success: move |_| {
+                                show_confirmation_modal.set(false);
+                                selected_tab.set(None);
+                                tabs_resource.restart();
+                            }
+                        }
+                    } else {
+                        // Full Mode - Complete payment processing
+                        PaymentModal {
+                            tab_id: tab_id,
+                            on_close: move |_| {
+                                show_confirmation_modal.set(false);
+                                selected_tab.set(None);
+                            },
+                            on_success: move |_| {
+                                show_confirmation_modal.set(false);
+                                selected_tab.set(None);
+                                tabs_resource.restart();
+                            }
                         }
                     }
                 }
@@ -311,6 +372,8 @@ fn CashierTabCard(
     on_select: EventHandler<()>,
     on_reopen: EventHandler<()>,
 ) -> Element {
+    let auth = use_auth();
+    let mut toast = use_toast();
     let mut is_reopening = use_signal(|| false);
     let mut is_requesting_payment = use_signal(|| false);
 
@@ -366,15 +429,18 @@ fn CashierTabCard(
     let tab_id_for_reopen = tab.id.clone();
     let handle_reopen = move |_| {
         let tid = tab_id_for_reopen.clone();
-        let on_reopen = on_reopen.clone();
+        let on_reopen = on_reopen;
+        let tkn = auth.token();
         spawn(async move {
             is_reopening.set(true);
-            match reopen_tab(tid).await {
-                Ok(_) => {
-                    on_reopen.call(());
-                }
-                Err(_e) => {
-                    // TODO: Show error toast
+            if let Some(token) = tkn {
+                match reopen_tab(token, tid).await {
+                    Ok(_) => {
+                        on_reopen.call(());
+                    }
+                    Err(e) => {
+                        toast.error(format!("Erro ao reabrir comanda: {}", e));
+                    }
                 }
             }
             is_reopening.set(false);
@@ -386,15 +452,18 @@ fn CashierTabCard(
     let handle_request_payment = move |e: Event<MouseData>| {
         e.stop_propagation();
         let tid = tab_id_for_request.clone();
-        let on_reopen = on_reopen.clone();
+        let on_reopen = on_reopen;
+        let tkn = auth.token();
         spawn(async move {
             is_requesting_payment.set(true);
-            match request_payment(tid).await {
-                Ok(_) => {
-                    on_reopen.call(());
-                }
-                Err(_e) => {
-                    // TODO: Show error toast
+            if let Some(token) = tkn {
+                match request_payment(token, tid).await {
+                    Ok(_) => {
+                        on_reopen.call(());
+                    }
+                    Err(e) => {
+                        toast.error(format!("Erro ao solicitar pagamento: {}", e));
+                    }
                 }
             }
             is_requesting_payment.set(false);
@@ -526,6 +595,7 @@ fn ConfirmationModal(
     on_close: EventHandler<()>,
     on_success: EventHandler<()>,
 ) -> Element {
+    let auth = use_auth();
     let selected_method = use_signal(|| None::<PaymentMethodHint>);
     let mut is_processing = use_signal(|| false);
     let mut error_message = use_signal(|| None::<String>);
@@ -537,34 +607,46 @@ fn ConfirmationModal(
     // Fetch tab details
     let tab_resource = use_resource(move || {
         let tid = tab_id_for_resource.clone();
-        async move { get_cashier_tab_details(tid).await }
+        let tkn = auth.token();
+        async move {
+            if let Some(token) = tkn {
+                get_cashier_tab_details(token, tid).await
+            } else {
+                Err(dioxus::prelude::ServerFnError::new("Não autenticado"))
+            }
+        }
     });
 
     let handle_confirm = move |_| {
         let tid = tab_id_for_confirm.clone();
         let method = *selected_method.read();
-        let on_success = on_success.clone();
+        let on_success = on_success;
+        let tkn = auth.token();
 
         spawn(async move {
             is_processing.set(true);
             error_message.set(None);
 
-            let request = ConfirmExternalPaymentRequest {
-                tab_id: tid,
-                payment_method_hint: method,
-            };
+            if let Some(token) = tkn {
+                let request = ConfirmExternalPaymentRequest {
+                    tab_id: tid,
+                    payment_method_hint: method,
+                };
 
-            match confirm_external_payment(request).await {
-                Ok(response) => {
-                    if response.success {
-                        on_success.call(());
-                    } else {
-                        error_message.set(Some(response.message));
+                match confirm_external_payment(token, request).await {
+                    Ok(response) => {
+                        if response.success {
+                            on_success.call(());
+                        } else {
+                            error_message.set(Some(response.message));
+                        }
+                    }
+                    Err(e) => {
+                        error_message.set(Some(format!("Erro: {}", e)));
                     }
                 }
-                Err(e) => {
-                    error_message.set(Some(format!("Erro: {}", e)));
-                }
+            } else {
+                error_message.set(Some("Não autenticado".to_string()));
             }
 
             is_processing.set(false);
@@ -805,6 +887,673 @@ fn PaymentHintButton(
                 }
             },
             span { class: "text-lg", "{icon}" }
+            span { class: "text-xs font-medium text-secondary-700", "{label}" }
+        }
+    }
+}
+
+// ============================================================================
+// Payment Modal (for Full Mode)
+// ============================================================================
+
+#[component]
+fn PaymentModal(tab_id: String, on_close: EventHandler<()>, on_success: EventHandler<()>) -> Element {
+    let auth = use_auth();
+
+    // State
+    let selected_method = use_signal(|| PaymentMethod::Pix);
+    let mut payment_amount = use_signal(String::new);
+    let mut received_amount = use_signal(String::new); // For cash
+    let mut installments = use_signal(|| 1_i32);
+    let mut card_brand = use_signal(String::new);
+    let mut is_processing = use_signal(|| false);
+    let mut error_message = use_signal(|| None::<String>);
+    let mut success_message = use_signal(|| None::<String>);
+
+    // Fee adjustment state
+    let mut show_fee_adjustment = use_signal(|| false);
+    let mut service_fee_pct = use_signal(String::new);
+    let mut discount_value = use_signal(String::new);
+    let mut discount_reason = use_signal(String::new);
+    let mut is_updating_fees = use_signal(|| false);
+
+    // Clone tab_id for closures
+    let tab_id_for_resource = tab_id.clone();
+    let tab_id_for_payments = tab_id.clone();
+    let tab_id_for_process = tab_id.clone();
+    let tab_id_for_fees = tab_id.clone();
+
+    // Fetch tab details
+    let mut tab_resource = use_resource(move || {
+        let tid = tab_id_for_resource.clone();
+        let tkn = auth.token();
+        async move {
+            if let Some(token) = tkn {
+                get_cashier_tab_details(token, tid).await
+            } else {
+                Err(dioxus::prelude::ServerFnError::new("Não autenticado"))
+            }
+        }
+    });
+
+    // Fetch existing payments
+    let mut payments_resource = use_resource(move || {
+        let tid = tab_id_for_payments.clone();
+        let tkn = auth.token();
+        async move {
+            if let Some(token) = tkn {
+                get_tab_payments(token, tid).await
+            } else {
+                Err(dioxus::prelude::ServerFnError::new("Não autenticado"))
+            }
+        }
+    });
+
+    // Calculate remaining amount
+    let remaining_amount = use_memo(move || {
+        let tab_total = match tab_resource.read().as_ref() {
+            Some(Ok(details)) => details.tab.total,
+            _ => Decimal::ZERO,
+        };
+        let paid_total = match payments_resource.read().as_ref() {
+            Some(Ok(summary)) => summary.paid_amount,
+            _ => Decimal::ZERO,
+        };
+        tab_total - paid_total
+    });
+
+    // Calculate change for cash payments
+    let change_amount = use_memo(move || {
+        if *selected_method.read() != PaymentMethod::Cash {
+            return Decimal::ZERO;
+        }
+        let received: Decimal = received_amount
+            .read()
+            .replace(',', ".")
+            .parse()
+            .unwrap_or(Decimal::ZERO);
+        let payment: Decimal = payment_amount
+            .read()
+            .replace(',', ".")
+            .parse()
+            .unwrap_or(Decimal::ZERO);
+        if received > payment {
+            received - payment
+        } else {
+            Decimal::ZERO
+        }
+    });
+
+    // Handle fee update
+    let handle_update_fees = move |_| {
+        let tid = tab_id_for_fees.clone();
+        let fee_pct: Option<Decimal> = service_fee_pct
+            .read()
+            .replace(',', ".")
+            .parse()
+            .ok();
+        let discount: Option<Decimal> = discount_value
+            .read()
+            .replace(',', ".")
+            .parse()
+            .ok();
+        let reason = if discount_reason.read().is_empty() {
+            None
+        } else {
+            Some(discount_reason.read().clone())
+        };
+        let tkn = auth.token();
+
+        spawn(async move {
+            is_updating_fees.set(true);
+            error_message.set(None);
+
+            if let Some(token) = tkn {
+                match update_tab_fees(token, tid, fee_pct, discount, reason).await {
+                    Ok(_result) => {
+                        show_fee_adjustment.set(false);
+                        tab_resource.restart();
+                    }
+                    Err(e) => {
+                        error_message.set(Some(format!("Erro ao atualizar taxas: {}", e)));
+                    }
+                }
+            } else {
+                error_message.set(Some("Não autenticado".to_string()));
+            }
+
+            is_updating_fees.set(false);
+        });
+    };
+
+    // Handle payment processing
+    let handle_process_payment = move |_| {
+        let tid = tab_id_for_process.clone();
+        let method = *selected_method.read();
+        let amount: Decimal = payment_amount
+            .read()
+            .replace(',', ".")
+            .parse()
+            .unwrap_or(Decimal::ZERO);
+        let received: Option<Decimal> = if method == PaymentMethod::Cash {
+            Some(
+                received_amount
+                    .read()
+                    .replace(',', ".")
+                    .parse()
+                    .unwrap_or(Decimal::ZERO),
+            )
+        } else {
+            None
+        };
+        let inst = if method == PaymentMethod::Credit && *installments.read() > 1 {
+            Some(*installments.read())
+        } else {
+            None
+        };
+        let brand = if method == PaymentMethod::Credit || method == PaymentMethod::Debit {
+            let b = card_brand.read().clone();
+            if b.is_empty() {
+                None
+            } else {
+                Some(b)
+            }
+        } else {
+            None
+        };
+
+        let on_success = on_success;
+        let tkn = auth.token();
+
+        spawn(async move {
+            is_processing.set(true);
+            error_message.set(None);
+
+            if amount <= Decimal::ZERO {
+                error_message.set(Some("Valor deve ser maior que zero".to_string()));
+                is_processing.set(false);
+                return;
+            }
+
+            let Some(token) = tkn else {
+                error_message.set(Some("Não autenticado".to_string()));
+                is_processing.set(false);
+                return;
+            };
+
+            let input = CreatePaymentInput {
+                tab_id: tid,
+                amount,
+                method,
+                received_amount: received,
+                installments: inst,
+                card_brand: brand,
+                notes: None,
+            };
+
+            match process_payment(token, input).await {
+                Ok(result) => {
+                    if result.success {
+                        if result.tab_fully_paid {
+                            // Tab is fully paid - close modal
+                            on_success.call(());
+                        } else {
+                            // Partial payment - refresh and allow more payments
+                            success_message.set(Some(format!(
+                                "Pagamento de R$ {:.2} registrado. Falta: R$ {:.2}",
+                                amount,
+                                result.change_amount // This is actually remaining amount
+                            )));
+                            payment_amount.set(String::new());
+                            received_amount.set(String::new());
+                            payments_resource.restart();
+                            tab_resource.restart();
+                        }
+                    } else {
+                        error_message.set(Some(result.message));
+                    }
+                }
+                Err(e) => {
+                    error_message.set(Some(format!("Erro: {}", e)));
+                }
+            }
+
+            is_processing.set(false);
+        });
+    };
+
+    // Auto-fill remaining amount
+    let fill_remaining = move |_| {
+        let remaining = *remaining_amount.read();
+        payment_amount.set(format!("{:.2}", remaining).replace('.', ","));
+    };
+
+    rsx! {
+        // Backdrop
+        div {
+            class: "fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50",
+            onclick: move |_| on_close.call(()),
+
+            // Modal
+            div {
+                class: "bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden",
+                onclick: move |e| e.stop_propagation(),
+
+                // Header
+                div { class: "flex items-center justify-between px-6 py-4 border-b border-secondary-100 bg-purple-600",
+                    h2 { class: "text-xl font-bold text-white", "Receber Pagamento" }
+                    button {
+                        class: "p-2 text-white/80 hover:text-white rounded-lg hover:bg-white/10",
+                        onclick: move |_| on_close.call(()),
+                        svg { class: "w-5 h-5", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                            path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M6 18L18 6M6 6l12 12" }
+                        }
+                    }
+                }
+
+                // Content
+                div { class: "p-6 overflow-y-auto max-h-[60vh]",
+                    match tab_resource.read().as_ref() {
+                        Some(Ok(details)) => {
+                            let tab = &details.tab;
+                            let remaining = *remaining_amount.read();
+                            let has_remaining = remaining > Decimal::ZERO;
+
+                            rsx! {
+                                // Tab summary
+                                div { class: "grid grid-cols-2 gap-4 mb-6",
+                                    // Left: Tab info
+                                    div { class: "bg-secondary-50 rounded-xl p-4",
+                                        h3 { class: "text-sm font-medium text-secondary-500 mb-3", "Comanda" }
+                                        div { class: "space-y-1",
+                                            div { class: "flex justify-between",
+                                                span { class: "text-secondary-600", "Número" }
+                                                span { class: "font-medium", "{tab.tab_number}" }
+                                            }
+                                            if let Some(ref name) = tab.customer_name {
+                                                div { class: "flex justify-between",
+                                                    span { class: "text-secondary-600", "Cliente" }
+                                                    span { class: "font-medium", "{name}" }
+                                                }
+                                            }
+                                            if let Some(ref table) = tab.table_name {
+                                                div { class: "flex justify-between",
+                                                    span { class: "text-secondary-600", "Mesa" }
+                                                    span { class: "font-medium", "{table}" }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Right: Totals
+                                    div { class: "bg-secondary-50 rounded-xl p-4",
+                                        h3 { class: "text-sm font-medium text-secondary-500 mb-3", "Valores" }
+                                        div { class: "space-y-1",
+                                            div { class: "flex justify-between",
+                                                span { class: "text-secondary-600", "Subtotal" }
+                                                span { class: "font-medium", "R$ {tab.subtotal:.2}" }
+                                            }
+                                            if tab.service_fee > Decimal::ZERO {
+                                                div { class: "flex justify-between",
+                                                    span { class: "text-secondary-600", "Taxa ({tab.service_fee_pct}%)" }
+                                                    span { class: "font-medium", "R$ {tab.service_fee:.2}" }
+                                                }
+                                            }
+                                            if tab.discount > Decimal::ZERO {
+                                                div { class: "flex justify-between text-green-600",
+                                                    span { "Desconto" }
+                                                    span { class: "font-medium", "-R$ {tab.discount:.2}" }
+                                                }
+                                            }
+                                            div { class: "flex justify-between pt-2 border-t border-secondary-200",
+                                                span { class: "font-semibold", "Total" }
+                                                span { class: "font-bold text-lg", "R$ {tab.total:.2}" }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Fee adjustment toggle
+                                div { class: "mb-6",
+                                    button {
+                                        class: "text-sm text-purple-600 hover:text-purple-700 font-medium flex items-center gap-1",
+                                        onclick: move |_| {
+                                            let current = *show_fee_adjustment.read();
+                                            show_fee_adjustment.set(!current);
+                                        },
+                                        svg { class: "w-4 h-4", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                            if *show_fee_adjustment.read() {
+                                                path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M5 15l7-7 7 7" }
+                                            } else {
+                                                path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M19 9l-7 7-7-7" }
+                                            }
+                                        }
+                                        "Ajustar taxas e descontos"
+                                    }
+
+                                    if *show_fee_adjustment.read() {
+                                        div { class: "mt-3 p-4 bg-secondary-50 rounded-xl space-y-3",
+                                            div { class: "grid grid-cols-2 gap-3",
+                                                div {
+                                                    label { class: "block text-xs font-medium text-secondary-600 mb-1", "Taxa de serviço (%)" }
+                                                    input {
+                                                        r#type: "text",
+                                                        class: "w-full px-3 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent",
+                                                        placeholder: "{tab.service_fee_pct}",
+                                                        value: "{service_fee_pct}",
+                                                        oninput: move |e| service_fee_pct.set(e.value())
+                                                    }
+                                                }
+                                                div {
+                                                    label { class: "block text-xs font-medium text-secondary-600 mb-1", "Desconto (R$)" }
+                                                    input {
+                                                        r#type: "text",
+                                                        class: "w-full px-3 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent",
+                                                        placeholder: "0,00",
+                                                        value: "{discount_value}",
+                                                        oninput: move |e| discount_value.set(e.value())
+                                                    }
+                                                }
+                                            }
+                                            div {
+                                                label { class: "block text-xs font-medium text-secondary-600 mb-1", "Motivo do desconto (opcional)" }
+                                                input {
+                                                    r#type: "text",
+                                                    class: "w-full px-3 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent",
+                                                    placeholder: "Ex: Cliente frequente, promoção...",
+                                                    value: "{discount_reason}",
+                                                    oninput: move |e| discount_reason.set(e.value())
+                                                }
+                                            }
+                                            button {
+                                                class: "w-full py-2 bg-purple-600 text-white font-medium rounded-lg hover:bg-purple-700 disabled:opacity-50",
+                                                disabled: *is_updating_fees.read(),
+                                                onclick: handle_update_fees,
+                                                if *is_updating_fees.read() { "Atualizando..." } else { "Aplicar Ajustes" }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Existing payments
+                                if let Some(Ok(payment_summary)) = payments_resource.read().as_ref() {
+                                    if !payment_summary.payments.is_empty() {
+                                        div { class: "mb-6",
+                                            h3 { class: "text-sm font-medium text-secondary-500 mb-3", "Pagamentos Realizados" }
+                                            div { class: "space-y-2",
+                                                for payment in &payment_summary.payments {
+                                                    div { class: "flex justify-between items-center py-2 px-3 bg-green-50 rounded-lg",
+                                                        div { class: "flex items-center gap-2",
+                                                            span { class: "text-green-600", "✓" }
+                                                            span { class: "font-medium text-green-800", "{payment.method}" }
+                                                            if let Some(ref brand) = payment.card_brand {
+                                                                span { class: "text-xs text-green-600", "({brand})" }
+                                                            }
+                                                        }
+                                                        span { class: "font-semibold text-green-800", "R$ {payment.amount:.2}" }
+                                                    }
+                                                }
+                                            }
+                                            div { class: "flex justify-between items-center mt-3 pt-3 border-t border-secondary-200",
+                                                span { class: "font-medium text-secondary-600", "Total pago" }
+                                                span { class: "font-bold text-green-600", "R$ {payment_summary.paid_amount:.2}" }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Remaining amount badge
+                                if has_remaining {
+                                    div { class: "flex justify-between items-center p-4 bg-yellow-50 border border-yellow-200 rounded-xl mb-6",
+                                        span { class: "font-medium text-yellow-800", "Valor restante" }
+                                        span { class: "text-2xl font-bold text-yellow-700", "R$ {remaining:.2}" }
+                                    }
+
+                                    // Payment method selection
+                                    div { class: "mb-6",
+                                        h3 { class: "text-sm font-medium text-secondary-500 mb-3", "Forma de Pagamento" }
+                                        div { class: "grid grid-cols-3 sm:grid-cols-6 gap-2",
+                                            PaymentMethodButton {
+                                                method: PaymentMethod::Pix,
+                                                label: "PIX",
+                                                icon: "💠",
+                                                selected: selected_method
+                                            }
+                                            PaymentMethodButton {
+                                                method: PaymentMethod::Credit,
+                                                label: "Crédito",
+                                                icon: "💳",
+                                                selected: selected_method
+                                            }
+                                            PaymentMethodButton {
+                                                method: PaymentMethod::Debit,
+                                                label: "Débito",
+                                                icon: "💳",
+                                                selected: selected_method
+                                            }
+                                            PaymentMethodButton {
+                                                method: PaymentMethod::Cash,
+                                                label: "Dinheiro",
+                                                icon: "💵",
+                                                selected: selected_method
+                                            }
+                                            PaymentMethodButton {
+                                                method: PaymentMethod::Voucher,
+                                                label: "Voucher",
+                                                icon: "🎫",
+                                                selected: selected_method
+                                            }
+                                            PaymentMethodButton {
+                                                method: PaymentMethod::Courtesy,
+                                                label: "Cortesia",
+                                                icon: "🎁",
+                                                selected: selected_method
+                                            }
+                                        }
+                                    }
+
+                                    // Payment amount
+                                    div { class: "mb-4",
+                                        div { class: "flex items-center justify-between mb-2",
+                                            label { class: "text-sm font-medium text-secondary-600", "Valor do Pagamento" }
+                                            button {
+                                                class: "text-xs text-purple-600 hover:text-purple-700 font-medium",
+                                                onclick: fill_remaining,
+                                                "Preencher valor restante"
+                                            }
+                                        }
+                                        div { class: "relative",
+                                            span { class: "absolute left-3 top-1/2 -translate-y-1/2 text-secondary-400 font-medium", "R$" }
+                                            input {
+                                                r#type: "text",
+                                                class: "w-full pl-10 pr-4 py-3 border border-secondary-300 rounded-xl text-lg font-semibold focus:ring-2 focus:ring-purple-500 focus:border-transparent",
+                                                placeholder: "0,00",
+                                                value: "{payment_amount}",
+                                                oninput: move |e| payment_amount.set(e.value())
+                                            }
+                                        }
+                                    }
+
+                                    // Cash: received amount and change
+                                    if *selected_method.read() == PaymentMethod::Cash {
+                                        div { class: "grid grid-cols-2 gap-4 mb-4 p-4 bg-green-50 rounded-xl",
+                                            div {
+                                                label { class: "block text-sm font-medium text-green-700 mb-2", "Valor Recebido" }
+                                                div { class: "relative",
+                                                    span { class: "absolute left-3 top-1/2 -translate-y-1/2 text-green-500 font-medium", "R$" }
+                                                    input {
+                                                        r#type: "text",
+                                                        class: "w-full pl-10 pr-4 py-2 border border-green-300 rounded-lg font-semibold focus:ring-2 focus:ring-green-500 focus:border-transparent",
+                                                        placeholder: "0,00",
+                                                        value: "{received_amount}",
+                                                        oninput: move |e| received_amount.set(e.value())
+                                                    }
+                                                }
+                                            }
+                                            div {
+                                                label { class: "block text-sm font-medium text-green-700 mb-2", "Troco" }
+                                                div { class: "py-2 px-4 bg-white border border-green-300 rounded-lg font-bold text-lg text-green-700",
+                                                    "R$ {change_amount:.2}"
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Credit: installments and card brand
+                                    if *selected_method.read() == PaymentMethod::Credit {
+                                        div { class: "grid grid-cols-2 gap-4 mb-4 p-4 bg-blue-50 rounded-xl",
+                                            div {
+                                                label { class: "block text-sm font-medium text-blue-700 mb-2", "Parcelas" }
+                                                select {
+                                                    class: "w-full px-3 py-2 border border-blue-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent",
+                                                    value: "{installments}",
+                                                    onchange: move |e| {
+                                                        if let Ok(val) = e.value().parse::<i32>() {
+                                                            installments.set(val);
+                                                        }
+                                                    },
+                                                    option { value: "1", "1x (à vista)" }
+                                                    option { value: "2", "2x" }
+                                                    option { value: "3", "3x" }
+                                                    option { value: "4", "4x" }
+                                                    option { value: "5", "5x" }
+                                                    option { value: "6", "6x" }
+                                                    option { value: "10", "10x" }
+                                                    option { value: "12", "12x" }
+                                                }
+                                            }
+                                            div {
+                                                label { class: "block text-sm font-medium text-blue-700 mb-2", "Bandeira" }
+                                                select {
+                                                    class: "w-full px-3 py-2 border border-blue-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent",
+                                                    value: "{card_brand}",
+                                                    onchange: move |e| card_brand.set(e.value()),
+                                                    option { value: "", "Selecione..." }
+                                                    option { value: "Visa", "Visa" }
+                                                    option { value: "Mastercard", "Mastercard" }
+                                                    option { value: "Elo", "Elo" }
+                                                    option { value: "Amex", "American Express" }
+                                                    option { value: "Hipercard", "Hipercard" }
+                                                    option { value: "Outro", "Outro" }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Debit: card brand only
+                                    if *selected_method.read() == PaymentMethod::Debit {
+                                        div { class: "mb-4 p-4 bg-blue-50 rounded-xl",
+                                            label { class: "block text-sm font-medium text-blue-700 mb-2", "Bandeira" }
+                                            select {
+                                                class: "w-full px-3 py-2 border border-blue-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent",
+                                                value: "{card_brand}",
+                                                onchange: move |e| card_brand.set(e.value()),
+                                                option { value: "", "Selecione..." }
+                                                option { value: "Visa", "Visa" }
+                                                option { value: "Mastercard", "Mastercard" }
+                                                option { value: "Elo", "Elo" }
+                                                option { value: "Outro", "Outro" }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    // Fully paid
+                                    div { class: "text-center py-8",
+                                        div { class: "w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4",
+                                            svg { class: "w-8 h-8 text-green-600", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                                path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M5 13l4 4L19 7" }
+                                            }
+                                        }
+                                        h3 { class: "text-xl font-bold text-green-600", "Pagamento Completo!" }
+                                        p { class: "text-secondary-500 mt-2", "Todos os valores foram recebidos." }
+                                    }
+                                }
+
+                                // Messages
+                                if let Some(ref err) = *error_message.read() {
+                                    div { class: "mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm",
+                                        "{err}"
+                                    }
+                                }
+
+                                if let Some(ref msg) = *success_message.read() {
+                                    div { class: "mt-4 p-3 bg-green-50 border border-green-200 rounded-lg text-green-600 text-sm",
+                                        "{msg}"
+                                    }
+                                }
+                            }
+                        },
+                        Some(Err(e)) => rsx! {
+                            div { class: "text-center py-8 text-red-600",
+                                "Erro ao carregar comanda: {e}"
+                            }
+                        },
+                        None => rsx! {
+                            div { class: "space-y-4",
+                                div { class: "h-20 bg-secondary-100 rounded-xl animate-pulse" }
+                                div { class: "h-20 bg-secondary-100 rounded-xl animate-pulse" }
+                                div { class: "h-40 bg-secondary-100 rounded-xl animate-pulse" }
+                            }
+                        }
+                    }
+                }
+
+                // Footer
+                div { class: "px-6 py-4 border-t border-secondary-100 bg-secondary-50",
+                    div { class: "flex gap-3",
+                        button {
+                            class: "flex-1 py-3 border border-secondary-300 text-secondary-700 font-medium rounded-xl hover:bg-secondary-100 transition-colors",
+                            onclick: move |_| on_close.call(()),
+                            "Cancelar"
+                        }
+                        if *remaining_amount.read() > Decimal::ZERO {
+                            button {
+                                class: "flex-1 py-3 bg-purple-600 text-white font-medium rounded-xl hover:bg-purple-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed",
+                                disabled: *is_processing.read() || payment_amount.read().is_empty(),
+                                onclick: handle_process_payment,
+                                if *is_processing.read() {
+                                    "Processando..."
+                                } else {
+                                    "Registrar Pagamento"
+                                }
+                            }
+                        } else {
+                            button {
+                                class: "flex-1 py-3 bg-green-600 text-white font-medium rounded-xl hover:bg-green-700 transition-colors",
+                                onclick: move |_| on_success.call(()),
+                                "Concluir"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Payment Method Button Component (for Full Mode)
+// ============================================================================
+
+#[component]
+fn PaymentMethodButton(
+    method: PaymentMethod,
+    label: &'static str,
+    icon: &'static str,
+    selected: Signal<PaymentMethod>,
+) -> Element {
+    let is_selected = *selected.read() == method;
+    let border_class = if is_selected {
+        "border-purple-500 bg-purple-50 ring-2 ring-purple-500"
+    } else {
+        "border-secondary-200 bg-white hover:border-purple-300 hover:bg-purple-50"
+    };
+
+    rsx! {
+        button {
+            class: "flex flex-col items-center gap-1 p-3 border-2 rounded-xl transition-all {border_class}",
+            onclick: move |_| selected.set(method),
+            span { class: "text-xl", "{icon}" }
             span { class: "text-xs font-medium text-secondary-700", "{label}" }
         }
     }

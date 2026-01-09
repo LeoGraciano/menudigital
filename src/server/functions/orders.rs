@@ -2,11 +2,16 @@
 //!
 //! Server functions for order management (waiter panel).
 //! Uses real database via repositories.
-
-use std::str::FromStr;
+//! All functions require authentication via access_token.
 
 use dioxus::prelude::*;
+
+#[cfg(not(target_arch = "wasm32"))]
+use std::str::FromStr;
+#[cfg(not(target_arch = "wasm32"))]
 use rust_decimal::Decimal;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::server::functions::auth::validate_auth;
 
 use crate::shared::models::order::{
     CreateOrderRequest, OrderDestination, OrderItemResponse, OrderResponse, OrderStatus,
@@ -31,8 +36,8 @@ async fn get_table_info_from_tab(
 ) -> TableInfo {
     use crate::server::repositories::table_repository;
 
-    if let Some(table_id) = tab.current_table_id {
-        if let Ok(Some(table)) = table_repository::find_by_id(pool, table_id).await {
+    if let Some(table_id) = tab.current_table_id
+        && let Ok(Some(table)) = table_repository::find_by_id(pool, table_id).await {
             let display_name = table
                 .display_name
                 .clone()
@@ -42,7 +47,6 @@ async fn get_table_info_from_tab(
                 table_name: Some(display_name),
             };
         }
-    }
     TableInfo {
         table_number: None,
         table_name: None,
@@ -75,7 +79,10 @@ fn calculate_order_destination(items: &[OrderItemResponse]) -> OrderDestination 
 
 /// Get orders for a tab
 #[server]
-pub async fn get_tab_orders(tab_id: String) -> Result<Vec<OrderResponse>, ServerFnError> {
+pub async fn get_tab_orders(
+    access_token: String,
+    tab_id: String,
+) -> Result<Vec<OrderResponse>, ServerFnError> {
     use crate::server::{
         db::get_pool,
         models::OrderFilter,
@@ -86,16 +93,24 @@ pub async fn get_tab_orders(tab_id: String) -> Result<Vec<OrderResponse>, Server
     };
     use uuid::Uuid;
 
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
+
     let tab_uuid =
         Uuid::parse_str(&tab_id).map_err(|_| ServerFnError::new("ID de comanda inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    // Get tab to validate and get tenant_id
+    // Get tab to validate and get tenant_id - must belong to user's tenant
     let tab = TabRepository::find_by_id(pool, tab_uuid)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar comanda: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Comanda não encontrada"))?;
+
+    // Validate tenant isolation
+    if tab.tenant_id != auth.tenant_id {
+        return Err(ServerFnError::new("Comanda não encontrada"));
+    }
 
     // Get table info for this tab
     let table_info = get_table_info_from_tab(pool, &tab).await;
@@ -169,7 +184,10 @@ pub async fn get_tab_orders(tab_id: String) -> Result<Vec<OrderResponse>, Server
 
 /// Get all active orders for a unit (for waiter overview)
 #[server]
-pub async fn get_active_orders(unit_id: String) -> Result<Vec<OrderResponse>, ServerFnError> {
+pub async fn get_active_orders(
+    access_token: String,
+    unit_id: String,
+) -> Result<Vec<OrderResponse>, ServerFnError> {
     use crate::server::{
         db::get_pool,
         models::OrderFilter,
@@ -180,13 +198,16 @@ pub async fn get_active_orders(unit_id: String) -> Result<Vec<OrderResponse>, Se
     };
     use uuid::Uuid;
 
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
+
     let unit_uuid =
         Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    // Get unit to find tenant_id
-    let unit = unit_repository::find_by_id_any_tenant(pool, unit_uuid)
+    // Get unit and validate tenant isolation
+    let unit = unit_repository::find_by_id(pool, auth.tenant_id, unit_uuid)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
@@ -276,7 +297,10 @@ pub async fn get_active_orders(unit_id: String) -> Result<Vec<OrderResponse>, Se
 
 /// Get a single order by ID
 #[server]
-pub async fn get_order(order_id: String) -> Result<OrderResponse, ServerFnError> {
+pub async fn get_order(
+    access_token: String,
+    order_id: String,
+) -> Result<OrderResponse, ServerFnError> {
     use crate::server::{
         db::get_pool,
         repositories::{
@@ -285,6 +309,9 @@ pub async fn get_order(order_id: String) -> Result<OrderResponse, ServerFnError>
         },
     };
     use uuid::Uuid;
+
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
 
     let order_uuid =
         Uuid::parse_str(&order_id).map_err(|_| ServerFnError::new("ID de pedido inválido"))?;
@@ -295,6 +322,11 @@ pub async fn get_order(order_id: String) -> Result<OrderResponse, ServerFnError>
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar pedido: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Pedido não encontrado"))?;
+
+    // Validate tenant isolation
+    if order.tenant_id != auth.tenant_id {
+        return Err(ServerFnError::new("Pedido não encontrado"));
+    }
 
     let items = OrderItemRepository::find_by_order_with_menu_item(pool, order.id)
         .await
@@ -358,7 +390,10 @@ pub async fn get_order(order_id: String) -> Result<OrderResponse, ServerFnError>
 
 /// Create a new order
 #[server]
-pub async fn create_order(request: CreateOrderRequest) -> Result<OrderResponse, ServerFnError> {
+pub async fn create_order(
+    access_token: String,
+    request: CreateOrderRequest,
+) -> Result<OrderResponse, ServerFnError> {
     use crate::server::{
         db::get_pool,
         repositories::{
@@ -368,16 +403,23 @@ pub async fn create_order(request: CreateOrderRequest) -> Result<OrderResponse, 
     };
     use uuid::Uuid;
 
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
+
     let tab_uuid = Uuid::parse_str(&request.tab_id)
         .map_err(|_| ServerFnError::new("ID de comanda inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    // Get tab
+    // Get tab and validate tenant isolation
     let tab = TabRepository::find_by_id(pool, tab_uuid)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar comanda: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Comanda não encontrada"))?;
+
+    if tab.tenant_id != auth.tenant_id {
+        return Err(ServerFnError::new("Comanda não encontrada"));
+    }
 
     // Validate tab is open
     if tab.status != "open" {
@@ -509,6 +551,7 @@ pub async fn create_order(request: CreateOrderRequest) -> Result<OrderResponse, 
 /// Update order status (for waiter - mainly to mark as delivered)
 #[server]
 pub async fn update_order_status(
+    access_token: String,
     order_id: String,
     request: UpdateOrderStatusRequest,
 ) -> Result<OrderResponse, ServerFnError> {
@@ -521,16 +564,23 @@ pub async fn update_order_status(
     };
     use uuid::Uuid;
 
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
+
     let order_uuid =
         Uuid::parse_str(&order_id).map_err(|_| ServerFnError::new("ID de pedido inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    // Get current order
+    // Get current order and validate tenant isolation
     let current = OrderRepository::find_by_id(pool, order_uuid)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar pedido: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Pedido não encontrado"))?;
+
+    if current.tenant_id != auth.tenant_id {
+        return Err(ServerFnError::new("Pedido não encontrado"));
+    }
 
     let current_status = OrderStatus::from_str(&current.status).unwrap_or(OrderStatus::Pending);
 
@@ -611,7 +661,10 @@ pub async fn update_order_status(
 
 /// Get orders summary for a tab
 #[server]
-pub async fn get_tab_orders_summary(tab_id: String) -> Result<TabOrdersSummary, ServerFnError> {
+pub async fn get_tab_orders_summary(
+    access_token: String,
+    tab_id: String,
+) -> Result<TabOrdersSummary, ServerFnError> {
     use crate::server::{
         db::get_pool,
         models::OrderFilter,
@@ -619,16 +672,23 @@ pub async fn get_tab_orders_summary(tab_id: String) -> Result<TabOrdersSummary, 
     };
     use uuid::Uuid;
 
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
+
     let tab_uuid =
         Uuid::parse_str(&tab_id).map_err(|_| ServerFnError::new("ID de comanda inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    // Get tab
+    // Get tab and validate tenant isolation
     let tab = TabRepository::find_by_id(pool, tab_uuid)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar comanda: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Comanda não encontrada"))?;
+
+    if tab.tenant_id != auth.tenant_id {
+        return Err(ServerFnError::new("Comanda não encontrada"));
+    }
 
     // Get all orders for tab
     let filter = OrderFilter::default();
@@ -667,8 +727,11 @@ pub async fn get_tab_orders_summary(tab_id: String) -> Result<TabOrdersSummary, 
 
 /// Get orders summary for all active orders in unit
 #[server]
-pub async fn get_orders_summary(unit_id: String) -> Result<OrdersSummary, ServerFnError> {
-    let orders = get_active_orders(unit_id).await?;
+pub async fn get_orders_summary(
+    access_token: String,
+    unit_id: String,
+) -> Result<OrdersSummary, ServerFnError> {
+    let orders = get_active_orders(access_token, unit_id).await?;
 
     let pending = orders
         .iter()

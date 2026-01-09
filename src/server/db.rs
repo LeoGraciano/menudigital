@@ -62,8 +62,3 @@ pub fn get_pool() -> Result<&'static PgPool, DbError> {
         .map(|arc| arc.as_ref())
         .ok_or(DbError::NotInitialized)
 }
-
-/// Get a cloned Arc reference to the pool
-pub fn get_pool_arc() -> Result<Arc<PgPool>, DbError> {
-    DB_POOL.get().cloned().ok_or(DbError::NotInitialized)
-}

@@ -12,8 +12,8 @@ pub fn Login() -> Element {
     let navigator = use_navigator();
 
     // Form state
-    let mut email = use_signal(|| String::new());
-    let mut password = use_signal(|| String::new());
+    let mut email = use_signal(String::new);
+    let mut password = use_signal(String::new);
     let mut is_submitting = use_signal(|| false);
     let mut error_message = use_signal(|| Option::<String>::None);
 

@@ -49,7 +49,7 @@ pub fn TableFilter(props: TableFilterProps) -> Element {
                         format!("px-4 py-2 rounded-lg text-sm font-medium hover:opacity-80 {}", color)
                     },
                     onclick: {
-                        let on_change = props.on_filter_change.clone();
+                        let on_change = props.on_filter_change;
                         move |_| on_change.call(status)
                     },
                     "{label}"

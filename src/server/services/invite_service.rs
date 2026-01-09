@@ -171,11 +171,10 @@ pub async fn accept_invite(pool: &PgPool, payload: AcceptInviteRequest) -> AppRe
     .await?;
 
     // Assign personas if any
-    if let Some(persona_ids) = invite.persona_ids {
-        if !persona_ids.is_empty() {
+    if let Some(persona_ids) = invite.persona_ids
+        && !persona_ids.is_empty() {
             user_persona_repository::assign_many(pool, user.id, &persona_ids).await?;
         }
-    }
 
     // Mark invite as accepted
     user_invite_repository::mark_accepted(pool, invite.id).await?;

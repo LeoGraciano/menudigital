@@ -204,9 +204,7 @@ pub async fn update_session_status(
 
     // Validar novo status
     let new_status = SessionStatus::from_str(&request.status).ok_or_else(|| {
-        AppError::Validation(format!(
-            "Status inválido. Valores permitidos: active, awaiting_payment, closed"
-        ))
+        AppError::Validation("Status inválido. Valores permitidos: active, awaiting_payment, closed".to_string())
     })?;
 
     let current_status = session

@@ -30,8 +30,10 @@ use uuid::Uuid;
 /// Status da sessão
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[derive(Default)]
 pub enum SessionStatus {
     /// Sessão ativa, aceitando pedidos
+    #[default]
     Active,
     /// Aguardando pagamento de todas as Tabs
     AwaitingPayment,
@@ -77,11 +79,6 @@ impl SessionStatus {
     }
 }
 
-impl Default for SessionStatus {
-    fn default() -> Self {
-        SessionStatus::Active
-    }
-}
 
 // ============================================================================
 // Entities

@@ -6,13 +6,6 @@
 use uuid::Uuid;
 
 use crate::server::error::AppError;
-use crate::server::services::jwt_service;
-
-/// Verify JWT token with just the secret (for WebSocket authentication)
-/// Returns the claims if valid
-pub fn verify_jwt(token: &str, secret: &str) -> Result<jwt_service::Claims, AppError> {
-    jwt_service::verify_jwt_with_secret(token, secret)
-}
 
 #[derive(Debug, Clone)]
 pub struct AuthUser {
@@ -23,16 +16,6 @@ pub struct AuthUser {
 }
 
 impl AuthUser {
-    /// Create AuthUser from JWT claims
-    pub fn from_claims(claims: jwt_service::Claims) -> Self {
-        Self {
-            user_id: claims.sub,
-            tenant_id: claims.tenant_id,
-            unit_id: claims.unit_id,
-            role: claims.role,
-        }
-    }
-
     /// Verifica se é super admin
     pub fn is_super_admin(&self) -> bool {
         self.role == "super_admin"

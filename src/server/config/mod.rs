@@ -62,9 +62,6 @@ pub struct Config {
     pub jwt_access_expires_in: i64,
     /// Default refresh token expiration (used when role-specific not defined)
     pub jwt_refresh_expires_in: i64,
-    pub storage_path: String,
-    pub host: String,
-    pub port: u16,
 }
 
 impl Config {
@@ -77,9 +74,6 @@ impl Config {
     /// Optional variables with defaults:
     /// - JWT_ACCESS_EXPIRES_IN: Access token expiration in seconds (default: 900)
     /// - JWT_REFRESH_EXPIRES_IN: Refresh token expiration in seconds (default: 604800)
-    /// - STORAGE_PATH: Path for file storage (default: "./storage")
-    /// - HOST: Server host (default: "0.0.0.0")
-    /// - PORT: Server port (default: 8080)
     pub fn from_env() -> Result<Self, ConfigError> {
         let database_url = env::var("DATABASE_URL")
             .map_err(|_| ConfigError::MissingEnvVar("DATABASE_URL".to_string()))?;
@@ -108,22 +102,11 @@ impl Config {
                 message: "must be a valid integer".to_string(),
             })?;
 
-        let port = env::var("PORT")
-            .unwrap_or_else(|_| "8080".to_string())
-            .parse()
-            .map_err(|_| ConfigError::InvalidValue {
-                var: "PORT".to_string(),
-                message: "must be a valid port number".to_string(),
-            })?;
-
         Ok(Self {
             database_url,
             jwt_secret,
             jwt_access_expires_in,
             jwt_refresh_expires_in,
-            storage_path: env::var("STORAGE_PATH").unwrap_or_else(|_| "./storage".to_string()),
-            host: env::var("HOST").unwrap_or_else(|_| "0.0.0.0".to_string()),
-            port,
         })
     }
 
@@ -187,9 +170,6 @@ mod tests {
             jwt_secret: "test_secret_that_is_at_least_32_bytes_long".to_string(),
             jwt_access_expires_in: 900,
             jwt_refresh_expires_in: 604800,
-            storage_path: "./storage".to_string(),
-            host: "localhost".to_string(),
-            port: 8080,
         }
     }
 

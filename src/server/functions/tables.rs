@@ -3,10 +3,14 @@
 //! Server functions for table management (waiter panel).
 //! Uses real database via repositories.
 
-use std::str::FromStr;
-
 use dioxus::prelude::*;
 use rust_decimal::Decimal;
+
+#[cfg(not(target_arch = "wasm32"))]
+use std::str::FromStr;
+
+#[cfg(not(target_arch = "wasm32"))]
+use crate::server::functions::auth::validate_auth;
 
 use crate::shared::models::tab::TabStatus;
 use crate::shared::models::table::{
@@ -15,28 +19,32 @@ use crate::shared::models::table::{
 
 /// Get all tables for a unit
 #[server]
-pub async fn get_tables(unit_id: String) -> Result<Vec<TableResponse>, ServerFnError> {
+pub async fn get_tables(
+    access_token: String,
+    unit_id: String,
+) -> Result<Vec<TableResponse>, ServerFnError> {
     use crate::server::{
         db::get_pool,
         models::table::TableFilters,
         repositories::{
             order_repository::OrderRepository, tab_repository, table_repository,
-            table_session_repository,
+            table_session_repository, unit_repository,
         },
     };
     use uuid::Uuid;
+
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
 
     let unit_uuid =
         Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    // Get tables from repository - need tenant_id, but for now we'll query without tenant validation
-    // In production, this should validate the user's tenant
     let filters = TableFilters::default();
 
-    // First, get the unit to find tenant_id
-    let unit = crate::server::repositories::unit_repository::find_by_id_any_tenant(pool, unit_uuid)
+    // Get unit and validate tenant isolation
+    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.tenant_id)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
@@ -117,7 +125,10 @@ pub async fn get_tables(unit_id: String) -> Result<Vec<TableResponse>, ServerFnE
 
 /// Get a single table by ID
 #[server]
-pub async fn get_table(table_id: String) -> Result<TableResponse, ServerFnError> {
+pub async fn get_table(
+    access_token: String,
+    table_id: String,
+) -> Result<TableResponse, ServerFnError> {
     use crate::server::{
         db::get_pool,
         repositories::{
@@ -127,12 +138,15 @@ pub async fn get_table(table_id: String) -> Result<TableResponse, ServerFnError>
     };
     use uuid::Uuid;
 
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
+
     let table_uuid =
         Uuid::parse_str(&table_id).map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    let table = table_repository::find_by_id(pool, table_uuid)
+    let table = table_repository::find_by_id_and_tenant(pool, table_uuid, auth.tenant_id)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar mesa: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Mesa não encontrada"))?;
@@ -201,6 +215,7 @@ pub async fn get_table(table_id: String) -> Result<TableResponse, ServerFnError>
 /// Open a new session on a table
 #[server]
 pub async fn open_table_session(
+    access_token: String,
     table_id: String,
     request: OpenSessionRequest,
 ) -> Result<TableResponse, ServerFnError> {
@@ -211,13 +226,16 @@ pub async fn open_table_session(
     use sha2::{Digest, Sha256};
     use uuid::Uuid;
 
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
+
     let table_uuid =
         Uuid::parse_str(&table_id).map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    // Get table
-    let table = table_repository::find_by_id(pool, table_uuid)
+    // Get table with tenant validation
+    let table = table_repository::find_by_id_and_tenant(pool, table_uuid, auth.tenant_id)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar mesa: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Mesa não encontrada"))?;
@@ -290,7 +308,10 @@ pub async fn open_table_session(
 
 /// Close a session on a table (move to payment)
 #[server]
-pub async fn close_table_session(table_id: String) -> Result<TableResponse, ServerFnError> {
+pub async fn close_table_session(
+    access_token: String,
+    table_id: String,
+) -> Result<TableResponse, ServerFnError> {
     use crate::server::{
         db::get_pool,
         repositories::{
@@ -300,13 +321,16 @@ pub async fn close_table_session(table_id: String) -> Result<TableResponse, Serv
     };
     use uuid::Uuid;
 
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
+
     let table_uuid =
         Uuid::parse_str(&table_id).map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    // Get table
-    let table = table_repository::find_by_id(pool, table_uuid)
+    // Get table with tenant validation
+    let table = table_repository::find_by_id_and_tenant(pool, table_uuid, auth.tenant_id)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar mesa: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Mesa não encontrada"))?;
@@ -372,20 +396,26 @@ pub async fn close_table_session(table_id: String) -> Result<TableResponse, Serv
 
 /// Free a table after payment
 #[server]
-pub async fn free_table(table_id: String) -> Result<TableResponse, ServerFnError> {
+pub async fn free_table(
+    access_token: String,
+    table_id: String,
+) -> Result<TableResponse, ServerFnError> {
     use crate::server::{
         db::get_pool,
         repositories::{table_repository, table_session_repository},
     };
     use uuid::Uuid;
 
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
+
     let table_uuid =
         Uuid::parse_str(&table_id).map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    // Get table
-    let table = table_repository::find_by_id(pool, table_uuid)
+    // Get table with tenant validation
+    let table = table_repository::find_by_id_and_tenant(pool, table_uuid, auth.tenant_id)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar mesa: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Mesa não encontrada"))?;
@@ -427,6 +457,7 @@ pub async fn free_table(table_id: String) -> Result<TableResponse, ServerFnError
 /// Get tab for a table's active session
 #[server]
 pub async fn get_table_tab(
+    access_token: String,
     table_id: String,
 ) -> Result<Option<crate::shared::models::tab::TabResponse>, ServerFnError> {
     use crate::server::{
@@ -439,13 +470,16 @@ pub async fn get_table_tab(
     use crate::shared::models::tab::{TabResponse, TabStatus, TabType};
     use uuid::Uuid;
 
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
+
     let table_uuid =
         Uuid::parse_str(&table_id).map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    // Get table
-    let table = table_repository::find_by_id(pool, table_uuid)
+    // Get table with tenant validation
+    let table = table_repository::find_by_id_and_tenant(pool, table_uuid, auth.tenant_id)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar mesa: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Mesa não encontrada"))?;
@@ -519,8 +553,11 @@ pub async fn get_table_tab(
 
 /// Get tables summary statistics
 #[server]
-pub async fn get_tables_summary(unit_id: String) -> Result<TablesSummary, ServerFnError> {
-    let tables = get_tables(unit_id).await?;
+pub async fn get_tables_summary(
+    access_token: String,
+    unit_id: String,
+) -> Result<TablesSummary, ServerFnError> {
+    let tables = get_tables(access_token, unit_id).await?;
 
     let total = tables.len() as i32;
     let available = tables

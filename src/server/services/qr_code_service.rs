@@ -124,7 +124,7 @@ pub async fn create_qr_code_batch(
     // Validar range
     request
         .validate_range()
-        .map_err(|e| AppError::Validation(e))?;
+        .map_err(AppError::Validation)?;
 
     // Validar tipo
     validate_qr_type(&request.qr_type)?;
@@ -530,8 +530,8 @@ pub async fn unbind_qr_code(
 
     // Verificar se Tab está fechada antes de desvincular
     let tab_id = qr_code.current_tab_id;
-    if let Some(tid) = tab_id {
-        if let Ok(Some(tab)) = TabRepository::find_by_id(pool, tid).await {
+    if let Some(tid) = tab_id
+        && let Ok(Some(tab)) = TabRepository::find_by_id(pool, tid).await {
             // Permitir unbind apenas se tab está closed ou cancelled
             if tab.status != "closed" && tab.status != "cancelled" {
                 return Err(AppError::BadRequest(format!(
@@ -540,7 +540,6 @@ pub async fn unbind_qr_code(
                 )));
             }
         }
-    }
 
     // Desvincular
     let updated_qr = qr_code_repository::unbind_from_tab(pool, qr_code_id, tenant_id).await?;

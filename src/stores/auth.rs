@@ -111,6 +111,16 @@ impl UseAuth {
         self.state().user.clone()
     }
 
+    /// Get access token
+    pub fn token(&self) -> Option<String> {
+        self.state().token.clone()
+    }
+
+    /// Get access token or return error message for server functions
+    pub fn token_or_err(&self) -> Result<String, String> {
+        self.state().token.clone().ok_or_else(|| "Não autenticado".to_string())
+    }
+
     /// Get error message
     pub fn error(&self) -> Option<String> {
         self.state().error.clone()

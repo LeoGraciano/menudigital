@@ -210,15 +210,14 @@ pub async fn get_user_permissions(pool: &PgPool, user_id: Uuid) -> AppResult<Vec
 
     let mut all_permissions: Vec<String> = Vec::new();
     for (perms,) in permissions {
-        if let Some(value) = perms {
-            if let Ok(arr) = serde_json::from_value::<Vec<String>>(value) {
+        if let Some(value) = perms
+            && let Ok(arr) = serde_json::from_value::<Vec<String>>(value) {
                 for perm in arr {
                     if !all_permissions.contains(&perm) {
                         all_permissions.push(perm);
                     }
                 }
             }
-        }
     }
 
     Ok(all_permissions)

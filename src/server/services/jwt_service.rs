@@ -297,9 +297,6 @@ mod tests {
             jwt_secret: "test_secret_key_for_jwt_testing_purposes_only".to_string(),
             jwt_access_expires_in: 900,
             jwt_refresh_expires_in: 604800,
-            storage_path: "./storage".to_string(),
-            host: "localhost".to_string(),
-            port: 8080,
         }
     }
 

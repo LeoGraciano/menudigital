@@ -5,7 +5,7 @@
 #
 # Arquitetura Dioxus Fullstack Unificada
 # Inicia todo o ambiente via Docker (PostgreSQL + App)
-# Imagens sao buildadas e executadas em modo producao.
+# Imagens são buildadas e executadas em modo produção.
 #
 # Uso:
 #   ./scripts/start-prod.sh              # Inicia tudo
@@ -13,6 +13,7 @@
 #   ./scripts/start-prod.sh --clean      # Limpa volumes e reinicia
 #   ./scripts/start-prod.sh --stop       # Para tudo
 #   ./scripts/start-prod.sh --logs       # Mostra logs
+#   ./scripts/start-prod.sh --with-fixtures  # Carrega fixtures (apenas dev/staging)
 #
 
 set -e
@@ -58,24 +59,24 @@ print_error() {
 
 check_docker() {
     if ! command -v docker &> /dev/null; then
-        print_error "Docker nao encontrado. Por favor, instale o Docker."
+        print_error "Docker não encontrado. Por favor, instale o Docker."
         exit 1
     fi
 
     if ! docker info &> /dev/null; then
-        print_error "Docker nao esta rodando. Por favor, inicie o Docker."
+        print_error "Docker não está rodando. Por favor, inicie o Docker."
         exit 1
     fi
 
-    print_success "Docker disponivel"
+    print_success "Docker disponível"
 }
 
 check_env() {
     if [ ! -f ".env" ]; then
-        print_warning "Arquivo .env nao encontrado. Criando com valores padrao..."
+        print_warning "Arquivo .env não encontrado. Criando com valores padrão..."
         cat > .env << 'EOF'
 # Menu Digital - Environment Variables (Production)
-# IMPORTANTE: Altere JWT_SECRET para um valor seguro em producao!
+# IMPORTANTE: Altere JWT_SECRET para um valor seguro em produção!
 
 JWT_SECRET=CHANGE-THIS-TO-A-SECURE-SECRET-IN-PRODUCTION
 JWT_ACCESS_EXPIRES_IN=900
@@ -87,7 +88,7 @@ POSTGRES_PASSWORD=menudigital
 # Logs
 RUST_LOG=info
 EOF
-        print_warning "Edite o arquivo .env antes de usar em producao!"
+        print_warning "Edite o arquivo .env antes de usar em produção!"
     fi
 }
 
@@ -101,7 +102,7 @@ clean_all() {
     print_status "Limpando volumes e imagens..."
     docker compose down -v --remove-orphans 2>/dev/null || true
     docker rmi menudigital-app 2>/dev/null || true
-    print_success "Limpeza concluida"
+    print_success "Limpeza concluída"
 }
 
 wait_for_postgres() {
@@ -115,7 +116,7 @@ wait_for_postgres() {
         retries=$((retries - 1))
         sleep 1
     done
-    print_error "PostgreSQL nao iniciou a tempo"
+    print_error "PostgreSQL não iniciou a tempo"
     exit 1
 }
 
@@ -136,12 +137,13 @@ wait_for_app() {
 load_fixtures() {
     print_status "Carregando fixtures..."
 
-    for fixture in backend/fixtures/*.sql; do
+    # Fixtures estão no diretório raiz do projeto
+    for fixture in fixtures/*.sql; do
         if [ -f "$fixture" ]; then
             filename=$(basename "$fixture")
             echo "  Carregando: $filename"
             docker compose exec -T postgres \
-                psql -U menudigital -d menudigital -q -f "/fixtures/$filename" 2>/dev/null || true
+                psql -U menudigital -d menudigital -q < "$fixture" 2>/dev/null || true
         fi
     done
 
@@ -154,6 +156,8 @@ show_logs() {
 
 start_services() {
     local build_flag=""
+    local with_fixtures="$2"
+
     if [ "$1" == "--build" ]; then
         build_flag="--build"
         print_status "Rebuild das imagens habilitado (isso pode demorar)"
@@ -168,6 +172,11 @@ start_services() {
     print_status "App executando migrations..."
     sleep 5
 
+    # Carregar fixtures se solicitado
+    if [ "$with_fixtures" == "true" ]; then
+        load_fixtures
+    fi
+
     wait_for_app
 
     show_urls
@@ -176,7 +185,7 @@ start_services() {
 show_urls() {
     echo ""
     echo -e "${GREEN}═══════════════════════════════════════════════════════════════${NC}"
-    echo -e "${GREEN}  Ambiente de producao iniciado com sucesso!${NC}"
+    echo -e "${GREEN}  Ambiente de produção iniciado com sucesso!${NC}"
     echo -e "${GREEN}═══════════════════════════════════════════════════════════════${NC}"
     echo ""
     echo -e "  ${CYAN}App:${NC}       http://localhost:3000"
@@ -184,7 +193,7 @@ show_urls() {
     echo ""
     echo -e "  ${YELLOW}Arquitetura:${NC} Dioxus Fullstack (Server Functions)"
     echo ""
-    echo -e "  ${YELLOW}Comandos uteis:${NC}"
+    echo -e "  ${YELLOW}Comandos úteis:${NC}"
     echo -e "    ./scripts/start-prod.sh --logs    # Ver logs"
     echo -e "    ./scripts/start-prod.sh --stop    # Parar tudo"
     echo -e "    docker compose ps                 # Status dos containers"
@@ -196,32 +205,53 @@ print_header
 check_docker
 check_env
 
-case "${1:-}" in
+# Parse arguments
+WITH_FIXTURES="false"
+ACTION=""
+
+for arg in "$@"; do
+    case "$arg" in
+        --with-fixtures)
+            WITH_FIXTURES="true"
+            ;;
+        --stop|--clean|--build|--logs|--help|-h)
+            ACTION="$arg"
+            ;;
+        *)
+            if [ -z "$ACTION" ]; then
+                ACTION="$arg"
+            fi
+            ;;
+    esac
+done
+
+case "${ACTION:-}" in
     --stop)
         stop_containers
         ;;
     --clean)
         clean_all
-        start_services --build
+        start_services --build "$WITH_FIXTURES"
         ;;
     --build)
-        start_services --build
+        start_services --build "$WITH_FIXTURES"
         ;;
     --logs)
         show_logs
         ;;
     --help|-h)
-        echo "Uso: $0 [opcao]"
+        echo "Uso: $0 [opção]"
         echo ""
-        echo "Opcoes:"
-        echo "  (nenhuma)    Inicia o ambiente de producao"
-        echo "  --build      Rebuild das imagens Docker"
-        echo "  --clean      Limpa volumes e reinicia do zero"
-        echo "  --stop       Para todos os containers"
-        echo "  --logs       Mostra logs em tempo real"
-        echo "  --help       Mostra esta ajuda"
+        echo "Opções:"
+        echo "  (nenhuma)        Inicia o ambiente de produção"
+        echo "  --build          Rebuild das imagens Docker"
+        echo "  --clean          Limpa volumes e reinicia do zero"
+        echo "  --stop           Para todos os containers"
+        echo "  --logs           Mostra logs em tempo real"
+        echo "  --with-fixtures  Carrega fixtures (apenas dev/staging)"
+        echo "  --help           Mostra esta ajuda"
         ;;
     *)
-        start_services
+        start_services "" "$WITH_FIXTURES"
         ;;
 esac

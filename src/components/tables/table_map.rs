@@ -59,7 +59,7 @@ pub fn TableMap(props: TableMapProps) -> Element {
                         key: "{table.id}",
                         table: table.clone(),
                         compact: props.compact_view,
-                        on_click: props.on_table_click.clone(),
+                        on_click: props.on_table_click,
                     }
                 }
             }
@@ -204,7 +204,7 @@ pub fn TableFilter(props: TableFilterProps) -> Element {
                         "px-4 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200"
                     },
                     onclick: {
-                        let on_change = props.on_filter_change.clone();
+                        let on_change = props.on_filter_change;
                         move |_| on_change.call(status)
                     },
                     "{label}"
@@ -233,7 +233,7 @@ pub fn ViewToggle(props: ViewToggleProps) -> Element {
                     "p-2 rounded-md text-gray-500 hover:text-gray-700"
                 },
                 onclick: {
-                    let on_toggle = props.on_toggle.clone();
+                    let on_toggle = props.on_toggle;
                     move |_| on_toggle.call(true)
                 },
                 svg {
@@ -258,7 +258,7 @@ pub fn ViewToggle(props: ViewToggleProps) -> Element {
                     "p-2 rounded-md text-gray-500 hover:text-gray-700"
                 },
                 onclick: {
-                    let on_toggle = props.on_toggle.clone();
+                    let on_toggle = props.on_toggle;
                     move |_| on_toggle.call(false)
                 },
                 svg {

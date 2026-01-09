@@ -107,9 +107,9 @@ pub async fn update_area(
         .ok_or_else(|| AppError::NotFound("Área não encontrada".to_string()))?;
 
     // Se está mudando o nome, verificar duplicidade
-    if let Some(ref new_name) = request.name_pt {
-        if new_name != &existing.name_pt {
-            if area_repository::name_exists_in_unit(pool, existing.unit_id, new_name, Some(id))
+    if let Some(ref new_name) = request.name_pt
+        && new_name != &existing.name_pt
+            && area_repository::name_exists_in_unit(pool, existing.unit_id, new_name, Some(id))
                 .await?
             {
                 return Err(AppError::Conflict(format!(
@@ -117,8 +117,6 @@ pub async fn update_area(
                     new_name
                 )));
             }
-        }
-    }
 
     let area = area_repository::update(
         pool,

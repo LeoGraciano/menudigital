@@ -1,9 +1,15 @@
 //! KDS Pages
 //!
 //! Kitchen Display System panels for kitchen and expedition.
+//!
+//! Access Control:
+//! - TenantAdmin, TenantStaff, Manager: Full access
+//! - Employee with "kitchen" or "bar" persona: Full access
+//! - Other employees: No access (redirected to dashboard)
 
 use dioxus::prelude::*;
 
+use crate::hooks::use_auth_guard_with_personas;
 use crate::server::functions::orders::{get_active_orders, update_order_status};
 use crate::shared::models::order::{OrderItemResponse, OrderResponse, OrderStatus};
 use crate::stores::{OrdersProvider, use_auth, use_orders};
@@ -15,6 +21,9 @@ use crate::stores::{OrdersProvider, use_auth, use_orders};
 /// KDS Kitchen Panel - Shows orders for kitchen staff
 #[component]
 pub fn KdsPanel() -> Element {
+    // Require kitchen or bar persona, or admin/manager role
+    use_auth_guard_with_personas(&["kitchen", "bar"]);
+
     rsx! {
         OrdersProvider {
             KdsPanelInner {}
@@ -27,18 +36,20 @@ fn KdsPanelInner() -> Element {
     let auth = use_auth();
     let mut orders_store = use_orders();
 
-    // Get unit_id from auth context
+    // Get unit_id and token from auth context
     let unit_id = auth.user().and_then(|u| u.unit_id.clone());
+    let token = auth.token();
 
     // Fetch orders on mount and set up polling
     let mut orders_resource = use_resource(move || {
         let unit = unit_id.clone();
+        let tkn = token.clone();
         async move {
-            if let Some(uid) = unit {
-                get_active_orders(uid).await
+            if let (Some(uid), Some(t)) = (unit, tkn) {
+                get_active_orders(t, uid).await
             } else {
                 Err(dioxus::prelude::ServerFnError::new(
-                    "Unidade nao encontrada",
+                    "Unidade nao encontrada ou nao autenticado",
                 ))
             }
         }
@@ -122,6 +133,7 @@ fn KdsPanelInner() -> Element {
 
 #[component]
 fn KdsOrderCard(order: OrderResponse, on_refresh: EventHandler<()>) -> Element {
+    let auth = use_auth();
     let mut is_updating = use_signal(|| false);
     let order_id = order.id.clone();
     let current_status = order.status;
@@ -133,12 +145,17 @@ fn KdsOrderCard(order: OrderResponse, on_refresh: EventHandler<()>) -> Element {
     // Handle status update
     let handle_action = move |new_status: OrderStatus| {
         let oid = order_id.clone();
-        let refresh = on_refresh.clone();
+        let refresh = on_refresh;
+        let token = auth.token();
         spawn(async move {
+            let Some(tkn) = token else {
+                tracing::error!("Não autenticado");
+                return;
+            };
             is_updating.set(true);
             let request =
                 crate::shared::models::order::UpdateOrderStatusRequest { status: new_status };
-            match update_order_status(oid, request).await {
+            match update_order_status(tkn, oid, request).await {
                 Ok(_) => {
                     refresh.call(());
                 }
@@ -281,6 +298,9 @@ fn KdsOrderItem(item: OrderItemResponse) -> Element {
 /// KDS Expedition Panel - Shows ready orders for delivery
 #[component]
 pub fn KdsExpedition() -> Element {
+    // Require expeditor, kitchen, or bar persona, or admin/manager role
+    use_auth_guard_with_personas(&["expeditor", "kitchen", "bar"]);
+
     rsx! {
         OrdersProvider {
             KdsExpeditionInner {}
@@ -294,15 +314,17 @@ fn KdsExpeditionInner() -> Element {
     let mut orders_store = use_orders();
 
     let unit_id = auth.user().and_then(|u| u.unit_id.clone());
+    let token = auth.token();
 
     let mut orders_resource = use_resource(move || {
         let unit = unit_id.clone();
+        let tkn = token.clone();
         async move {
-            if let Some(uid) = unit {
-                get_active_orders(uid).await
+            if let (Some(uid), Some(t)) = (unit, tkn) {
+                get_active_orders(t, uid).await
             } else {
                 Err(dioxus::prelude::ServerFnError::new(
-                    "Unidade nao encontrada",
+                    "Unidade nao encontrada ou nao autenticado",
                 ))
             }
         }
@@ -367,18 +389,24 @@ fn KdsExpeditionInner() -> Element {
 
 #[component]
 fn ExpeditionCard(order: OrderResponse, on_refresh: EventHandler<()>) -> Element {
+    let auth = use_auth();
     let mut is_updating = use_signal(|| false);
     let order_id = order.id.clone();
 
     let handle_delivered = move |_| {
         let oid = order_id.clone();
-        let refresh = on_refresh.clone();
+        let refresh = on_refresh;
+        let token = auth.token();
         spawn(async move {
+            let Some(tkn) = token else {
+                tracing::error!("Não autenticado");
+                return;
+            };
             is_updating.set(true);
             let request = crate::shared::models::order::UpdateOrderStatusRequest {
                 status: OrderStatus::Delivered,
             };
-            match update_order_status(oid, request).await {
+            match update_order_status(tkn, oid, request).await {
                 Ok(_) => refresh.call(()),
                 Err(e) => tracing::error!("Erro ao marcar entregue: {}", e),
             }

@@ -24,11 +24,10 @@ pub async fn create_tenant(
     }
 
     // Check if CNPJ already exists (if provided)
-    if let Some(cnpj_value) = cnpj {
-        if tenant_repository::cnpj_exists(pool, cnpj_value, None).await? {
+    if let Some(cnpj_value) = cnpj
+        && tenant_repository::cnpj_exists(pool, cnpj_value, None).await? {
             return Err(AppError::Conflict("CNPJ already registered".to_string()));
         }
-    }
 
     // Create default settings for the tenant
     let default_settings = TenantSettings::default();
@@ -88,11 +87,10 @@ pub async fn update_tenant(
         .ok_or_else(|| AppError::NotFound("Tenant not found".to_string()))?;
 
     // Check if CNPJ already exists (if provided)
-    if let Some(cnpj_value) = cnpj {
-        if tenant_repository::cnpj_exists(pool, cnpj_value, Some(id)).await? {
+    if let Some(cnpj_value) = cnpj
+        && tenant_repository::cnpj_exists(pool, cnpj_value, Some(id)).await? {
             return Err(AppError::Conflict("CNPJ already registered".to_string()));
         }
-    }
 
     let tenant = tenant_repository::update(
         pool,

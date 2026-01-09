@@ -56,7 +56,9 @@ impl std::str::FromStr for OrderItemStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(type_name = "varchar", rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum ItemDestination {
+    #[default]
     Kitchen,
     Bar,
 }
@@ -82,11 +84,6 @@ impl std::str::FromStr for ItemDestination {
     }
 }
 
-impl Default for ItemDestination {
-    fn default() -> Self {
-        ItemDestination::Kitchen
-    }
-}
 
 // ============================================================================
 // Entities

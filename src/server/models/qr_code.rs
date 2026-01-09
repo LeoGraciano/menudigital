@@ -64,8 +64,10 @@ impl QrCodeType {
 /// Status do QR Code
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[derive(Default)]
 pub enum QrCodeStatus {
     /// Cadastrado mas nao ativado
+    #[default]
     Inactive,
     /// Ativado, pronto para vincular
     Ready,
@@ -124,11 +126,6 @@ impl QrCodeStatus {
     }
 }
 
-impl Default for QrCodeStatus {
-    fn default() -> Self {
-        QrCodeStatus::Inactive
-    }
-}
 
 /// Acao do log de uso
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

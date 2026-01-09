@@ -4,60 +4,58 @@
 # =============================================================================
 
 services:
-    postgres:
-        image: postgres:18-alpine
-        container_name: menudigital-postgres-test
-        environment:
-            POSTGRES_USER: menudigital_test
-            POSTGRES_PASSWORD: menudigital_test
-            POSTGRES_DB: menudigital_test
-            POSTGRES_INITDB_ARGS: "--encoding=UTF8"
-        ports:
-            - "5433:5432"
-        healthcheck:
-            test:
-                [
-                    "CMD-SHELL",
-                    "pg_isready -U menudigital_test -d menudigital_test",
-                ]
-            interval: 5s
-            timeout: 5s
-            retries: 5
-        tmpfs:
-            - /var/lib/postgresql/data
+  postgres:
+    image: postgres:18-alpine
+    container_name: menudigital-postgres-test
+    environment:
+      POSTGRES_USER: menudigital_test
+      POSTGRES_PASSWORD: menudigital_test
+      POSTGRES_DB: menudigital_test
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U menudigital_test -d menudigital_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    tmpfs:
+      - /var/lib/postgresql/data
 
-    migrations:
-        build:
-            context: .
-            dockerfile: Dockerfile
-            target: migrations
-        container_name: menudigital-migrations-test
-        environment:
-            DATABASE_URL: postgres://menudigital_test:menudigital_test@postgres:5432/menudigital_test
-        depends_on:
-            postgres:
-                condition: service_healthy
+  migrations:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: migrations
+    container_name: menudigital-migrations-test
+    environment:
+      DATABASE_URL: postgres://menudigital_test:menudigital_test@postgres:5432/menudigital_test
+    volumes:
+      - ./migrations:/app/migrations:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
 
-    test:
-        build:
-            context: .
-            dockerfile: Dockerfile
-            target: test
-        container_name: menudigital-test
-        environment:
-            DATABASE_URL: postgres://menudigital_test:menudigital_test@postgres:5432/menudigital_test
-            RUST_LOG: debug
-            RUST_BACKTRACE: 1
-        volumes:
-            - ./fixtures:/app/fixtures:ro
-            - ./src:/app/src:ro
-            - ./migrations:/app/migrations:ro
-            - test_target:/app/target
-            - cargo_cache:/usr/local/cargo/registry
-        depends_on:
-            migrations:
-                condition: service_completed_successfully
+  test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: test
+    container_name: menudigital-test
+    environment:
+      DATABASE_URL: postgres://menudigital_test:menudigital_test@postgres:5432/menudigital_test
+      RUST_LOG: debug
+      RUST_BACKTRACE: 1
+    volumes:
+      - ./fixtures:/app/fixtures:ro
+      - ./src:/app/src:ro
+      - ./migrations:/app/migrations:ro
+      - test_target:/app/target
+      - cargo_cache:/usr/local/cargo/registry
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
 
 volumes:
-    test_target:
-    cargo_cache:
+  test_target:
+  cargo_cache:

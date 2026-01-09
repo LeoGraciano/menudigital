@@ -3,6 +3,11 @@
 //! Server-side session handling types and helpers.
 //! NOTE: Currently disabled while we evaluate Dioxus 0.7 session integration options.
 //! The auth module falls back to JWT-based authentication.
+//!
+//! This module is prepared for when server-side sessions are implemented.
+//! Currently all authentication is handled via JWT tokens.
+
+#![allow(dead_code)]
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;

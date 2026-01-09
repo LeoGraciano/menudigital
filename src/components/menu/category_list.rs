@@ -39,7 +39,7 @@ pub fn CategoryList(props: CategoryListProps) -> Element {
                     CategoryPill {
                         category: category.clone(),
                         is_selected: props.selected_id.as_ref() == Some(&category.id),
-                        on_click: props.on_select.clone()
+                        on_click: props.on_select
                     }
                 }
             }

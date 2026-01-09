@@ -84,13 +84,12 @@ pub async fn update_tag(
     let _existing = get_tag(pool, id, tenant_id).await?;
 
     // Validate display name if being updated
-    if let Some(ref name) = payload.display_name_pt {
-        if name.trim().is_empty() {
+    if let Some(ref name) = payload.display_name_pt
+        && name.trim().is_empty() {
             return Err(AppError::Validation(
                 "Tag display name (Portuguese) cannot be empty".to_string(),
             ));
         }
-    }
 
     tag_repository::update(
         pool,

@@ -117,8 +117,8 @@ impl TabRepository {
         tenant_id: Uuid,
         filter: &TabFilter,
     ) -> Result<Vec<Tab>, sqlx::Error> {
-        let limit = filter.limit.unwrap_or(50) as i64;
-        let offset = filter.offset.unwrap_or(0) as i64;
+        let limit = filter.limit.unwrap_or(50);
+        let offset = filter.offset.unwrap_or(0);
 
         // Build query dynamically with proper parameter counting
         let mut conditions = vec!["unit_id = $1".to_string(), "tenant_id = $2".to_string()];

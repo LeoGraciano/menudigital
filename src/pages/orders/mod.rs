@@ -1,8 +1,16 @@
 //! Orders Pages
 //!
 //! Waiter panel for order management.
+//!
+//! Access Control:
+//! - TenantAdmin, TenantStaff, Manager: Full access
+//! - Employee with "waiter" persona: Full access
+//! - Other employees: No access (redirected to dashboard)
 
+use crate::components::ui::use_toast;
+use crate::hooks::use_auth_guard_with_persona;
 use crate::shared::models::order::OrderStatus;
+use crate::stores::use_auth;
 use dioxus::prelude::*;
 
 use crate::components::orders::OrderCard;
@@ -13,37 +21,64 @@ use crate::server::functions::orders::{
 
 #[component]
 pub fn Orders() -> Element {
+    // Require waiter persona or admin/manager role
+    use_auth_guard_with_persona("waiter");
+
+    let auth = use_auth();
+    let mut toast = use_toast();
+
     // State
     let mut status_filter = use_signal(|| None::<OrderStatus>);
 
-    // Fetch orders - using unit-1 as mock unit ID
-    // TODO: Get actual unit_id from auth context
-    let unit_id = "unit-1".to_string();
-    let unit_id_clone = unit_id.clone();
+    // Get unit_id and token from auth context
+    let unit_id = auth.user().and_then(|u| u.unit_id.clone());
+    let token = auth.token();
 
     let mut orders_future = use_resource(move || {
         let unit = unit_id.clone();
-        async move { get_active_orders(unit).await }
+        let tkn = token.clone();
+        async move {
+            if let (Some(u), Some(t)) = (unit, tkn) {
+                get_active_orders(t, u).await
+            } else {
+                Err(dioxus::prelude::ServerFnError::new("Não autenticado"))
+            }
+        }
     });
 
+    let unit_id2 = auth.user().and_then(|u| u.unit_id.clone());
+    let token2 = auth.token();
+
     let mut summary_future = use_resource(move || {
-        let unit = unit_id_clone.clone();
-        async move { get_orders_summary(unit).await }
+        let unit = unit_id2.clone();
+        let tkn = token2.clone();
+        async move {
+            if let (Some(u), Some(t)) = (unit, tkn) {
+                get_orders_summary(t, u).await
+            } else {
+                Err(dioxus::prelude::ServerFnError::new("Não autenticado"))
+            }
+        }
     });
 
     // Handle deliver order
     let handle_deliver = move |order_id: String| {
+        let token = auth.token();
         spawn(async move {
+            let Some(tkn) = token else {
+                tracing::error!("Não autenticado");
+                return;
+            };
             let request = crate::shared::models::order::UpdateOrderStatusRequest {
                 status: OrderStatus::Delivered,
             };
-            match update_order_status(order_id, request).await {
+            match update_order_status(tkn, order_id, request).await {
                 Ok(_) => {
                     // Refresh orders
                     // Note: In a real app, we'd use WebSocket for real-time updates
                 }
                 Err(e) => {
-                    // TODO: Show error toast
+                    toast.error(format!("Erro ao atualizar pedido: {}", e));
                     tracing::error!("Failed to update order: {}", e);
                 }
             }
@@ -256,7 +291,7 @@ fn StatusFilterTabs(props: StatusFilterTabsProps) -> Element {
                         "px-4 py-2 rounded-lg text-sm font-medium bg-white text-gray-700 hover:bg-gray-50 border border-gray-200 whitespace-nowrap"
                     },
                     onclick: {
-                        let on_change = props.on_change.clone();
+                        let on_change = props.on_change;
                         move |_| on_change.call(status)
                     },
                     "{label}"
@@ -342,6 +377,11 @@ fn EmptyOrders(props: EmptyOrdersProps) -> Element {
 /// New Order page - for creating orders from a tab
 #[component]
 pub fn NewOrder(tab_id: String) -> Element {
+    // Require waiter persona or admin/manager role
+    use_auth_guard_with_persona("waiter");
+
+    let auth = use_auth();
+
     let tab_id_display = tab_id.clone();
     let tab_id_for_future = tab_id.clone();
 
@@ -354,9 +394,17 @@ pub fn NewOrder(tab_id: String) -> Element {
     });
 
     // Fetch tab info
+    let token = auth.token();
     let tab_future = use_resource(move || {
         let id = tab_id_for_future.clone();
-        async move { crate::server::functions::orders::get_tab_orders(id).await }
+        let tkn = token.clone();
+        async move {
+            if let Some(t) = tkn {
+                crate::server::functions::orders::get_tab_orders(t, id).await
+            } else {
+                Err(dioxus::prelude::ServerFnError::new("Não autenticado"))
+            }
+        }
     });
 
     let navigator = use_navigator();

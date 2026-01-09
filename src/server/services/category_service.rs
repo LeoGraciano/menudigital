@@ -181,13 +181,12 @@ pub async fn update_category(
     }
 
     // Validate name is not empty if being updated
-    if let Some(ref name) = payload.name_pt {
-        if name.trim().is_empty() {
+    if let Some(ref name) = payload.name_pt
+        && name.trim().is_empty() {
             return Err(AppError::Validation(
                 "Category name (Portuguese) cannot be empty".to_string(),
             ));
         }
-    }
 
     // Extract tags before updating
     let tag_inputs = payload.tags.clone();
@@ -247,22 +246,20 @@ pub async fn delete_category(
     let _existing = get_category(pool, id, tenant_id).await?;
 
     // Check if has menu items
-    if category_repository::has_menu_items(pool, id).await? {
-        if !force {
+    if category_repository::has_menu_items(pool, id).await?
+        && !force {
             return Err(AppError::Conflict(
                 "Category has menu items. Use force=true to delete anyway.".to_string(),
             ));
         }
-    }
 
     // Check if has subcategories
-    if category_repository::has_subcategories(pool, id).await? {
-        if !force {
+    if category_repository::has_subcategories(pool, id).await?
+        && !force {
             return Err(AppError::Conflict(
                 "Category has subcategories. Use force=true to delete anyway.".to_string(),
             ));
         }
-    }
 
     category_repository::delete(pool, id, tenant_id).await
 }

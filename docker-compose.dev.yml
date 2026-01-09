@@ -47,7 +47,7 @@ services:
       - "8080:8080"
     environment:
       DATABASE_URL: postgres://menudigital:menudigital@postgres:5432/menudigital
-      JWT_SECRET: dev-secret-change-in-production
+      JWT_SECRET: dev-secret-key-change-in-production-32bytes
       JWT_ACCESS_EXPIRES_IN: 900
       JWT_REFRESH_EXPIRES_IN: 604800
       HOST: 0.0.0.0

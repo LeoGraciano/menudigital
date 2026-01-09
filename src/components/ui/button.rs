@@ -4,7 +4,8 @@
 
 use dioxus::prelude::*;
 
-/// Button variants
+/// Button variants for styling buttons with different purposes.
+/// Part of the design system - all variants should be available.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum ButtonVariant {
     #[default]
@@ -25,7 +26,8 @@ impl ButtonVariant {
     }
 }
 
-/// Button sizes
+/// Button sizes for different contexts.
+/// Part of the design system - all sizes should be available.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum ButtonSize {
     Small,

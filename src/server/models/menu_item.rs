@@ -23,7 +23,9 @@ use crate::server::models::tag::{TagInput, TagResponse};
 /// Destino de preparo do item
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum ItemDestination {
+    #[default]
     Kitchen,
     Bar,
     Both,
@@ -48,11 +50,6 @@ impl ItemDestination {
     }
 }
 
-impl Default for ItemDestination {
-    fn default() -> Self {
-        ItemDestination::Kitchen
-    }
-}
 
 /// Menu Item entity - representa um item do cardápio
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]

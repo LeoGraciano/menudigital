@@ -18,7 +18,7 @@ pub fn PublicMenu(tenant_slug: String) -> Element {
     // State
     let mut selected_category = use_signal(|| Option::<String>::None);
     let mut search_open = use_signal(|| false);
-    let mut search_query = use_signal(|| String::new());
+    let mut search_query = use_signal(String::new);
 
     // Fetch tenant info
     let tenant_slug_clone = tenant_slug.clone();

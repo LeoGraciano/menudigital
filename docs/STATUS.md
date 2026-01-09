@@ -1,6 +1,6 @@
 # Status do Projeto - Menu Digital
 
-**Atualizado em:** 07/01/2026
+**Atualizado em:** 08/01/2026
 
 ---
 
@@ -81,7 +81,7 @@
 | **models** | 17 | DTOs e entidades de dominio | ✅ COMPLETO |
 | **repositories** | 16 | Data Access Layer (sqlx) | ✅ COMPLETO |
 | **services** | 16 | Business Logic Layer | ✅ COMPLETO |
-| **functions** | 5 | Server Functions (auth, menu, tables, orders, kds) | ✅ COMPLETO |
+| **functions** | 7 | Server Functions (auth, menu, tables, orders, kds, cashier, admin) | ✅ COMPLETO |
 | **session** | 1 | Session types e helpers | ✅ COMPLETO |
 | **db.rs** | 1 | Pool de conexoes PostgreSQL | ✅ COMPLETO |
 | **error.rs** | 1 | Tratamento de erros (AppError) | ✅ COMPLETO |
@@ -94,6 +94,8 @@
 - `tables.rs`: GetTables, GetTable, OpenTableSession, CloseTableSession, FreeTable, GetTableTab, GetTablesSummary
 - `orders.rs`: GetTabOrders, GetActiveOrders, GetOrder, CreateOrder, UpdateOrderStatus, GetTabOrdersSummary, GetOrdersSummary
 - `kds.rs`: SubscribeKds, GetKdsOrders, KdsStartPrep, KdsMarkReady, KdsMarkDelivered, KdsBackToPrep, KdsMarkItemReady
+- `cashier.rs`: GetCashierTabs, ConfirmExternalPayment, ReopenTab, RequestPayment
+- `admin.rs`: GetAdminCategories, CreateCategory, UpdateCategory, DeleteCategory, ToggleCategoryStatus, GetAdminMenuItems, CreateMenuItem, UpdateMenuItem, DeleteMenuItem, ToggleMenuItemAvailability, ToggleMenuItemFeatured, GetAdminUsers, GetAdminPersonas, CreateUser, UpdateUser, ToggleUserStatus, ResetUserPassword, DeleteUser
 
 ### Services (`services/`) - 16 arquivos
 - auth_service, jwt_service, order_service, tab_service
@@ -149,7 +151,8 @@
 - [x] Pagina KDS criada
 - [x] Eventos: OrderNew, OrderStatusChanged, ItemStatusChanged
 
-### Fase 8: Caixa - MODO CONFERÊNCIA COMPLETO ✅
+### Fase 8: Caixa - COMPLETO ✅
+**Modo Conferência (Fase 1):**
 - [x] Pagina Cashier refatorada
 - [x] Server Functions: get_cashier_tabs, confirm_external_payment, reopen_tab, request_payment
 - [x] Lista de comandas com filtros (aguardando, abertas, pagas)
@@ -157,12 +160,37 @@
 - [x] Seleção opcional de forma de pagamento (estatísticas)
 - [x] Reabrir comanda (até 30 min)
 - [x] Fechamento automático de sessão/mesa
-- [ ] Modo Completo (processamento interno de pagamentos) - Fase 2
 
-### Fase 9: Admin - PARCIAL
+**Modo Completo (Fase 2):**
+- [x] Server Functions: process_payment, update_tab_fees, get_tab_payments, cancel_payment, close_tab_unpaid
+- [x] Múltiplas formas de pagamento (PIX, Crédito, Débito, Dinheiro, Voucher, Cortesia)
+- [x] Suporte a parcelamento (1-12x)
+- [x] Cálculo automático de troco
+- [x] Pagamentos parciais (split payment)
+- [x] Ajuste de taxa de serviço e descontos
+- [x] Cancelamento de pagamentos
+- [x] Fechamento sem pagamento (cortesia)
+
+**Segurança (Fase 4):**
+- [x] Transações atômicas (BEGIN...COMMIT)
+- [x] Locks pessimistas (SELECT FOR UPDATE)
+- [x] Validações de negócio (parcelas, troco, limites)
+- [x] Arredondamento banker's rounding
+- [x] Logging de auditoria
+- [x] Fixture 014_payments.sql com cenários de teste
+- [x] Documentação cashier-architecture.md
+
+### Fase 9: Admin - COMPLETO ✅
 - [x] Pagina Admin criada
-- [ ] CRUD menu items
-- [ ] CRUD categorias
+- [x] Server Functions: CRUD categorias (get, create, update, delete, toggle)
+- [x] Server Functions: CRUD menu items (get, create, update, delete, toggle availability/featured)
+- [x] Server Functions: CRUD usuários (get, create, update, delete, toggle status, reset password)
+- [x] Server Functions: get_admin_personas (para seleção de funções)
+- [x] Página AdminCategories funcional (listagem, modal create/edit, toggle status, delete)
+- [x] Página AdminMenu funcional (grid, filtros por categoria, modal create/edit, toggles, delete)
+- [x] Página AdminUsers funcional (listagem, modal create/edit, toggle status, reset password, delete)
+- [x] AdminSettings placeholder
+- [ ] Configurações da unidade (futuro)
 
 ### Fase 10: Mobile - PENDENTE
 - [ ] Build Android/iOS
@@ -180,6 +208,44 @@
 | Isolamento multi-tenant | ✅ |
 | SQL Injection Prevention | ✅ |
 | Panics removidos (.expect/.unwrap) | ✅ |
+| **Proteção por Role nas páginas** | ✅ |
+| **Proteção por Persona nas páginas** | ✅ |
+| **validate_auth em todas Server Functions** | ✅ |
+
+### Validação de Autenticação em Server Functions (09/01/2026)
+
+Todas as server functions que requerem autenticação agora usam `validate_auth()`:
+
+| Arquivo | Funções | Validadas | Notas |
+|---------|---------|-----------|-------|
+| `orders.rs` | 7 | 7 | 1 delega para outra |
+| `tables.rs` | 7 | 7 | 1 delega para outra |
+| `kds.rs` | 7 | 7 | Todas diretas |
+| `admin.rs` | 20 | 20 | Todas diretas |
+| `cashier.rs` | 11 | 11 | Todas diretas |
+| `menu.rs` | 5 | 0 | Públicas (cardápio) |
+
+**Padrão aplicado:**
+1. Primeiro parâmetro: `access_token: String`
+2. Validação: `let auth = validate_auth(&access_token).await?;`
+3. Queries SQL: `WHERE ... AND tenant_id = $X` usando `auth.tenant_id`
+4. Erro: "não encontrado ou acesso negado" quando registro não pertence ao tenant
+
+### Guards de Acesso por Página
+
+| Página | Guard | Quem pode acessar |
+|--------|-------|-------------------|
+| AdminCategories | `with_role("manager")` | Manager+ |
+| AdminMenu | `with_role("manager")` | Manager+ |
+| AdminUsers | `with_role("tenant_admin")` | TenantAdmin+ |
+| AdminSettings | `with_role("tenant_admin")` | TenantAdmin+ |
+| Cashier | `with_persona("cashier")` | Persona cashier, Manager+, Admin |
+| KdsPanel | `with_personas(["kitchen", "bar"])` | Personas kitchen/bar, Manager+, Admin |
+| KdsExpedition | `with_personas(["expeditor", "kitchen", "bar"])` | Personas expeditor/kitchen/bar, Manager+, Admin |
+| Tables | `with_personas(["waiter", "reception"])` | Personas waiter/reception, Manager+, Admin |
+| Orders | `with_persona("waiter")` | Persona waiter, Manager+, Admin |
+| NewOrder | `with_persona("waiter")` | Persona waiter, Manager+, Admin |
+| Dashboard | Nenhum adicional | Todos autenticados |
 
 ---
 
@@ -187,14 +253,31 @@
 
 | Categoria | Quantidade | Status |
 |-----------|------------|--------|
-| **Total de Testes** | 146 | ✅ PASSANDO |
-| Shared Models | 47 | ✅ OK |
+| **Total de Testes** | 195 | ✅ PASSANDO |
+| Shared Models (order, user, tab, table, cashier) | 77 | ✅ OK |
+| Cashier Functions | 22 | ✅ OK |
 | JWT Service | 23 | ✅ OK |
-| Auth Service | 10 | ✅ OK |
-| Permissions | 37 | ✅ OK |
+| Auth Service (password hashing) | 10 | ✅ OK |
+| Permissions/RBAC | 28 | ✅ OK |
 | Idempotency | 11 | ✅ OK |
-| Config | 10 | ✅ OK |
-| Outros | 8 | ✅ OK |
+| Config | 11 | ✅ OK |
+| Session | 3 | ✅ OK |
+| Payment Models | 3 | ✅ OK |
+| Persona Access (integração) | 9 | ✅ OK |
+
+### Cobertura de Testes
+
+| Área | Cobertura | Observação |
+|------|-----------|------------|
+| Models/Enums (shared) | ✅ Alta | Parsing, serialization, validações |
+| JWT/Auth Services | ✅ Alta | Tokens, hashing, claims |
+| Permissions/RBAC | ✅ Alta | Hierarquia de roles, permissões |
+| Configuration | ✅ Alta | Env vars, validações |
+| Cashier Functions | ✅ Alta | Validações, cálculos, roles |
+| Persona Access | ✅ Alta | Testes de integração |
+| **Repositories** | ❌ Nenhuma | Requer banco de dados |
+| **Services (business)** | ❌ Nenhuma | Requer mocks/integração |
+| **Components UI** | ❌ Nenhuma | Dioxus components |
 
 ---
 
@@ -230,7 +313,22 @@ dx build --release --platform fullstack
 
 ## Proximos Passos
 
-1. **Caixa Modo Completo**: Processamento interno de pagamentos (Fase 2)
-2. **Admin**: CRUDs de menu, categorias, usuarios
-3. **Mobile**: Builds Android/iOS
-4. **Relatórios**: Dashboard com métricas de vendas
+### Prioridade Alta
+1. **Admin Configurações**: Configurações da unidade (modo caixa, taxas de serviço, horários)
+2. **PaymentModal UI**: Interface para processamento de pagamentos (Modo Completo)
+   - Modal de seleção de forma de pagamento
+   - Input de valor recebido para dinheiro
+   - Seleção de parcelas para crédito
+   - Visualização de troco
+
+### Prioridade Média
+3. **Split de Conta**: Divisão de comanda por pessoas ou itens
+4. **Relatórios/Dashboard**: Métricas de vendas, pedidos por período, itens populares
+5. **Testes de Integração**: Server Functions com banco de dados de teste
+6. **Melhorias UX**: Toasts de feedback, confirmações de ações destrutivas
+
+### Prioridade Baixa (Futuro)
+7. **Mobile**: Builds Android/iOS com Dioxus Mobile
+8. **Integração Fiscal**: NFC-e para Brasil
+9. **Integração Pagamentos**: Gateway (PIX, cartões)
+10. **QR Code Self-Service**: Cliente faz pedido pelo celular

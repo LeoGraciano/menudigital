@@ -3,9 +3,39 @@
 //! Displays an order with its items and actions.
 
 use crate::shared::models::order::{OrderDestination, OrderResponse, OrderStatus};
+use chrono::{DateTime, Utc};
 use dioxus::prelude::*;
 
 use super::{OrderItemRow, OrderStatusBadge};
+
+/// Format elapsed time from an ISO timestamp to a human-readable string
+fn format_elapsed_time(created_at: &str) -> String {
+    let Ok(start_time) = DateTime::parse_from_rfc3339(created_at) else {
+        return "—".to_string();
+    };
+
+    let now = Utc::now();
+    let elapsed = now.signed_duration_since(start_time.with_timezone(&Utc));
+
+    let minutes = elapsed.num_minutes();
+    if minutes < 0 {
+        return "—".to_string();
+    }
+
+    if minutes < 1 {
+        "agora".to_string()
+    } else if minutes < 60 {
+        format!("há {}min", minutes)
+    } else {
+        let hours = minutes / 60;
+        let mins = minutes % 60;
+        if mins == 0 {
+            format!("há {}h", hours)
+        } else {
+            format!("há {}h {}min", hours, mins)
+        }
+    }
+}
 
 #[derive(Props, Clone, PartialEq)]
 pub struct OrderCardProps {
@@ -50,7 +80,7 @@ pub fn OrderCard(props: OrderCardProps) -> Element {
     };
 
     let order_clone = order.clone();
-    let on_click = props.on_click.clone();
+    let on_click = props.on_click;
 
     let handle_click = move |_| {
         if let Some(handler) = &on_click {
@@ -101,7 +131,7 @@ pub fn OrderCard(props: OrderCardProps) -> Element {
     } else {
         // Full card view
         let order_id = order.id.clone();
-        let on_deliver = props.on_deliver.clone();
+        let on_deliver = props.on_deliver;
 
         rsx! {
             div {
@@ -118,8 +148,7 @@ pub fn OrderCard(props: OrderCardProps) -> Element {
 
                         // Time since creation
                         span { class: "text-sm text-gray-500",
-                            // TODO: Calculate from created_at
-                            "há 10 min"
+                            "{format_elapsed_time(&order.created_at)}"
                         }
                     }
 

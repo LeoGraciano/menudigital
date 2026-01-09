@@ -5,7 +5,12 @@
 
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
+
+#[cfg(not(target_arch = "wasm32"))]
 use uuid::Uuid;
+
+#[cfg(not(target_arch = "wasm32"))]
+use crate::server::functions::auth::validate_auth;
 
 // ============================================================================
 // Types
@@ -76,38 +81,46 @@ pub struct KdsItemEvent {
 
 // ============================================================================
 // Broadcast Channel (shared state for KDS events)
+// Server-only - these types/functions don't compile to WASM
 // ============================================================================
 
-use once_cell::sync::Lazy;
-use std::collections::HashMap;
-use std::sync::Arc;
-use tokio::sync::{RwLock, broadcast};
+#[cfg(not(target_arch = "wasm32"))]
+mod broadcast_impl {
+    use super::*;
+    use once_cell::sync::Lazy;
+    use std::collections::HashMap;
+    use std::sync::Arc;
+    use tokio::sync::{RwLock, broadcast};
 
-/// Global KDS channels per unit
-static KDS_CHANNELS: Lazy<Arc<RwLock<HashMap<Uuid, broadcast::Sender<KdsEvent>>>>> =
-    Lazy::new(|| Arc::new(RwLock::new(HashMap::new())));
+    /// Global KDS channels per unit
+    static KDS_CHANNELS: Lazy<Arc<RwLock<HashMap<Uuid, broadcast::Sender<KdsEvent>>>>> =
+        Lazy::new(|| Arc::new(RwLock::new(HashMap::new())));
 
-/// Get or create a broadcast channel for a unit
-async fn get_unit_channel(unit_id: Uuid) -> broadcast::Sender<KdsEvent> {
-    let channels = KDS_CHANNELS.read().await;
-    if let Some(sender) = channels.get(&unit_id) {
-        return sender.clone();
+    /// Get or create a broadcast channel for a unit
+    pub async fn get_unit_channel(unit_id: Uuid) -> broadcast::Sender<KdsEvent> {
+        let channels = KDS_CHANNELS.read().await;
+        if let Some(sender) = channels.get(&unit_id) {
+            return sender.clone();
+        }
+        drop(channels);
+
+        // Create new channel if not exists
+        let mut channels = KDS_CHANNELS.write().await;
+        let (sender, _) = broadcast::channel(100);
+        channels.insert(unit_id, sender.clone());
+        sender
     }
-    drop(channels);
 
-    // Create new channel if not exists
-    let mut channels = KDS_CHANNELS.write().await;
-    let (sender, _) = broadcast::channel(100);
-    channels.insert(unit_id, sender.clone());
-    sender
+    /// Broadcast a KDS event to all subscribers of a unit
+    pub async fn broadcast_kds_event(unit_id: Uuid, event: KdsEvent) {
+        let sender = get_unit_channel(unit_id).await;
+        // Ignore send errors (no subscribers)
+        let _ = sender.send(event);
+    }
 }
 
-/// Broadcast a KDS event to all subscribers of a unit
-pub async fn broadcast_kds_event(unit_id: Uuid, event: KdsEvent) {
-    let sender = get_unit_channel(unit_id).await;
-    // Ignore send errors (no subscribers)
-    let _ = sender.send(event);
-}
+#[cfg(not(target_arch = "wasm32"))]
+pub use broadcast_impl::broadcast_kds_event;
 
 // ============================================================================
 // Server Functions
@@ -118,7 +131,10 @@ pub async fn broadcast_kds_event(unit_id: Uuid, event: KdsEvent) {
 /// Returns a stream of KDS events (SSE). The client should call this
 /// and iterate over the stream to receive real-time updates.
 #[server]
-pub async fn subscribe_kds(unit_id: String) -> Result<(), ServerFnError> {
+pub async fn subscribe_kds(access_token: String, unit_id: String) -> Result<(), ServerFnError> {
+    // Validate authentication
+    let _auth = validate_auth(&access_token).await?;
+
     // Note: Dioxus 0.7 Streaming requires specific setup.
     // For now, we return a placeholder. The actual streaming implementation
     // will be done when we verify Dioxus 0.7 streaming API.
@@ -156,6 +172,7 @@ pub async fn subscribe_kds(unit_id: String) -> Result<(), ServerFnError> {
 /// Get current KDS orders for a unit
 #[server]
 pub async fn get_kds_orders(
+    access_token: String,
     unit_id: String,
     destination: Option<String>,
 ) -> Result<Vec<KdsOrderEvent>, ServerFnError> {
@@ -168,13 +185,16 @@ pub async fn get_kds_orders(
         },
     };
 
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
+
     let unit_uuid =
         Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    // Get unit for tenant_id
-    let unit = unit_repository::find_by_id_any_tenant(pool, unit_uuid)
+    // Get unit with tenant validation
+    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.tenant_id)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
@@ -279,23 +299,19 @@ pub async fn get_kds_orders(
 
 /// Start preparing an order (confirmed → preparing)
 #[server]
-pub async fn kds_start_prep(order_id: String) -> Result<(), ServerFnError> {
-    use crate::server::{
-        db::get_pool, repositories::order_repository::OrderRepository,
-        session::require_session_user,
-    };
+pub async fn kds_start_prep(access_token: String, order_id: String) -> Result<(), ServerFnError> {
+    use crate::server::{db::get_pool, repositories::order_repository::OrderRepository};
 
-    let _user = require_session_user()
-        .await
-        .map_err(|e| ServerFnError::new(e.to_string()))?;
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
 
     let order_uuid =
         Uuid::parse_str(&order_id).map_err(|_| ServerFnError::new("ID de pedido inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    // Get current order
-    let order = OrderRepository::find_by_id(pool, order_uuid)
+    // Get current order with tenant validation
+    let order = OrderRepository::find_by_id_and_tenant(pool, order_uuid, auth.tenant_id)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Pedido não encontrado"))?;
@@ -329,22 +345,18 @@ pub async fn kds_start_prep(order_id: String) -> Result<(), ServerFnError> {
 
 /// Mark order as ready (preparing → ready)
 #[server]
-pub async fn kds_mark_ready(order_id: String) -> Result<(), ServerFnError> {
-    use crate::server::{
-        db::get_pool, repositories::order_repository::OrderRepository,
-        session::require_session_user,
-    };
+pub async fn kds_mark_ready(access_token: String, order_id: String) -> Result<(), ServerFnError> {
+    use crate::server::{db::get_pool, repositories::order_repository::OrderRepository};
 
-    let _user = require_session_user()
-        .await
-        .map_err(|e| ServerFnError::new(e.to_string()))?;
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
 
     let order_uuid =
         Uuid::parse_str(&order_id).map_err(|_| ServerFnError::new("ID de pedido inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    let order = OrderRepository::find_by_id(pool, order_uuid)
+    let order = OrderRepository::find_by_id_and_tenant(pool, order_uuid, auth.tenant_id)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Pedido não encontrado"))?;
@@ -375,22 +387,21 @@ pub async fn kds_mark_ready(order_id: String) -> Result<(), ServerFnError> {
 
 /// Mark order as delivered (ready → delivered)
 #[server]
-pub async fn kds_mark_delivered(order_id: String) -> Result<(), ServerFnError> {
-    use crate::server::{
-        db::get_pool, repositories::order_repository::OrderRepository,
-        session::require_session_user,
-    };
+pub async fn kds_mark_delivered(
+    access_token: String,
+    order_id: String,
+) -> Result<(), ServerFnError> {
+    use crate::server::{db::get_pool, repositories::order_repository::OrderRepository};
 
-    let _user = require_session_user()
-        .await
-        .map_err(|e| ServerFnError::new(e.to_string()))?;
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
 
     let order_uuid =
         Uuid::parse_str(&order_id).map_err(|_| ServerFnError::new("ID de pedido inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    let order = OrderRepository::find_by_id(pool, order_uuid)
+    let order = OrderRepository::find_by_id_and_tenant(pool, order_uuid, auth.tenant_id)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Pedido não encontrado"))?;
@@ -422,24 +433,21 @@ pub async fn kds_mark_delivered(order_id: String) -> Result<(), ServerFnError> {
 /// Revert order back to preparing (ready → preparing)
 #[server]
 pub async fn kds_back_to_prep(
+    access_token: String,
     order_id: String,
     reason: Option<String>,
 ) -> Result<(), ServerFnError> {
-    use crate::server::{
-        db::get_pool, repositories::order_repository::OrderRepository,
-        session::require_session_user,
-    };
+    use crate::server::{db::get_pool, repositories::order_repository::OrderRepository};
 
-    let _user = require_session_user()
-        .await
-        .map_err(|e| ServerFnError::new(e.to_string()))?;
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
 
     let order_uuid =
         Uuid::parse_str(&order_id).map_err(|_| ServerFnError::new("ID de pedido inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    let order = OrderRepository::find_by_id(pool, order_uuid)
+    let order = OrderRepository::find_by_id_and_tenant(pool, order_uuid, auth.tenant_id)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Pedido não encontrado"))?;
@@ -475,18 +483,20 @@ pub async fn kds_back_to_prep(
 
 /// Mark individual item as ready
 #[server]
-pub async fn kds_mark_item_ready(order_id: String, item_id: String) -> Result<(), ServerFnError> {
+pub async fn kds_mark_item_ready(
+    access_token: String,
+    order_id: String,
+    item_id: String,
+) -> Result<(), ServerFnError> {
     use crate::server::{
         db::get_pool,
         repositories::{
             order_item_repository::OrderItemRepository, order_repository::OrderRepository,
         },
-        session::require_session_user,
     };
 
-    let _user = require_session_user()
-        .await
-        .map_err(|e| ServerFnError::new(e.to_string()))?;
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
 
     let order_uuid =
         Uuid::parse_str(&order_id).map_err(|_| ServerFnError::new("ID de pedido inválido"))?;
@@ -495,8 +505,8 @@ pub async fn kds_mark_item_ready(order_id: String, item_id: String) -> Result<()
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    // Get order for unit_id
-    let order = OrderRepository::find_by_id(pool, order_uuid)
+    // Get order with tenant validation
+    let order = OrderRepository::find_by_id_and_tenant(pool, order_uuid, auth.tenant_id)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Pedido não encontrado"))?;

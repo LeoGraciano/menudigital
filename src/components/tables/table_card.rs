@@ -3,9 +3,37 @@
 //! Displays a table with its status and session information.
 
 use crate::shared::models::table::{TableResponse, TableStatus};
+use chrono::{DateTime, Utc};
 use dioxus::prelude::*;
 
 use super::TableStatusBadge;
+
+/// Format elapsed time from an ISO timestamp to a human-readable string
+fn format_elapsed_time(started_at: &str) -> String {
+    let Ok(start_time) = DateTime::parse_from_rfc3339(started_at) else {
+        return "—".to_string();
+    };
+
+    let now = Utc::now();
+    let elapsed = now.signed_duration_since(start_time.with_timezone(&Utc));
+
+    let minutes = elapsed.num_minutes();
+    if minutes < 0 {
+        return "—".to_string();
+    }
+
+    if minutes < 60 {
+        format!("{}min", minutes)
+    } else {
+        let hours = minutes / 60;
+        let mins = minutes % 60;
+        if mins == 0 {
+            format!("{}h", hours)
+        } else {
+            format!("{}h {}min", hours, mins)
+        }
+    }
+}
 
 #[derive(Props, Clone, PartialEq)]
 pub struct TableCardProps {
@@ -42,14 +70,13 @@ pub fn TableCard(props: TableCardProps) -> Element {
     };
 
     let table_clone = table.clone();
-    let on_click = props.on_click.clone();
+    let on_click = props.on_click;
 
     let handle_click = move |_| {
-        if is_clickable {
-            if let Some(handler) = &on_click {
+        if is_clickable
+            && let Some(handler) = &on_click {
                 handler.call(table_clone.clone());
             }
-        }
     };
 
     // Format table name/number
@@ -136,10 +163,8 @@ pub fn TableCard(props: TableCardProps) -> Element {
                         // Customer count and time
                         div { class: "flex items-center justify-between text-sm text-gray-600",
                             span { "{session.customer_count} pessoa(s)" }
-                            // Time elapsed would be calculated from started_at
                             span { class: "text-gray-500",
-                                // TODO: Calculate elapsed time
-                                "Desde 18:30"
+                                "{format_elapsed_time(&session.started_at)}"
                             }
                         }
 
