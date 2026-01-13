@@ -605,6 +605,29 @@ impl TabService {
             return Err(TabError::CannotMergeSelf);
         }
 
+        // CRITICAL: Validate session consistency
+        // For session tabs: both must be in the same session
+        // For standalone tabs: both must have no session
+        // Cannot mix session and standalone tabs
+        match (&source_tab.session_id, &target_tab.session_id) {
+            (Some(source_session), Some(target_session)) => {
+                if source_session != target_session {
+                    return Err(TabError::InvalidStatus(
+                        "Cannot transfer items between tabs in different sessions".to_string(),
+                    ));
+                }
+            }
+            (None, None) => {
+                // Both standalone - OK
+            }
+            _ => {
+                // One is session, one is standalone - NOT ALLOWED
+                return Err(TabError::InvalidStatus(
+                    "Cannot transfer items between session and standalone tabs".to_string(),
+                ));
+            }
+        }
+
         let mut transfers = Vec::new();
         let mut amount_transferred = Decimal::ZERO;
 
@@ -735,6 +758,29 @@ impl TabService {
                     "Tab {} não está aberta",
                     target_tab.tab_number
                 )));
+            }
+
+            // CRITICAL: Validate session consistency (same as transfer_items)
+            // Skip validation if splitting to the same tab (keeping items)
+            if split.tab_id != source_tab_id {
+                match (&source_tab.session_id, &target_tab.session_id) {
+                    (Some(source_session), Some(target_session)) => {
+                        if source_session != target_session {
+                            return Err(TabError::InvalidStatus(
+                                "Cannot split items between tabs in different sessions".to_string(),
+                            ));
+                        }
+                    }
+                    (None, None) => {
+                        // Both standalone - OK
+                    }
+                    _ => {
+                        // One is session, one is standalone - NOT ALLOWED
+                        return Err(TabError::InvalidStatus(
+                            "Cannot split items between session and standalone tabs".to_string(),
+                        ));
+                    }
+                }
             }
 
             let split_value = unit_value * Decimal::from(split.quantity);
