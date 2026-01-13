@@ -1,6 +1,6 @@
 # Status do Projeto - Menu Digital
 
-**Atualizado em:** 30/12/2024
+**Atualizado em:** 13/01/2026
 
 ## Backend (Rust + Axum)
 
@@ -169,12 +169,42 @@
 - [x] Helpers login_as_restaurant_kitchen e login_as_restaurant_cashier
 - [x] Cobertura 100% das TESTING_GUIDELINES.md
 
-### Fase 8: Payments
-- [ ] Models (Payment, PaymentMethod)
-- [ ] Repositories
-- [ ] Services
-- [ ] Controllers e Routes
-- [ ] Testes HTTP
+### Fase 8: Debitos Tecnicos - EM PLANEJAMENTO
+- [x] Analise completa de debitos tecnicos
+- [x] Criacao do plano detalhado (TECHNICAL_DEBT_PLAN.md)
+- [ ] Fase 1: Testes de Integracao Tab-Orders (1-2 dias)
+- [ ] Fase 2: Modulo Payments (5-7 dias)
+- [ ] Fase 3: Fechamento Automatico de Sessao (2-3 dias)
+- [ ] Fase 4: Testes de Robustez (3-4 dias)
+- [ ] Fase 5: Otimizacoes (4-5 dias)
+- [ ] Fase 6: Observabilidade (3-4 dias)
+
+**Progresso:** 0/6 fases concluidas
+**Debitos Identificados:** 15 items
+**Debitos Criticos:** 5 items
+
+---
+
+## Debitos Tecnicos
+
+### Status Resumido
+
+| Categoria | Total | Resolvidos | Pendentes |
+|-----------|-------|------------|-----------|
+| Prioridade 1 (Critico) | 5 | 0 | 5 |
+| Prioridade 2 (Alto) | 5 | 0 | 5 |
+| Prioridade 3 (Medio) | 5 | 0 | 5 |
+| **TOTAL** | **15** | **0** | **15** |
+
+### Proxima Acao
+
+**Iniciar Fase 1:** Testes de Integracao Tab-Orders
+- Branch: `feat/tab-order-integration`
+- Arquivo: `backend/tests/tab_order_integration_tests.rs`
+- Duração: 1-2 dias
+- Resolve: DT-001 (transfer items), DT-002 (split item)
+
+Veja [TECHNICAL_DEBT_PLAN.md](./TECHNICAL_DEBT_PLAN.md) para detalhes completos.
 
 ---
 

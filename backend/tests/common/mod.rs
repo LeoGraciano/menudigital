@@ -182,6 +182,18 @@ pub mod fixtures {
     pub const SESSION_GASTRO_G02: Uuid = Uuid::from_u128(0xeeee3333_3333_3333_3333_000000000002);
     pub const SESSION_GASTRO_B01: Uuid = Uuid::from_u128(0xeeee3333_3333_3333_3333_000000000003);
 
+    // Aliases for integration tests (Restaurant sessions)
+    pub const SESSION_RESTAURANT_TABLE_1: Uuid = SESSION_ACTIVE;
+    pub const SESSION_RESTAURANT_TABLE_2: Uuid = SESSION_AWAITING;
+
+    // Aliases for integration tests (Hybrid sessions)
+    pub const SESSION_HYBRID_TABLE_1: Uuid = SESSION_GASTRO_G01;
+
+    // Table aliases for integration tests
+    pub const TABLE_PUB_TABLE_1: Uuid = TABLE_PUB_01;
+    pub const TABLE_PUB_TABLE_2: Uuid = TABLE_PUB_02;
+    pub const TABLE_HYBRID_BAR_1: Uuid = TABLE_GASTRO_B01;
+
     pub const SESSION_TOKEN_ACTIVE: &str = "active_session_token_abc123def456";
     pub const SESSION_TOKEN_AWAITING: &str = "awaiting_session_token_ghi789jkl012";
     pub const SESSION_TOKEN_CLOSED: &str = "closed_session_token_mno345pqr678";
@@ -269,6 +281,12 @@ pub mod fixtures {
     pub const ORDER_ITEM_PUB_FISH: Uuid = Uuid::from_u128(0xb2222222_2222_2222_2222_000000000001);
     pub const ORDER_ITEM_PUB_GUINNESS: Uuid =
         Uuid::from_u128(0xb2222222_2222_2222_2222_000000000002);
+
+    // Menu Item aliases for integration tests (these are actually menu_item_ids from fixtures)
+    // In real scenarios, these would reference menu_items table, but for tests we use UUIDs directly
+    pub const MENU_ITEM_BOLINHO: Uuid = Uuid::from_u128(0xdddd1111_1111_1111_1111_000000000001);
+    pub const MENU_ITEM_PUB_GUINNESS: Uuid =
+        Uuid::from_u128(0xdddd2222_2222_2222_2222_000000000001);
 
     // Test password (for all fixture users)
     pub const TEST_PASSWORD: &str = "Test@123";

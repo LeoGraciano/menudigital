@@ -1,7 +1,7 @@
 # Análise de Cobertura de Testes vs PRD - Menu Digital
 
-**Data:** 2025-12-29  
-**Versão:** 3.0 (Atualizado após análise completa)
+**Data:** 2026-01-13  
+**Versão:** 3.1 (Atualizado com testes de integração Tab-Orders)
 
 ---
 
@@ -25,6 +25,20 @@ Esta análise compara os testes existentes com as regras de negócio definidas n
 - ✅ `tab_http_tests.rs` tem `auth_tests`, `permission_tests`, `error_tests` e `tenant_isolation_tests`
 - ✅ `table_session_http_tests.rs` tem estrutura completa conforme guidelines
 - ⚠️ Gaps remanescentes são principalmente regras de negócio avançadas
+
+### Progresso v3.1 (2026-01-13)
+
+- ✅ **Novo arquivo:** `tab_order_integration_tests.rs` (10 testes)
+- ✅ **DT-001 RESOLVIDO:** Transfer items entre tabs (mesma sessão) ✅
+- ✅ **DT-001 RESOLVIDO:** Transfer items entre sessões diferentes (deve falhar) ✅
+- ✅ **DT-001 RESOLVIDO:** Transfer entre standalone tabs (ambos sem sessão) ✅
+- ✅ **DT-001 RESOLVIDO:** Transfer session→standalone bloqueado ✅
+- ✅ **DT-002 RESOLVIDO:** Split item (dividir quantidade) ✅
+- ✅ **DT-002 RESOLVIDO:** Split item exceeding quantity (deve falhar) ✅
+- ✅ **DT-002 RESOLVIDO:** Split item entre sessões diferentes (deve falhar) ✅
+- ✅ **Regra adicional:** Tab com pedidos não pode ser deletada ✅
+- ✅ **Regra adicional:** Tab sem pedidos pode ser deletada ✅
+- ✅ **Regra adicional:** Recalcular totais ao modificar pedidos ✅
 
 ---
 
@@ -78,16 +92,21 @@ Esta análise compara os testes existentes com as regras de negócio definidas n
 | Tab paga não pode ser modificada | ✅ | `test_paid_tab_cannot_be_modified` |
 | **Pagamento parcial NÃO permitido** | ❌ | **FALTA TESTE** - Depende do módulo Payments |
 | **Consumo mínimo** | ❌ | **FALTA TESTE** - Depende do módulo Payments |
-| **Transfer items entre tabs** | ❌ | **FALTA TESTE** - Depende do módulo Orders |
-| **Split item (dividir pizza)** | ❌ | **FALTA TESTE** - Depende do módulo Orders |
+| **Transfer items entre tabs** | ✅ | `tab_order_integration_tests.rs` - DT-001 ✅ |
+| **Transfer items entre sessões diferentes** | ✅ | `tab_order_integration_tests.rs` - DT-001 ✅ |
+| **Split item (dividir pizza)** | ✅ | `tab_order_integration_tests.rs` - DT-002 ✅ |
+| **Tab com pedidos não pode ser deletada** | ✅ | `tab_order_integration_tests.rs` ✅ |
+| **Recalcular totais ao modificar pedidos** | ✅ | `tab_order_integration_tests.rs` ✅ |
 
 #### Ações Necessárias
 
-Os gaps restantes dependem de módulos ainda não implementados:
-1. **Transfer items** → Requer módulo Orders
-2. **Split item** → Requer módulo Orders  
-3. **Pagamento parcial** → Requer módulo Payments
-4. **Consumo mínimo** → Requer módulo Payments
+**✅ RESOLVIDO (v3.1):**
+1. ✅ **Transfer items** → `tab_order_integration_tests.rs` (10 testes)
+2. ✅ **Split item** → `tab_order_integration_tests.rs` (3 testes)
+
+**⚠️ PENDENTE (Depende de Payments):**
+3. ❌ **Pagamento parcial** → Requer módulo Payments
+4. ❌ **Consumo mínimo** → Requer módulo Payments
 
 ---
 
@@ -213,13 +232,13 @@ Os gaps restantes dependem de módulos ainda não implementados:
 
 ### 🔴 Prioridade 1 - Bloqueados por Módulos Não Implementados
 
-| Gap | Depende de | PRD Section |
-|-----|------------|-------------|
-| Transfer items entre tabs | Orders | PRD 4.2 Cenário 7 |
-| Split item (dividir pizza) | Orders | PRD 4.2 Cenário 6 |
-| Pagamento parcial bloqueado | Payments | PRD 5.1 |
-| Consumo mínimo | Payments | PRD 5.3 |
-| Fechamento automático de sessão | Orders + Payments | PRD 4.3 |
+| Gap | Depende de | PRD Section | Status |
+|-----|------------|-------------|--------|
+| ~~Transfer items entre tabs~~ | ~~Orders~~ | ~~PRD 4.2 Cenário 7~~ | ✅ **RESOLVIDO v3.1** |
+| ~~Split item (dividir pizza)~~ | ~~Orders~~ | ~~PRD 4.2 Cenário 6~~ | ✅ **RESOLVIDO v3.1** |
+| Pagamento parcial bloqueado | Payments | PRD 5.1 | ⚠️ Pendente |
+| Consumo mínimo | Payments | PRD 5.3 | ⚠️ Pendente |
+| Fechamento automático de sessão | Orders + Payments | PRD 4.3 | ⚠️ Pendente |
 
 ### 🟡 Prioridade 2 - Melhorias de Robustez
 
