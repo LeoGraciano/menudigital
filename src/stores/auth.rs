@@ -136,9 +136,22 @@ impl UseAuth {
     pub fn set_authenticated(&mut self, response: LoginResponse) {
         let mut state = self.state.write();
         state.status = AuthStatus::Authenticated;
-        state.user = Some(response.user);
-        state.token = Some(response.access_token);
+        state.user = Some(response.user.clone());
+        state.token = Some(response.access_token.clone());
         state.error = None;
+
+        // Store refresh token for automatic token refresh
+        // NOTE: This is a temporary solution until Dioxus supports HttpOnly cookies
+        // in Server Functions. The refresh_token is stored in sessionStorage (not localStorage)
+        // which is cleared when the tab closes, providing better security than localStorage.
+        #[cfg(target_arch = "wasm32")]
+        {
+            if let Some(window) = web_sys::window() {
+                if let Ok(Some(storage)) = window.session_storage() {
+                    let _ = storage.set_item("refresh_token", &response.refresh_token);
+                }
+            }
+        }
     }
 
     /// Set unauthenticated state
@@ -148,6 +161,16 @@ impl UseAuth {
         state.user = None;
         state.token = None;
         state.error = None;
+
+        // Clear refresh token from sessionStorage (WASM only)
+        #[cfg(target_arch = "wasm32")]
+        {
+            if let Some(window) = web_sys::window() {
+                if let Ok(Some(storage)) = window.session_storage() {
+                    let _ = storage.remove_item("refresh_token");
+                }
+            }
+        }
     }
 
     /// Set error state
@@ -187,30 +210,31 @@ pub fn AuthProvider(children: Element) -> Element {
     // Provide to children
     use_context_provider(|| auth_state);
 
-    // Check for existing session on mount
+    // Check for existing session on mount and attempt refresh
     use_effect(move || {
         spawn(async move {
-            // Get stored token from client-side storage (if any)
             #[cfg(target_arch = "wasm32")]
             {
-                use crate::server::functions::auth::get_current_user;
+                use crate::server::functions::auth::{get_current_user, refresh_token};
 
-                // Try to get token from localStorage
+                // Try to get refresh_token from sessionStorage
                 if let Some(window) = web_sys::window() {
-                    if let Ok(Some(storage)) = window.local_storage() {
-                        if let Ok(Some(token)) = storage.get_item("access_token") {
-                            if !token.is_empty() {
-                                // Validate token with server
-                                match get_current_user(token.clone()).await {
-                                    Ok(Some(user)) => {
+                    if let Ok(Some(storage)) = window.session_storage() {
+                        if let Ok(Some(refresh_tok)) = storage.get_item("refresh_token") {
+                            if !refresh_tok.is_empty() {
+                                // Attempt to refresh the access token
+                                match refresh_token(refresh_tok.clone()).await {
+                                    Ok(response) => {
+                                        // Refresh successful - restore session
                                         auth_state.write().status = AuthStatus::Authenticated;
-                                        auth_state.write().user = Some(user);
-                                        auth_state.write().token = Some(token);
+                                        auth_state.write().user = Some(response.user);
+                                        auth_state.write().token = Some(response.access_token.clone());
+                                        // Update refresh token in sessionStorage
+                                        let _ = storage.set_item("refresh_token", &response.refresh_token);
                                         return;
                                     }
-                                    _ => {
-                                        // Token invalid, clear it
-                                        let _ = storage.remove_item("access_token");
+                                    Err(_) => {
+                                        // Refresh failed - clear invalid token
                                         let _ = storage.remove_item("refresh_token");
                                     }
                                 }
