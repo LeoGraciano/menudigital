@@ -1,8 +1,7 @@
-#
-# Menu Digital - Test Compose File
-# Arquivo auto-suficiente para rodar testes em containers isolados
-# Uso: docker compose -f docker-compose.test.yml up --build backend-test
-#
+# =============================================================================
+# Docker Compose - Testes
+# Banco isolado (tmpfs), não afeta dev ou produção
+# =============================================================================
 
 services:
   postgres:
@@ -12,51 +11,51 @@ services:
       POSTGRES_USER: menudigital_test
       POSTGRES_PASSWORD: menudigital_test
       POSTGRES_DB: menudigital_test
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
     ports:
       - "5433:5432"
-    # Usando tmpfs para não persistir dados entre execuções de teste
-    tmpfs:
-      - /var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U menudigital_test -d menudigital_test"]
       interval: 5s
       timeout: 5s
       retries: 5
+    tmpfs:
+      - /var/lib/postgresql/data
 
-  # Backend test runner
-  backend-test:
+  migrations:
     build:
-      context: ./backend
-      dockerfile: Dockerfile.test
-    container_name: menudigital-backend-test
-    mem_limit: 1g
-    cpus: 1
+      context: .
+      dockerfile: Dockerfile
+      target: migrations
+    container_name: menudigital-migrations-test
     environment:
       DATABASE_URL: postgres://menudigital_test:menudigital_test@postgres:5432/menudigital_test
-      JWT_SECRET: test-secret-key-for-testing-only
-      JWT_ACCESS_EXPIRES_IN: 900
-      JWT_REFRESH_EXPIRES_IN: 604800
-      STORAGE_PATH: /tmp/storage
-      RUST_LOG: debug
-      RUST_BACKTRACE: 1
     volumes:
-      - ./logs:/app/logs
+      - ./migrations:/app/migrations:ro
     depends_on:
       postgres:
         condition: service_healthy
 
-  # Frontend test runner
-  frontend-test:
+  test:
     build:
-      context: ./frontend
-      dockerfile: Dockerfile.test
-    container_name: menudigital-frontend-test
+      context: .
+      dockerfile: Dockerfile
+      target: test
+    container_name: menudigital-test
     environment:
-      NEXT_PUBLIC_API_URL: http://backend-test:3001
-      CI: true
+      DATABASE_URL: postgres://menudigital_test:menudigital_test@postgres:5432/menudigital_test
+      RUST_LOG: debug
+      RUST_BACKTRACE: 1
     volumes:
-      - ./logs:/app/logs
+      - ./fixtures:/app/fixtures:ro
+      - ./src:/app/src:ro
+      - ./migrations:/app/migrations:ro
+      - test_target:/app/target
+      - cargo_cache:/usr/local/cargo/registry
     depends_on:
-      - backend-test
+      migrations:
+        condition: service_completed_successfully
 
-# Sem volumes persistentes - tudo é temporário para testes
+volumes:
+  test_target:
+  cargo_cache:

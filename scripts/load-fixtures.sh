@@ -17,7 +17,7 @@ NC='\033[0m'
 # Script directory
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
-FIXTURES_DIR="$PROJECT_ROOT/backend/fixtures"
+FIXTURES_DIR="$PROJECT_ROOT/fixtures"
 
 # Database connection (default to local dev)
 DB_HOST="${DB_HOST:-localhost}"

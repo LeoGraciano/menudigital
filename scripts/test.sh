@@ -1,18 +1,36 @@
 #!/bin/bash
+
+#
+# Menu Digital - Test Runner Script
+# Arquitetura Dioxus Fullstack Unificada
+#
+# Uso:
+#   ./scripts/test.sh                    # Executa todos os testes
+#   ./scripts/test.sh --keep-alive       # Mantém o banco após os testes
+#   ./scripts/test.sh -- --test-threads=1  # Passa argumentos para cargo test
+#
+
 set -e
 
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 # Configuration
 CONTAINER_NAME="menudigital-test-db"
-DB_USER="test"
-DB_PASSWORD="test"
+DB_USER="menudigital_test"
+DB_PASSWORD="menudigital_test"
 DB_NAME="menudigital_test"
 DB_PORT="5433"  # Different port to avoid conflicts with dev db
+
+# Script directory
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+
+cd "$PROJECT_ROOT"
 
 # Parse arguments
 KEEP_ALIVE=false
@@ -22,6 +40,12 @@ for arg in "$@"; do
     case $arg in
         --keep-alive|-k)
             KEEP_ALIVE=true
+            ;;
+        --)
+            # Everything after -- goes to cargo test
+            shift
+            CARGO_ARGS=("$@")
+            break
             ;;
         *)
             CARGO_ARGS+=("$arg")
@@ -39,11 +63,7 @@ full_cleanup() {
     # Remove container (force)
     docker rm -f ${CONTAINER_NAME} 2>/dev/null || true
 
-    # Prune temporary resources (stopped containers, unused networks, build cache)
-    # Does NOT remove images to avoid re-downloading postgres:16-alpine
-    docker system prune -f 2>/dev/null || true
-
-    echo -e "${GREEN}Full cleanup complete${NC}"
+    echo -e "${GREEN}Cleanup complete${NC}"
 }
 
 # Cleanup function for exit
@@ -61,6 +81,16 @@ cleanup() {
 # Trap to ensure cleanup on exit (including errors and interrupts)
 trap cleanup EXIT INT TERM
 
+print_header() {
+    echo -e "${BLUE}"
+    echo "=============================================="
+    echo "   Menu Digital - Test Runner (Fullstack)"
+    echo "=============================================="
+    echo -e "${NC}"
+}
+
+print_header
+
 echo -e "${YELLOW}Starting test environment...${NC}"
 
 # ALWAYS clean up before starting to ensure fresh state
@@ -75,7 +105,7 @@ docker run -d \
     -e POSTGRES_DB=${DB_NAME} \
     -p ${DB_PORT}:5432 \
     --tmpfs /var/lib/postgresql/data:rw \
-    postgres:16-alpine
+    postgres:18-alpine
 
 # Wait for PostgreSQL to be ready
 echo -e "${YELLOW}Waiting for PostgreSQL to be ready...${NC}"
@@ -91,39 +121,28 @@ until docker exec ${CONTAINER_NAME} pg_isready -U ${DB_USER} -d ${DB_NAME} > /de
 done
 echo -e "${GREEN}PostgreSQL is ready${NC}"
 
-# Change to project root
-cd "$(dirname "$0")/.."
-
-# Load environment variables from .env.example (base config)
-if [ -f ".env.example" ]; then
-    echo -e "${YELLOW}Loading environment from .env.example...${NC}"
-    set -a
-    source .env.example
-    set +a
-fi
-
-# Override DATABASE_URL for tests (use test database)
+# Set DATABASE_URL for tests
 export DATABASE_URL="postgres://${DB_USER}:${DB_PASSWORD}@localhost:${DB_PORT}/${DB_NAME}"
-
-# Change to backend directory
-cd backend
 
 # Run migrations
 echo -e "${YELLOW}Running migrations...${NC}"
-~/.cargo/bin/sqlx migrate run
+sqlx migrate run --source migrations
 echo -e "${GREEN}Migrations complete${NC}"
 
 # Load fixtures
 echo -e "${YELLOW}Loading fixtures...${NC}"
 for fixture in fixtures/*.sql; do
-    echo "  Loading: $fixture"
-    docker exec -i ${CONTAINER_NAME} psql -U ${DB_USER} -d ${DB_NAME} < "$fixture"
+    if [ -f "$fixture" ]; then
+        filename=$(basename "$fixture")
+        echo "  Loading: $filename"
+        docker exec -i ${CONTAINER_NAME} psql -U ${DB_USER} -d ${DB_NAME} < "$fixture"
+    fi
 done
 echo -e "${GREEN}Fixtures loaded${NC}"
 
 # Run tests
 echo -e "${YELLOW}Running tests...${NC}"
-if ~/.cargo/bin/cargo test "${CARGO_ARGS[@]}" 2>&1; then
+if cargo test "${CARGO_ARGS[@]}" 2>&1; then
     echo -e "${GREEN}All tests passed!${NC}"
     exit 0
 else

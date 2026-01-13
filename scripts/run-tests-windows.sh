@@ -1,9 +1,15 @@
 #!/bin/bash
 
 #
-# Menu Digital - Test Runner Script (Windows/Git Bash)
-# Usa Docker para rodar testes (evita problemas de linker no Windows)
-# Compatível com Docker Compose v2.x usando múltiplos -f
+# Menu Digital - Test Runner Script (Windows/Git Bash/Docker)
+# Arquitetura Dioxus Fullstack Unificada
+#
+# Usa Docker Compose para executar os testes em ambiente isolado.
+# Ideal para Windows onde compilação local pode ter problemas de linker.
+#
+# Uso:
+#   ./scripts/run-tests-windows.sh              # Executa testes via Docker
+#   ./scripts/run-tests-windows.sh --keep-db    # Mantém o banco após os testes
 #
 
 set -e
@@ -41,7 +47,6 @@ full_cleanup() {
     echo -e "${YELLOW}Removing test containers, volumes and networks...${NC}"
     cd "$PROJECT_ROOT"
     $COMPOSE_CMD down -v --remove-orphans 2>/dev/null || true
-    docker network rm menudigital_default 2>/dev/null || true
     echo -e "${GREEN}Cleanup complete.${NC}"
 }
 
@@ -50,7 +55,7 @@ cleanup() {
     if [ "$KEEP_DB" = true ]; then
         echo -e "${YELLOW}Keeping database (--keep-db)${NC}"
         echo -e "${YELLOW}To remove later: $COMPOSE_CMD down -v --remove-orphans${NC}"
-        docker rm -f menudigital-backend-test menudigital-frontend-test 2>/dev/null || true
+        docker rm -f menudigital-test 2>/dev/null || true
     else
         full_cleanup
     fi
@@ -61,7 +66,7 @@ trap cleanup EXIT
 print_header() {
     echo -e "${BLUE}"
     echo "=============================================="
-    echo "       Menu Digital - Test Runner"
+    echo "   Menu Digital - Test Runner (Docker)"
     echo "=============================================="
     echo -e "${NC}"
 }
@@ -86,17 +91,17 @@ main() {
 
     echo -e "${YELLOW}>>> Building and starting test containers...${NC}"
 
-    # Build e run backend tests, capturing to temp file
+    # Build e run tests, capturing to temp file
     TEMP_LOG=$(mktemp)
     TEST_RESULT=0
 
-    if $COMPOSE_CMD up --build --abort-on-container-exit backend-test 2>&1 | tee "$TEMP_LOG"; then
-        echo -e "${GREEN}✓ Backend tests completed${NC}"
+    if $COMPOSE_CMD up --build --abort-on-container-exit test 2>&1 | tee "$TEMP_LOG"; then
+        echo -e "${GREEN}✓ Tests completed${NC}"
         # Clear error log on success
         rm -f "$ERROR_LOG"
     else
         TEST_RESULT=$?
-        echo -e "${RED}✗ Backend tests failed (exit code: $TEST_RESULT)${NC}"
+        echo -e "${RED}✗ Tests failed (exit code: $TEST_RESULT)${NC}"
 
         # Extract only errors and save to error log
         echo "=== Test Errors - $(date) ===" > "$ERROR_LOG"

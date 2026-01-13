@@ -1,0 +1,81 @@
+# =============================================================================
+# Docker Compose - Desenvolvimento (Hot Reload)
+# =============================================================================
+
+services:
+  postgres:
+    extends:
+      file: docker-compose.base.yml
+      service: postgres
+    container_name: menudigital-postgres-dev
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+      - ./fixtures:/fixtures:ro
+      - ./migrations:/migrations:ro
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.5"
+
+  migrations:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: migrations
+      args:
+        CARGO_BUILD_JOBS: 4
+    container_name: menudigital-migrations-dev
+    environment:
+      DATABASE_URL: postgres://menudigital:menudigital@postgres:5432/menudigital
+    volumes:
+      - ./migrations:/app/migrations:ro
+      - cargo_cache:/usr/local/cargo/registry
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+      args:
+        CARGO_BUILD_JOBS: 4
+    container_name: menudigital-app-dev
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL: postgres://menudigital:menudigital@postgres:5432/menudigital
+      JWT_SECRET: dev-secret-key-change-in-production-32bytes
+      JWT_ACCESS_EXPIRES_IN: 900
+      JWT_REFRESH_EXPIRES_IN: 604800
+      HOST: 0.0.0.0
+      PORT: 8080
+      RUST_LOG: info
+      CARGO_BUILD_JOBS: "2"
+    volumes:
+      - ./src:/app/src:ro
+      - ./assets:/app/assets:ro
+      - ./public:/app/public:ro
+      - ./Cargo.toml:/app/Cargo.toml:ro
+      - ./Cargo.lock:/app/Cargo.lock
+      - ./Dioxus.toml:/app/Dioxus.toml:ro
+      - ./tailwind.config.js:/app/tailwind.config.js:ro
+      - ./package.json:/app/package.json:ro
+      - ./migrations:/app/migrations:ro
+      - app_target:/app/target
+      - cargo_cache:/usr/local/cargo/registry
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          memory: 3G
+          cpus: "2"
+
+volumes:
+  postgres_dev_data:
+  app_target:
+  cargo_cache:

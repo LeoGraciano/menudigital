@@ -103,7 +103,7 @@ Cliente decide o que pedir
 +------------------+
 | Sistema envia    |
 | para KDS         |
-| (WebSocket)      |
+| (Server Function)|
 +------------------+
          |
     +----+----+
@@ -926,8 +926,8 @@ Cliente    Garcom    Sistema    KDS       Cozinha    Cumim
    |          |--POST--->|        |          |          |
    |          |  order   |        |          |          |
    |          |<--201----|        |          |          |
-   |          |          |--WS--->|          |          |
-   |          |          | event  |          |          |
+   |          |          |--poll->|          |          |
+   |          |          | update |          |          |
    |          |          |        |--exibe-->|          |
    |          |          |        |          |          |
    |          |          |        |<-start---|          |
@@ -939,8 +939,8 @@ Cliente    Garcom    Sistema    KDS       Cozinha    Cumim
    |          |          |        |<-ready---|          |
    |          |          |<--PATCH-----------|          |
    |          |          |  ready |          |          |
-   |          |          |--WS--->|          |          |
-   |          |          | event  |          |          |
+   |          |          |--poll->|          |          |
+   |          |          | update |          |          |
    |          |          |        |          |          |
    |          |          |        |--notifica--------->|
    |          |          |        |          |          |

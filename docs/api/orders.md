@@ -478,49 +478,10 @@ type ItemDestination = 'kitchen' | 'bar';
 
 ---
 
-## Eventos WebSocket
+## Atualizacoes em Tempo Real
 
-Quando um pedido muda de status, eventos sao enviados via WebSocket:
-
-```typescript
-// Novo pedido
-{
-  type: "order:new",
-  data: {
-    order_id: "...",
-    order_number: 42,
-    table_number: "05",
-    tab_customer: "Joao",
-    destination: "kitchen",
-    items: [
-      {
-        name: "Picanha 400g",
-        quantity: 2,
-        notes: "Mal passado"
-      }
-    ]
-  }
-}
-
-// Status alterado
-{
-  type: "order:status_changed",
-  data: {
-    order_id: "...",
-    old_status: "confirmed",
-    new_status: "preparing"
-  }
-}
-
-// Pedido cancelado
-{
-  type: "order:cancelled",
-  data: {
-    order_id: "...",
-    reason: "Cliente desistiu"
-  }
-}
-```
+O sistema KDS usa **polling** com Server Functions para receber atualizacoes de pedidos.
+Consulte a [API de KDS](./kds.md) para detalhes sobre como os paineis recebem novos pedidos.
 
 ---
 

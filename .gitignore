@@ -4,7 +4,9 @@
 .env.*.local
 
 # Rust
+/target/
 /backend/target/
+/shared/target/
 **/*.rs.bk
 Cargo.lock
 
@@ -53,3 +55,4 @@ coverage/
 # Temporary files
 tmp/
 temp/
+node_modules/
