@@ -73,7 +73,15 @@ impl ToastStore {
         // Auto-dismiss after 4 seconds
         let mut toasts = self.toasts;
         spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+            #[cfg(target_arch = "wasm32")]
+            {
+                use gloo_timers::future::sleep;
+                sleep(std::time::Duration::from_secs(4)).await;
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+            }
             toasts.write().retain(|t| t.id != id);
         });
     }
