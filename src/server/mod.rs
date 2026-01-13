@@ -26,6 +26,8 @@ pub mod repositories;
 pub mod services;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod session;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod events;
 
 // Re-export for convenience
 #[cfg(not(target_arch = "wasm32"))]

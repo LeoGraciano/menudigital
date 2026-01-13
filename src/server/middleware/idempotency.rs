@@ -63,7 +63,7 @@ impl IdempotencyCache {
         if let Some(cached) = cache.get(key) {
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
+                .expect("System time is before UNIX_EPOCH")
                 .as_secs();
 
             // Check if not expired
@@ -101,7 +101,7 @@ impl IdempotencyCache {
         if let Some(cached) = cache.get(key) {
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
+                .expect("System time is before UNIX_EPOCH")
                 .as_secs();
             return now - cached.created_at < CACHE_TTL.as_secs();
         }
@@ -116,7 +116,7 @@ impl IdempotencyCache {
         if let Some(cached) = cache.get(key) {
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
+                .expect("System time is before UNIX_EPOCH")
                 .as_secs();
             if now - cached.created_at < CACHE_TTL.as_secs() {
                 return false;

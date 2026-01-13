@@ -147,7 +147,7 @@ impl RateLimiter {
         let window_duration = Duration::from_secs(self.config.window_seconds);
         let now = Instant::now();
 
-        let mut entries = self.entries.write().unwrap();
+        let mut entries = self.entries.write().expect("Rate limit lock poisoned");
 
         // Get or create entry
         let entry = entries.entry(key).or_insert_with(RateLimitEntry::new);
@@ -191,14 +191,14 @@ impl RateLimiter {
         let window_duration = Duration::from_secs(self.config.window_seconds);
         let now = Instant::now();
 
-        let mut entries = self.entries.write().unwrap();
+        let mut entries = self.entries.write().expect("Rate limit lock poisoned");
         entries.retain(|_, entry| now.duration_since(entry.window_start) <= window_duration);
     }
 
     /// Get current count for an identifier (for monitoring)
     pub fn get_current_count(&self, identifier: &str) -> u32 {
         let key = self.build_key(identifier);
-        let entries = self.entries.read().unwrap();
+        let entries = self.entries.read().expect("Rate limit lock poisoned");
 
         entries.get(&key).map(|e| e.count).unwrap_or(0)
     }
@@ -206,7 +206,7 @@ impl RateLimiter {
     /// Reset limit for an identifier (admin action)
     pub fn reset(&self, identifier: &str) {
         let key = self.build_key(identifier);
-        let mut entries = self.entries.write().unwrap();
+        let mut entries = self.entries.write().expect("Rate limit lock poisoned");
         entries.remove(&key);
     }
 }

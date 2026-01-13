@@ -525,6 +525,45 @@ pub async fn create_order(
     // Get table info from tab
     let table_info = get_table_info_from_tab(pool, &tab).await;
 
+    // Broadcast KDS event for new order
+    // Note: We need to build KdsOrderEvent from the order data
+    // For now, we'll broadcast a simple OrderNew event
+    // The KDS panel will fetch full order details via get_kds_orders
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use crate::server::functions::kds::{broadcast_kds_event, KdsEvent, KdsOrderEvent, KdsItemEvent};
+        
+        let kds_items: Vec<KdsItemEvent> = item_responses
+            .iter()
+            .map(|item| KdsItemEvent {
+                id: item.id.clone(),
+                name: item.menu_item_name.clone(),
+                quantity: item.quantity,
+                status: item.status.to_string(),
+                notes: item.notes.clone(),
+                destination: item.destination.to_string(),
+            })
+            .collect();
+
+        let kds_order = KdsOrderEvent {
+            id: order.id.to_string(),
+            order_number: order.order_number,
+            status: "pending".to_string(),
+            destination: destination.to_string(),
+            table_number: table_info.table_number,
+            table_name: table_info.table_name.clone(),
+            customer_name: tab.customer_name.clone(),
+            items: kds_items,
+            created_at: order
+                .created_at
+                .map(|dt| dt.to_rfc3339())
+                .unwrap_or_default(),
+            elapsed_minutes: 0,
+        };
+
+        broadcast_kds_event(tab.unit_id, KdsEvent::OrderNew(kds_order)).await;
+    }
+
     Ok(OrderResponse {
         id: order.id.to_string(),
         tab_id: request.tab_id,

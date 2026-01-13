@@ -91,9 +91,7 @@ impl UnitSecuritySettings {
 
         match &self.allowed_ip_ranges {
             Some(ranges) if !ranges.is_empty() => {
-                // TODO: Implement proper CIDR matching
-                // For now, simple prefix matching
-                ranges.iter().any(|range| ip.starts_with(range.split('/').next().unwrap_or("")))
+                ranges.iter().any(|range| match_cidr(ip, range))
             }
             _ => true, // No ranges configured = allow all
         }
@@ -132,6 +130,64 @@ impl UnitSecuritySettings {
     pub fn staff_refresh_token_duration(&self) -> chrono::Duration {
         chrono::Duration::hours(self.staff_refresh_token_hours as i64)
     }
+}
+
+/// Check if an IP address matches a CIDR range
+///
+/// # Examples
+/// ```
+/// assert!(match_cidr("192.168.1.100", "192.168.1.0/24"));
+/// assert!(!match_cidr("10.0.0.1", "192.168.1.0/24"));
+/// ```
+fn match_cidr(ip: &str, cidr: &str) -> bool {
+    // Parse CIDR notation (e.g., "192.168.1.0/24")
+    let parts: Vec<&str> = cidr.split('/').collect();
+    if parts.len() != 2 {
+        // Invalid CIDR format, fallback to exact match
+        return ip == cidr;
+    }
+
+    let network_ip = parts[0];
+    let prefix_len: u8 = match parts[1].parse() {
+        Ok(n) if n <= 32 => n,
+        _ => return ip == network_ip, // Invalid prefix length
+    };
+
+    // Parse IP addresses to u32
+    let ip_u32 = match ip_to_u32(ip) {
+        Some(ip) => ip,
+        None => return false,
+    };
+
+    let network_u32 = match ip_to_u32(network_ip) {
+        Some(ip) => ip,
+        None => return false,
+    };
+
+    // Calculate network mask
+    let mask = if prefix_len == 0 {
+        0u32
+    } else {
+        !0u32 << (32 - prefix_len)
+    };
+
+    // Check if IP is in the network
+    (ip_u32 & mask) == (network_u32 & mask)
+}
+
+/// Convert IPv4 address string to u32
+fn ip_to_u32(ip: &str) -> Option<u32> {
+    let parts: Vec<&str> = ip.split('.').collect();
+    if parts.len() != 4 {
+        return None;
+    }
+
+    let mut result = 0u32;
+    for (i, part) in parts.iter().enumerate() {
+        let octet: u8 = part.parse().ok()?;
+        result |= (octet as u32) << (24 - (i * 8));
+    }
+    Some(result)
 }
 
 /// Calculate distance between two points using Haversine formula
@@ -202,6 +258,56 @@ impl UnitSecuritySettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_match_cidr() {
+        // Test /24 subnet
+        assert!(match_cidr("192.168.1.100", "192.168.1.0/24"));
+        assert!(match_cidr("192.168.1.1", "192.168.1.0/24"));
+        assert!(match_cidr("192.168.1.255", "192.168.1.0/24"));
+        assert!(!match_cidr("192.168.2.1", "192.168.1.0/24"));
+        assert!(!match_cidr("10.0.0.1", "192.168.1.0/24"));
+
+        // Test /16 subnet
+        assert!(match_cidr("192.168.1.100", "192.168.0.0/16"));
+        assert!(match_cidr("192.168.255.255", "192.168.0.0/16"));
+        assert!(!match_cidr("192.169.1.1", "192.168.0.0/16"));
+
+        // Test /32 (single IP)
+        assert!(match_cidr("192.168.1.1", "192.168.1.1/32"));
+        assert!(!match_cidr("192.168.1.2", "192.168.1.1/32"));
+
+        // Test /0 (all IPs)
+        assert!(match_cidr("192.168.1.1", "0.0.0.0/0"));
+        assert!(match_cidr("10.0.0.1", "0.0.0.0/0"));
+
+        // Test invalid formats
+        assert!(!match_cidr("192.168.1.1", "invalid"));
+        assert!(!match_cidr("invalid", "192.168.1.0/24"));
+    }
+
+    #[test]
+    fn test_ip_to_u32() {
+        assert_eq!(ip_to_u32("192.168.1.1"), Some(0xC0A80101));
+        assert_eq!(ip_to_u32("0.0.0.0"), Some(0));
+        assert_eq!(ip_to_u32("255.255.255.255"), Some(0xFFFFFFFF));
+        assert_eq!(ip_to_u32("invalid"), None);
+        assert_eq!(ip_to_u32("192.168.1"), None);
+    }
+
+    #[test]
+    fn test_is_ip_allowed() {
+        let mut settings = UnitSecuritySettings::default();
+        settings.require_local_network = true;
+        settings.allowed_ip_ranges = Some(vec!["192.168.1.0/24".to_string()]);
+
+        assert!(settings.is_ip_allowed("192.168.1.100"));
+        assert!(!settings.is_ip_allowed("192.168.2.1"));
+
+        // When require_local_network is false, all IPs are allowed
+        settings.require_local_network = false;
+        assert!(settings.is_ip_allowed("10.0.0.1"));
+    }
 
     #[test]
     fn test_haversine_distance() {

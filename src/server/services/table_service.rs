@@ -12,6 +12,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::server::error::{AppError, AppResult};
+use crate::server::events::{DomainEvent, EventDispatcher};
 use crate::server::models::table::{
     CreateTableRequest, Table, TableFilters, TableResponse, TablesListResponse, UpdateTableRequest,
 };
@@ -75,7 +76,14 @@ pub async fn create_table(
     )
     .await?;
 
-    // TODO: Disparar evento TableCreated quando sistema de eventos for implementado
+    // Disparar evento TableCreated
+    EventDispatcher::dispatch(DomainEvent::TableCreated {
+        table_id: table.id,
+        unit_id: table.unit_id,
+        tenant_id: table.tenant_id,
+        table_number: table.number.clone(),
+    })
+    .await;
 
     Ok(TableResponse::from(table))
 }
@@ -168,12 +176,20 @@ pub async fn update_table_status(
         .await?
         .ok_or_else(|| AppError::NotFound("Mesa não encontrada".to_string()))?;
 
-    let _old_status = current.status.clone();
+    let old_status = current.status.clone();
 
     // Atualizar status
     let table = table_repository::update_status(pool, table_id, tenant_id, new_status).await?;
 
-    // TODO: Disparar evento TableStatusChanged quando sistema de eventos for implementado
+    // Disparar evento TableStatusChanged
+    EventDispatcher::dispatch(DomainEvent::TableStatusChanged {
+        table_id: table.id,
+        unit_id: table.unit_id,
+        tenant_id: table.tenant_id,
+        old_status,
+        new_status: new_status.to_string(),
+    })
+    .await;
 
     Ok(TableResponse::from(table))
 }
@@ -210,14 +226,22 @@ pub async fn regenerate_qr_code(
         .await?
         .ok_or_else(|| AppError::NotFound("Mesa não encontrada".to_string()))?;
 
-    let _old_hash = current.qr_code_hash.clone();
+    let old_hash = current.qr_code_hash.clone();
     let new_hash = generate_qr_hash();
 
     // Regenerar hash
     let table = table_repository::regenerate_qr_hash(pool, table_id, tenant_id, &new_hash).await?;
 
-    // TODO: Disparar evento QrCodeRegenerated quando sistema de eventos for implementado
-    // (handler deve fechar sessões ativas)
+    // Disparar evento QrCodeRegenerated
+    // Nota: O handler deste evento pode fechar sessões ativas se necessário
+    EventDispatcher::dispatch(DomainEvent::QrCodeRegenerated {
+        table_id: table.id,
+        unit_id: table.unit_id,
+        tenant_id: table.tenant_id,
+        old_hash,
+        new_hash,
+    })
+    .await;
 
     Ok(TableResponse::from(table))
 }

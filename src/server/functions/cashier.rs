@@ -138,6 +138,29 @@ pub async fn get_cashier_tabs(
             .as_ref()
             .and_then(|s| PaymentMethodHint::from_str(s).ok());
 
+        // Get customer_count from session if available
+        let customer_count = if let Some(session_id) = tab.session_id {
+            match crate::server::repositories::table_session_repository::find_by_id(pool, session_id)
+                .await
+            {
+                Ok(Some(session)) => session.guests_count.unwrap_or(1),
+                _ => 1,
+            }
+        } else if let Some(table_uuid) = tab.current_table_id {
+            // Fallback: try to get from active session on table
+            match crate::server::repositories::table_session_repository::find_active_by_table(
+                pool,
+                table_uuid,
+            )
+            .await
+            {
+                Ok(Some(session)) => session.guests_count.unwrap_or(1),
+                _ => 1,
+            }
+        } else {
+            1
+        };
+
         responses.push(CashierTabResponse {
             id: tab.id.to_string(),
             unit_id: tab.unit_id.to_string(),
@@ -145,7 +168,7 @@ pub async fn get_cashier_tabs(
             tab_type: TabType::from_str(&tab.tab_type).unwrap_or(TabType::Standalone),
             status: TabStatus::from_str(&tab.status).unwrap_or(TabStatus::Open),
             customer_name: tab.customer_name.clone(),
-            customer_count: 1, // TODO: get from session if available
+            customer_count,
             table_id,
             table_number,
             table_name,
