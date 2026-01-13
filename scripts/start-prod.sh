@@ -13,7 +13,6 @@
 #   ./scripts/start-prod.sh --clean      # Limpa volumes e reinicia
 #   ./scripts/start-prod.sh --stop       # Para tudo
 #   ./scripts/start-prod.sh --logs       # Mostra logs
-#   ./scripts/start-prod.sh --with-fixtures  # Carrega fixtures (apenas dev/staging)
 #
 
 set -e
@@ -134,29 +133,12 @@ wait_for_app() {
     print_warning "App ainda iniciando... verifique os logs"
 }
 
-load_fixtures() {
-    print_status "Carregando fixtures..."
-
-    # Fixtures estão no diretório raiz do projeto
-    for fixture in fixtures/*.sql; do
-        if [ -f "$fixture" ]; then
-            filename=$(basename "$fixture")
-            echo "  Carregando: $filename"
-            docker compose exec -T postgres \
-                psql -U menudigital -d menudigital -q < "$fixture" 2>/dev/null || true
-        fi
-    done
-
-    print_success "Fixtures carregados"
-}
-
 show_logs() {
     docker compose logs -f
 }
 
 start_services() {
     local build_flag=""
-    local with_fixtures="$2"
 
     if [ "$1" == "--build" ]; then
         build_flag="--build"
@@ -171,11 +153,6 @@ start_services() {
     # App roda migrations automaticamente via init_pool
     print_status "App executando migrations..."
     sleep 5
-
-    # Carregar fixtures se solicitado
-    if [ "$with_fixtures" == "true" ]; then
-        load_fixtures
-    fi
 
     wait_for_app
 
@@ -206,14 +183,10 @@ check_docker
 check_env
 
 # Parse arguments
-WITH_FIXTURES="false"
 ACTION=""
 
 for arg in "$@"; do
     case "$arg" in
-        --with-fixtures)
-            WITH_FIXTURES="true"
-            ;;
         --stop|--clean|--build|--logs|--help|-h)
             ACTION="$arg"
             ;;
@@ -231,10 +204,10 @@ case "${ACTION:-}" in
         ;;
     --clean)
         clean_all
-        start_services --build "$WITH_FIXTURES"
+        start_services --build
         ;;
     --build)
-        start_services --build "$WITH_FIXTURES"
+        start_services --build
         ;;
     --logs)
         show_logs
@@ -248,10 +221,9 @@ case "${ACTION:-}" in
         echo "  --clean          Limpa volumes e reinicia do zero"
         echo "  --stop           Para todos os containers"
         echo "  --logs           Mostra logs em tempo real"
-        echo "  --with-fixtures  Carrega fixtures (apenas dev/staging)"
         echo "  --help           Mostra esta ajuda"
         ;;
     *)
-        start_services "" "$WITH_FIXTURES"
+        start_services ""
         ;;
 esac

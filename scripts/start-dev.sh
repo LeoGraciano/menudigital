@@ -9,6 +9,7 @@
 # Uso:
 #   ./scripts/start-dev.sh                      # Inicia tudo (sem fixtures)
 #   ./scripts/start-dev.sh --with-fixtures      # Inicia tudo + carrega fixtures
+#   ./scripts/start-dev.sh --load-fixtures      # Alias para --with-fixtures
 #   ./scripts/start-dev.sh --build              # Rebuild das imagens
 #   ./scripts/start-dev.sh --clean              # Limpa tudo e reinicia
 #   ./scripts/start-dev.sh --stop               # Para tudo
@@ -239,7 +240,7 @@ ACTION=""
 
 for arg in "$@"; do
     case "$arg" in
-        --with-fixtures)
+        --with-fixtures|--load-fixtures|-f)
             WITH_FIXTURES="true"
             ;;
         --stop|--clean|--build|--logs|--db-only|--help|-h)
@@ -275,7 +276,7 @@ case "${ACTION:-}" in
         echo ""
         echo "Opcoes:"
         echo "  (nenhuma)        Inicia PostgreSQL + App (Dioxus Fullstack)"
-        echo "  --with-fixtures  Carrega fixtures de desenvolvimento"
+        echo "  --with-fixtures, --load-fixtures, -f  Carrega fixtures de desenvolvimento"
         echo "  --build          Rebuild das imagens Docker"
         echo "  --clean          Limpa volumes e reinicia do zero"
         echo "  --stop           Para todos os containers"
@@ -286,6 +287,8 @@ case "${ACTION:-}" in
         echo "Exemplos:"
         echo "  $0                          # Inicia sem fixtures"
         echo "  $0 --with-fixtures          # Inicia com fixtures"
+        echo "  $0 --load-fixtures          # Alias para --with-fixtures"
+        echo "  $0 -f                       # Alias curto para --load-fixtures"
         echo "  $0 --build --with-fixtures  # Rebuild + fixtures"
         ;;
     *)
