@@ -1,4 +1,6 @@
 //! Login Page
+//!
+//! Simple token-based authentication - tokens stored in localStorage.
 
 use crate::components::ui::{Button, ButtonVariant, Input};
 use crate::router::Route;

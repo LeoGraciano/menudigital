@@ -62,23 +62,24 @@ pub async fn create_menu_item(
 
     // Validate destination
     if let Some(ref dest) = payload.destination
-        && !["kitchen", "bar", "both"].contains(&dest.as_str()) {
-            return Err(AppError::Validation(
-                "Destination must be 'kitchen', 'bar', or 'both'".to_string(),
-            ));
-        }
+        && !["kitchen", "bar", "both"].contains(&dest.as_str())
+    {
+        return Err(AppError::Validation(
+            "Destination must be 'kitchen', 'bar', or 'both'".to_string(),
+        ));
+    }
 
     // Validate internal code is unique if provided
     if let Some(ref code) = payload.internal_code
         && !code.trim().is_empty()
-            && let Some(_existing) =
-                menu_item_repository::find_by_internal_code(pool, tenant_id, code).await?
-            {
-                return Err(AppError::Conflict(format!(
-                    "Internal code '{}' already exists",
-                    code
-                )));
-            }
+        && let Some(_existing) =
+            menu_item_repository::find_by_internal_code(pool, tenant_id, code).await?
+    {
+        return Err(AppError::Conflict(format!(
+            "Internal code '{}' already exists",
+            code
+        )));
+    }
 
     // Extract tags before creating item
     let tag_inputs = payload.tags.clone();
@@ -258,47 +259,52 @@ pub async fn update_menu_item(
 
     // Validate name is not empty if being updated
     if let Some(ref name) = payload.name_pt
-        && name.trim().is_empty() {
-            return Err(AppError::Validation(
-                "Menu item name (Portuguese) cannot be empty".to_string(),
-            ));
-        }
+        && name.trim().is_empty()
+    {
+        return Err(AppError::Validation(
+            "Menu item name (Portuguese) cannot be empty".to_string(),
+        ));
+    }
 
     // Validate price if being updated
     if let Some(price) = payload.price
-        && price <= Decimal::ZERO {
-            return Err(AppError::Validation(
-                "Price must be greater than zero".to_string(),
-            ));
-        }
+        && price <= Decimal::ZERO
+    {
+        return Err(AppError::Validation(
+            "Price must be greater than zero".to_string(),
+        ));
+    }
 
     // Validate promotional price if being updated
     if let Some(promo_price) = payload.promotional_price
-        && promo_price <= Decimal::ZERO {
-            return Err(AppError::Validation(
-                "Promotional price must be greater than zero".to_string(),
-            ));
-        }
+        && promo_price <= Decimal::ZERO
+    {
+        return Err(AppError::Validation(
+            "Promotional price must be greater than zero".to_string(),
+        ));
+    }
 
     // Validate destination if being updated
     if let Some(ref dest) = payload.destination
-        && !["kitchen", "bar", "both"].contains(&dest.as_str()) {
-            return Err(AppError::Validation(
-                "Destination must be 'kitchen', 'bar', or 'both'".to_string(),
-            ));
-        }
+        && !["kitchen", "bar", "both"].contains(&dest.as_str())
+    {
+        return Err(AppError::Validation(
+            "Destination must be 'kitchen', 'bar', or 'both'".to_string(),
+        ));
+    }
 
     // Validate internal code uniqueness if being updated
     if let Some(ref code) = payload.internal_code
         && !code.trim().is_empty()
-            && let Some(existing) =
-                menu_item_repository::find_by_internal_code(pool, tenant_id, code).await?
-                && existing.id != id {
-                    return Err(AppError::Conflict(format!(
-                        "Internal code '{}' already exists",
-                        code
-                    )));
-                }
+        && let Some(existing) =
+            menu_item_repository::find_by_internal_code(pool, tenant_id, code).await?
+        && existing.id != id
+    {
+        return Err(AppError::Conflict(format!(
+            "Internal code '{}' already exists",
+            code
+        )));
+    }
 
     // Extract tags before updating
     let tag_inputs = payload.tags.clone();
@@ -395,12 +401,11 @@ pub async fn delete_menu_item(
     let _existing = get_menu_item(pool, id, tenant_id).await?;
 
     // Check if has orders
-    if menu_item_repository::has_orders(pool, id).await?
-        && !force {
-            return Err(AppError::Conflict(
-                "Menu item has orders. Use force=true to delete anyway.".to_string(),
-            ));
-        }
+    if menu_item_repository::has_orders(pool, id).await? && !force {
+        return Err(AppError::Conflict(
+            "Menu item has orders. Use force=true to delete anyway.".to_string(),
+        ));
+    }
 
     // Remove tags first
     tag_service::remove_all_menu_item_tags(pool, id).await?;

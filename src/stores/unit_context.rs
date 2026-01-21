@@ -5,7 +5,7 @@
 
 use dioxus::prelude::*;
 
-use crate::server::functions::cashier::{get_tenant_units, UnitOption};
+use crate::server::functions::cashier::{UnitOption, get_tenant_units};
 
 /// Context for unit selection
 #[derive(Clone)]

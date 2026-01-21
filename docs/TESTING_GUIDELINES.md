@@ -288,9 +288,11 @@ async fn test_create_and_find_order() {
 
 ## Comandos
 
+### Testes Unitários (Rápidos, sem banco)
+
 ```bash
-# Executar todos os testes
-cargo test
+# Executar todos os testes unitários
+cargo test --lib
 
 # Executar testes de um módulo específico
 cargo test shared::models::order
@@ -300,13 +302,28 @@ cargo test test_is_terminal
 
 # Com output detalhado
 cargo test -- --nocapture
-
-# Apenas testes unitários (sem integração)
-cargo test --lib
-
-# Testes de integração apenas
-cargo test --test '*'
 ```
+
+### Testes de Integração (Container Isolado)
+
+```bash
+# Todos os sistemas
+./scripts/test.sh
+
+# Apenas testes de integração
+./scripts/test.sh --integration
+
+# Apenas testes unitários
+./scripts/test.sh --unit
+
+# Apenas testes de componentes
+./scripts/test.sh --components
+
+# Via Docker Compose diretamente
+docker-compose -f docker-compose.test.yml run --rm test
+```
+
+**Nota:** Testes de integração são executados em containers Docker isolados. Veja [COMO_EXECUTAR_TESTES.md](./COMO_EXECUTAR_TESTES.md) para mais detalhes.
 
 ---
 

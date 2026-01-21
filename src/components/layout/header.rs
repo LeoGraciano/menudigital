@@ -2,6 +2,7 @@
 //!
 //! Top navigation bar with user info and actions.
 
+use crate::server::functions::auth::logout;
 use crate::stores::auth::use_auth;
 use dioxus::prelude::*;
 
@@ -106,7 +107,13 @@ fn UserDropdown(initials: String, name: String) -> Element {
     let mut is_open = use_signal(|| false);
 
     let handle_logout = move |_| {
-        auth.logout();
+        let token = auth.token().unwrap_or_default();
+        spawn(async move {
+            // Revoke session on the server
+            let _ = logout(token).await;
+            // Clear local auth state
+            auth.logout();
+        });
     };
 
     rsx! {

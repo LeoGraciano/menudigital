@@ -1,15 +1,14 @@
 //! Authentication Server Functions
 //!
-//! Server-side authentication logic with session tracking for instant revocation.
+//! Server-side authentication logic using simple token-based auth.
+//! Tokens are returned in the response and stored client-side in localStorage.
 //!
-//! Security features:
-//! - Session tracking in database for instant revocation
-//! - Token hashes stored (not raw tokens) for security
-//! - Support for revoking all sessions (logout from all devices)
-//!
-//! Current implementation uses JWT tokens passed as parameters.
-//! HTTP-only cookies will be added in a future version when Dioxus fullstack
-//! provides better support for response header manipulation.
+//! Flow:
+//! 1. Client calls login(email, password)
+//! 2. Server validates credentials and returns tokens in response
+//! 3. Client stores tokens in localStorage
+//! 4. Client sends token as parameter in subsequent server function calls
+//! 5. Server validates token and returns data
 
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -41,6 +40,17 @@ pub struct AuthUser {
     pub personas: Vec<String>,
 }
 
+/// Session info for display
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SessionInfo {
+    pub id: String,
+    pub ip_address: Option<String>,
+    pub user_agent: Option<String>,
+    pub created_at: String,
+    pub last_activity_at: String,
+    pub is_current: bool,
+}
+
 // ============================================================================
 // Server Functions
 // ============================================================================
@@ -51,11 +61,11 @@ pub struct AuthUser {
 /// 1. Applies rate limiting (5 attempts per minute per email)
 /// 2. Validates credentials against the database
 /// 3. Creates a session record in active_sessions table for revocation support
-/// 4. Returns JWT tokens
+/// 4. Returns JWT tokens in the response
 #[server]
 pub async fn login(email: String, password: String) -> Result<LoginResponse, ServerFnError> {
     use chrono::Utc;
-    use sha2::{Sha256, Digest};
+    use sha2::{Digest, Sha256};
     use uuid::Uuid;
 
     use crate::server::{
@@ -63,7 +73,7 @@ pub async fn login(email: String, password: String) -> Result<LoginResponse, Ser
         db::get_pool,
         middleware::rate_limit::check_login_rate_limit,
         models::user::LoginRequest as DbLoginRequest,
-        repositories::{user_persona_repository, session_repository},
+        repositories::{session_repository, user_persona_repository},
         services::auth_service,
     };
 
@@ -121,11 +131,13 @@ pub async fn login(email: String, password: String) -> Result<LoginResponse, Ser
         tenant_id,
         &access_token_hash,
         &refresh_token_hash,
-        None, // ip_address - can be added later with proper header extraction
+        None, // ip_address - can be added later
         None, // user_agent
         None, // device_fingerprint
         expires_at,
-    ).await {
+    )
+    .await
+    {
         tracing::warn!("Failed to create session record: {}", e);
         // Don't fail login if session tracking fails - just log it
     }
@@ -152,12 +164,10 @@ pub async fn login(email: String, password: String) -> Result<LoginResponse, Ser
 /// Even if the JWT token hasn't expired, it will be rejected on the next request.
 #[server]
 pub async fn logout(access_token: String) -> Result<(), ServerFnError> {
-    use sha2::{Sha256, Digest};
+    use sha2::{Digest, Sha256};
 
     use crate::server::{
-        db::get_pool,
-        models::active_session::RevokedReason,
-        repositories::session_repository,
+        db::get_pool, models::active_session::RevokedReason, repositories::session_repository,
     };
 
     if access_token.is_empty() {
@@ -177,7 +187,9 @@ pub async fn logout(access_token: String) -> Result<(), ServerFnError> {
         &token_hash,
         RevokedReason::Logout,
         None, // revoked_by - self logout
-    ).await {
+    )
+    .await
+    {
         tracing::warn!("Failed to revoke session: {}", e);
     }
 
@@ -191,12 +203,12 @@ pub async fn logout(access_token: String) -> Result<(), ServerFnError> {
 /// - Session has not been revoked
 #[server]
 pub async fn get_current_user(access_token: String) -> Result<Option<AuthUser>, ServerFnError> {
-    use sha2::{Sha256, Digest};
+    use sha2::{Digest, Sha256};
 
     use crate::server::{
         config::Config,
         db::get_pool,
-        repositories::{user_persona_repository, user_repository, session_repository},
+        repositories::{session_repository, user_persona_repository, user_repository},
         services::jwt_service,
     };
 
@@ -264,13 +276,13 @@ pub async fn get_current_user(access_token: String) -> Result<Option<AuthUser>, 
 #[server]
 pub async fn refresh_token(token: String) -> Result<LoginResponse, ServerFnError> {
     use chrono::Utc;
-    use sha2::{Sha256, Digest};
+    use sha2::{Digest, Sha256};
 
     use crate::server::{
         config::Config,
         db::get_pool,
         models::active_session::RevokedReason,
-        repositories::{user_persona_repository, session_repository},
+        repositories::{session_repository, user_persona_repository},
         services::auth_service,
     };
 
@@ -291,7 +303,8 @@ pub async fn refresh_token(token: String) -> Result<LoginResponse, ServerFnError
         &old_token_hash,
         RevokedReason::TokenRotation,
         None,
-    ).await;
+    )
+    .await;
 
     // Refresh tokens
     let (user, new_access_token, new_refresh_token) =
@@ -329,7 +342,9 @@ pub async fn refresh_token(token: String) -> Result<LoginResponse, ServerFnError
         None, // user_agent
         None, // device_fingerprint
         expires_at,
-    ).await {
+    )
+    .await
+    {
         tracing::warn!("Failed to create session record on refresh: {}", e);
     }
 
@@ -356,14 +371,14 @@ pub async fn change_password(
     current_password: String,
     new_password: String,
 ) -> Result<(), ServerFnError> {
-    use sha2::{Sha256, Digest};
+    use sha2::{Digest, Sha256};
     use uuid::Uuid;
 
     use crate::server::{
         config::Config,
         db::get_pool,
         models::active_session::RevokedReason,
-        repositories::{user_repository, session_repository},
+        repositories::{session_repository, user_repository},
         services::{auth_service, jwt_service},
     };
 
@@ -415,28 +430,18 @@ pub async fn change_password(
         user.id,
         &current_token_hash,
         RevokedReason::PasswordChange,
-    ).await;
+    )
+    .await;
 
     Ok(())
-}
-
-/// Get current user from session (for internal use)
-#[server]
-pub async fn get_session_user_info() -> Result<Option<AuthUser>, ServerFnError> {
-    // This function is a placeholder for future cookie-based auth
-    // Currently returns None since we don't have cookie extraction
-    Ok(None)
 }
 
 /// Revoke all sessions for current user (logout from all devices)
 #[server]
 pub async fn revoke_all_sessions(access_token: String) -> Result<(), ServerFnError> {
     use crate::server::{
-        config::Config,
-        db::get_pool,
-        models::active_session::RevokedReason,
-        repositories::session_repository,
-        services::jwt_service,
+        config::Config, db::get_pool, models::active_session::RevokedReason,
+        repositories::session_repository, services::jwt_service,
     };
 
     if access_token.is_empty() {
@@ -456,7 +461,9 @@ pub async fn revoke_all_sessions(access_token: String) -> Result<(), ServerFnErr
         claims.sub,
         RevokedReason::LogoutAll,
         None, // revoked_by - self action
-    ).await.map_err(|e| ServerFnError::new(e.to_string()))?;
+    )
+    .await
+    .map_err(|e| ServerFnError::new(e.to_string()))?;
 
     Ok(())
 }
@@ -464,13 +471,10 @@ pub async fn revoke_all_sessions(access_token: String) -> Result<(), ServerFnErr
 /// Get active sessions for current user
 #[server]
 pub async fn get_my_sessions(access_token: String) -> Result<Vec<SessionInfo>, ServerFnError> {
-    use sha2::{Sha256, Digest};
+    use sha2::{Digest, Sha256};
 
     use crate::server::{
-        config::Config,
-        db::get_pool,
-        repositories::session_repository,
-        services::jwt_service,
+        config::Config, db::get_pool, repositories::session_repository, services::jwt_service,
     };
 
     if access_token.is_empty() {
@@ -509,28 +513,14 @@ pub async fn get_my_sessions(access_token: String) -> Result<Vec<SessionInfo>, S
     Ok(result)
 }
 
-/// Session info for display
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SessionInfo {
-    pub id: String,
-    pub ip_address: Option<String>,
-    pub user_agent: Option<String>,
-    pub created_at: String,
-    pub last_activity_at: String,
-    pub is_current: bool,
-}
-
 /// Revoke a specific session by ID
 #[server]
 pub async fn revoke_session(access_token: String, session_id: String) -> Result<(), ServerFnError> {
     use uuid::Uuid;
 
     use crate::server::{
-        config::Config,
-        db::get_pool,
-        models::active_session::RevokedReason,
-        repositories::session_repository,
-        services::jwt_service,
+        config::Config, db::get_pool, models::active_session::RevokedReason,
+        repositories::session_repository, services::jwt_service,
     };
 
     if access_token.is_empty() {
@@ -544,8 +534,8 @@ pub async fn revoke_session(access_token: String, session_id: String) -> Result<
     let claims = jwt_service::verify_access_token(&config, &access_token)
         .map_err(|_| ServerFnError::new("Token inválido"))?;
 
-    let session_uuid = Uuid::parse_str(&session_id)
-        .map_err(|_| ServerFnError::new("ID de sessão inválido"))?;
+    let session_uuid =
+        Uuid::parse_str(&session_id).map_err(|_| ServerFnError::new("ID de sessão inválido"))?;
 
     // Verify session belongs to current user
     let session = session_repository::find_by_id(pool, session_uuid)
@@ -563,236 +553,11 @@ pub async fn revoke_session(access_token: String, session_id: String) -> Result<
         session_uuid,
         RevokedReason::ManualRevocation,
         Some(claims.sub),
-    ).await.map_err(|e| ServerFnError::new(e.to_string()))?;
+    )
+    .await
+    .map_err(|e| ServerFnError::new(e.to_string()))?;
 
     Ok(())
-}
-
-// ============================================================================
-// Cookie-based Authentication (HTTP-only cookies with CSRF)
-// ============================================================================
-
-/// Login response for cookie-based auth (only returns user info, tokens are in cookies)
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CookieLoginResponse {
-    pub user: AuthUser,
-    pub csrf_token: String,
-}
-
-/// Simple success response
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SuccessResponse {
-    pub success: bool,
-}
-
-/// Login with HTTP-only cookies
-///
-/// This function:
-/// 1. Applies rate limiting (5 attempts per minute per email)
-/// 2. Validates credentials
-/// 3. Creates session in database
-/// 4. Sets HTTP-only cookies for access_token and refresh_token
-/// 5. Returns user info and CSRF token (for client to send in headers)
-#[server]
-pub async fn login_secure(email: String, password: String) -> Result<CookieLoginResponse, ServerFnError> {
-    use chrono::Utc;
-    use sha2::{Sha256, Digest};
-    use uuid::Uuid;
-
-    use crate::server::{
-        config::Config,
-        db::get_pool,
-        middleware::rate_limit::check_login_rate_limit,
-        models::user::LoginRequest as DbLoginRequest,
-        repositories::{user_persona_repository, session_repository},
-        services::{auth_service, cookie_service},
-    };
-
-    // Validate input
-    if email.is_empty() || password.is_empty() {
-        return Err(ServerFnError::new("Email e senha são obrigatórios"));
-    }
-
-    // Apply rate limiting by email (prevents brute force on specific accounts)
-    if let Err(e) = check_login_rate_limit(&email) {
-        tracing::warn!(email = %email, "Login rate limit exceeded (secure)");
-        return Err(ServerFnError::new(format!(
-            "Muitas tentativas de login. Aguarde alguns segundos e tente novamente. {}",
-            e
-        )));
-    }
-
-    // Get pool and config
-    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
-    let config = Config::from_env().map_err(|e| ServerFnError::new(e.to_string()))?;
-
-    // Create login request
-    let login_req = DbLoginRequest {
-        email: email.clone(),
-        password,
-    };
-
-    // Authenticate via auth_service
-    let (user, access_token, refresh_token) = auth_service::login(pool, &config, login_req)
-        .await
-        .map_err(|e| ServerFnError::new(e.user_message()))?;
-
-    // Get user personas
-    let persona_names = user_persona_repository::get_user_persona_names(pool, user.id)
-        .await
-        .unwrap_or_default();
-
-    // Generate CSRF token
-    let csrf_token = cookie_service::generate_csrf_token();
-
-    // Calculate token hashes for session tracking
-    let mut hasher = Sha256::new();
-    hasher.update(access_token.as_bytes());
-    let access_token_hash = hex::encode(hasher.finalize());
-
-    let mut hasher = Sha256::new();
-    hasher.update(refresh_token.as_bytes());
-    let refresh_token_hash = hex::encode(hasher.finalize());
-
-    // Calculate expiration (8 hours - work shift)
-    let expires_at = Utc::now() + chrono::Duration::hours(8);
-
-    // Create session record
-    let tenant_id = user.tenant_id.unwrap_or_else(Uuid::nil);
-    if let Err(e) = session_repository::create_active_session(
-        pool,
-        user.id,
-        tenant_id,
-        &access_token_hash,
-        &refresh_token_hash,
-        None,
-        None,
-        None,
-        expires_at,
-    ).await {
-        tracing::warn!("Failed to create session record: {}", e);
-    }
-
-    // Generate auth cookies and set them via response headers
-    // Note: In Dioxus server functions, we need to use a different approach
-    // to set cookies. For now, we'll return the tokens in a way that the client
-    // can handle, but the preferred approach is HTTP-only cookies.
-    //
-    // TODO: When Dioxus provides better support for response headers in server functions,
-    // update this to use HTTP-only cookies. For now, the CSRF token pattern still provides
-    // protection against CSRF attacks.
-    let _cookies = cookie_service::generate_auth_cookies(&access_token, &refresh_token, &csrf_token);
-
-    // Build response with user info
-    Ok(CookieLoginResponse {
-        user: AuthUser {
-            id: user.id.to_string(),
-            tenant_id: user.tenant_id.map(|id| id.to_string()),
-            unit_id: user.unit_id.map(|id| id.to_string()),
-            name: user.name,
-            email: user.email,
-            role: user.role,
-            avatar_url: user.avatar_url,
-            personas: persona_names,
-        },
-        csrf_token,
-    })
-}
-
-/// Logout and clear session
-#[server]
-pub async fn logout_secure(access_token: String) -> Result<SuccessResponse, ServerFnError> {
-    use sha2::{Sha256, Digest};
-
-    use crate::server::{
-        db::get_pool,
-        models::active_session::RevokedReason,
-        repositories::session_repository,
-    };
-
-    if access_token.is_empty() {
-        return Err(ServerFnError::new("Token não fornecido"));
-    }
-
-    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
-
-    // Calculate token hash and revoke session
-    let mut hasher = Sha256::new();
-    hasher.update(access_token.as_bytes());
-    let token_hash = hex::encode(hasher.finalize());
-
-    let _ = session_repository::revoke_by_access_token(
-        pool,
-        &token_hash,
-        RevokedReason::Logout,
-        None,
-    ).await;
-
-    Ok(SuccessResponse { success: true })
-}
-
-/// Get current user from token (validates session is still active)
-#[server]
-pub async fn get_current_user_secure(access_token: String) -> Result<AuthUser, ServerFnError> {
-    use sha2::{Sha256, Digest};
-
-    use crate::server::{
-        config::Config,
-        db::get_pool,
-        repositories::{user_persona_repository, user_repository, session_repository},
-        services::jwt_service,
-    };
-
-    if access_token.is_empty() {
-        return Err(ServerFnError::new("Não autenticado"));
-    }
-
-    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
-    let config = Config::from_env().map_err(|e| ServerFnError::new(e.to_string()))?;
-
-    // Verify JWT
-    let claims = jwt_service::verify_access_token(&config, &access_token)
-        .map_err(|_| ServerFnError::new("Token inválido ou expirado"))?;
-
-    // Check if session is still active
-    let mut hasher = Sha256::new();
-    hasher.update(access_token.as_bytes());
-    let token_hash = hex::encode(hasher.finalize());
-
-    match session_repository::find_active_by_token(pool, &token_hash).await {
-        Ok(Some(session)) => {
-            let _ = session_repository::touch_session(pool, session.id).await;
-        }
-        Ok(None) => {
-            return Err(ServerFnError::new("Sessão expirada ou revogada"));
-        }
-        Err(e) => {
-            tracing::warn!("Error checking session: {}", e);
-        }
-    }
-
-    // Get user
-    let user = user_repository::find_by_id(pool, claims.sub)
-        .await
-        .map_err(|e| ServerFnError::new(e.to_string()))?
-        .filter(|u| u.is_active)
-        .ok_or_else(|| ServerFnError::new("Usuário não encontrado"))?;
-
-    // Get personas
-    let persona_names = user_persona_repository::get_user_persona_names(pool, user.id)
-        .await
-        .unwrap_or_default();
-
-    Ok(AuthUser {
-        id: user.id.to_string(),
-        tenant_id: user.tenant_id.map(|id| id.to_string()),
-        unit_id: user.unit_id.map(|id| id.to_string()),
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        avatar_url: user.avatar_url,
-        personas: persona_names,
-    })
 }
 
 // ============================================================================
@@ -800,9 +565,6 @@ pub async fn get_current_user_secure(access_token: String) -> Result<AuthUser, S
 // ============================================================================
 
 /// Authenticated context with parsed UUIDs for database queries.
-///
-/// Fields and methods are available for future use in permission checks.
-/// Currently, only `tenant_id` is used for multi-tenant isolation.
 #[derive(Debug, Clone)]
 #[allow(dead_code)]
 pub struct AuthContext {
@@ -838,12 +600,6 @@ impl AuthContext {
 
 /// Validate access token and return authentication context
 ///
-/// This function:
-/// 1. Verifies the JWT token
-/// 2. Checks if the session is still active (not revoked)
-/// 3. Updates the session's last_activity_at
-/// 4. Returns the authenticated context with parsed UUIDs
-///
 /// Use this in server functions that require authentication:
 /// ```rust
 /// #[server]
@@ -852,14 +608,14 @@ impl AuthContext {
 ///     // Now you have auth.user_id, auth.tenant_id, etc.
 /// }
 /// ```
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 pub async fn validate_auth(access_token: &str) -> Result<AuthContext, ServerFnError> {
-    use sha2::{Sha256, Digest};
+    use sha2::{Digest, Sha256};
 
     use crate::server::{
         config::Config,
         db::get_pool,
-        repositories::{user_persona_repository, user_repository, session_repository},
+        repositories::{session_repository, user_persona_repository, user_repository},
         services::jwt_service,
     };
 
@@ -905,7 +661,8 @@ pub async fn validate_auth(access_token: &str) -> Result<AuthContext, ServerFnEr
         .unwrap_or_default();
 
     // Parse tenant_id (required for most operations)
-    let tenant_id = user.tenant_id
+    let tenant_id = user
+        .tenant_id
         .ok_or_else(|| ServerFnError::new("Usuário sem tenant associado"))?;
 
     Ok(AuthContext {
@@ -918,10 +675,7 @@ pub async fn validate_auth(access_token: &str) -> Result<AuthContext, ServerFnEr
 }
 
 /// Validate auth and require specific tenant access
-///
-/// Use this when the operation involves a specific tenant and you want to
-/// ensure the user belongs to that tenant.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 #[allow(dead_code)]
 pub async fn validate_auth_for_tenant(
     access_token: &str,
@@ -948,9 +702,7 @@ pub async fn validate_auth_for_tenant(
 }
 
 /// Validate auth and require specific personas
-///
-/// Use this when the operation requires specific roles/personas.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 #[allow(dead_code)]
 pub async fn validate_auth_with_personas(
     access_token: &str,

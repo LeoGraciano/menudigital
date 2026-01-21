@@ -112,7 +112,7 @@ cmd_test() {
     docker compose -f docker-compose.test.yml up migrations
 
     log_info "Executando testes..."
-    docker compose -f docker-compose.test.yml up --exit-code-from test test
+    docker compose -f docker-compose.test.yml up --abort-on-container-exit --exit-code-from test test
     TEST_EXIT=$?
 
     # Cleanup

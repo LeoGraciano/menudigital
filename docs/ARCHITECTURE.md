@@ -1,8 +1,8 @@
 # Arquitetura do Sistema - Menu Digital
 
-**Versao:** 1.1
-**Data:** 07/01/2026
-**Status:** Em Desenvolvimento
+**Versao:** 1.2
+**Data:** 14/01/2026
+**Status:** Em Desenvolvimento Avancado
 
 ---
 

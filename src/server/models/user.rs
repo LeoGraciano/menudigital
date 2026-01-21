@@ -183,7 +183,7 @@ pub struct PersonaInfo {
 }
 
 impl User {
-    pub fn to_response(self, personas: Vec<PersonaInfo>) -> UserResponse {
+    pub fn into_response(self, personas: Vec<PersonaInfo>) -> UserResponse {
         UserResponse {
             id: self.id,
             tenant_id: self.tenant_id,
@@ -220,7 +220,7 @@ pub struct UserDetailResponse {
 }
 
 impl User {
-    pub fn to_detail_response(self, personas: Vec<PersonaInfo>) -> UserDetailResponse {
+    pub fn into_detail_response(self, personas: Vec<PersonaInfo>) -> UserDetailResponse {
         UserDetailResponse {
             id: self.id,
             tenant_id: self.tenant_id,

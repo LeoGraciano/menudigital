@@ -150,7 +150,7 @@ pub struct SessionResponse {
 }
 
 impl ActiveSession {
-    pub fn to_response(self, is_current: bool) -> SessionResponse {
+    pub fn into_response(self, is_current: bool) -> SessionResponse {
         SessionResponse {
             id: self.id,
             user_id: self.user_id,

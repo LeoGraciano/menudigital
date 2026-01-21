@@ -1,4 +1,18 @@
-//! Tab-Order Integration Tests
+//! ⚠️ **CÓDIGO LEGADO - NÃO USADO**
+//!
+//! Este arquivo contém testes do antigo backend Axum (API REST separada).
+//! O projeto atual usa Dioxus Fullstack unificado em `src/server/`.
+//!
+//! **Status:** Mantido apenas para referência histórica.
+//! **Não é executado:** Não está configurado no Cargo.toml.
+//!
+//! Para testes atuais, consulte:
+//! - `tests/integration/repository_tests.rs`
+//! - `tests/integration/endpoints_tests.rs`
+//!
+//! ---
+//!
+//! Tab-Order Integration Tests (LEGADO)
 //!
 //! Tests for integration between Tabs and Orders modules.
 //! These tests cover business rules from PRD.md that require both modules.

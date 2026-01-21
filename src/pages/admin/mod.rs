@@ -8,13 +8,14 @@ use rust_decimal::Decimal;
 
 use crate::hooks::use_auth_guard_with_role;
 use crate::server::functions::admin::{
-    create_category, create_menu_item, create_user, delete_category, delete_menu_item, delete_user,
+    AdminCategory, AdminMenuItem, AdminUser, CreateCategoryInput, CreateMenuItemInput,
+    CreateUserInput, DayHoursConfig, OperatingHoursConfig, UpdateCategoryInput,
+    UpdateMenuItemInput, UpdateUnitSettingsInput, UpdateUserInput, create_category,
+    create_menu_item, create_user, delete_category, delete_menu_item, delete_user,
     get_admin_categories, get_admin_menu_items, get_admin_personas, get_admin_users,
     get_unit_settings, reset_user_password, toggle_category_status, toggle_menu_item_availability,
-    toggle_menu_item_featured, toggle_user_status, update_category, update_menu_item, update_user,
-    update_unit_settings, AdminCategory, AdminMenuItem, AdminUser, CreateCategoryInput,
-    CreateMenuItemInput, CreateUserInput, DayHoursConfig, OperatingHoursConfig,
-    UpdateCategoryInput, UpdateMenuItemInput, UpdateUnitSettingsInput, UpdateUserInput,
+    toggle_menu_item_featured, toggle_user_status, update_category, update_menu_item,
+    update_unit_settings, update_user,
 };
 use crate::stores::use_auth;
 
@@ -53,7 +54,9 @@ pub fn AdminCategories() -> Element {
             if let (Some(id), Some(t)) = (uid, tkn) {
                 get_admin_categories(t, id).await
             } else {
-                Err(dioxus::prelude::ServerFnError::new("Unidade não encontrada ou não autenticado"))
+                Err(dioxus::prelude::ServerFnError::new(
+                    "Unidade não encontrada ou não autenticado",
+                ))
             }
         }
     });
@@ -100,17 +103,20 @@ pub fn AdminCategories() -> Element {
             is_saving.set(true);
             let result = if let Some(t) = tkn {
                 if let Some(cat) = editing {
-                    update_category(t, UpdateCategoryInput {
-                        id: cat.id,
-                        name_pt: Some(name),
-                        name_en: name_en_val,
-                        description_pt: desc,
-                        description_en: None,
-                        image_url: img,
-                        display_order: Some(order),
-                        parent_category_id: None,
-                        is_active: None,
-                    })
+                    update_category(
+                        t,
+                        UpdateCategoryInput {
+                            id: cat.id,
+                            name_pt: Some(name),
+                            name_en: name_en_val,
+                            description_pt: desc,
+                            description_en: None,
+                            image_url: img,
+                            display_order: Some(order),
+                            parent_category_id: None,
+                            is_active: None,
+                        },
+                    )
                     .await
                 } else if let Some(id) = uid {
                     create_category(
@@ -128,7 +134,9 @@ pub fn AdminCategories() -> Element {
                     )
                     .await
                 } else {
-                    Err(dioxus::prelude::ServerFnError::new("Unidade não encontrada"))
+                    Err(dioxus::prelude::ServerFnError::new(
+                        "Unidade não encontrada",
+                    ))
                 }
             } else {
                 Err(dioxus::prelude::ServerFnError::new("Não autenticado"))
@@ -154,9 +162,10 @@ pub fn AdminCategories() -> Element {
         let tkn = auth.token();
         spawn(async move {
             if let Some(t) = tkn
-                && delete_category(t, cat_id).await.is_ok() {
-                    categories_resource.restart();
-                }
+                && delete_category(t, cat_id).await.is_ok()
+            {
+                categories_resource.restart();
+            }
         });
     };
 
@@ -165,9 +174,10 @@ pub fn AdminCategories() -> Element {
         let tkn = auth.token();
         spawn(async move {
             if let Some(t) = tkn
-                && toggle_category_status(t, cat_id).await.is_ok() {
-                    categories_resource.restart();
-                }
+                && toggle_category_status(t, cat_id).await.is_ok()
+            {
+                categories_resource.restart();
+            }
         });
     };
 
@@ -468,7 +478,9 @@ pub fn AdminMenu() -> Element {
             if let (Some(id), Some(t)) = (uid, tkn) {
                 get_admin_categories(t, id).await
             } else {
-                Err(dioxus::prelude::ServerFnError::new("Unidade não encontrada ou não autenticado"))
+                Err(dioxus::prelude::ServerFnError::new(
+                    "Unidade não encontrada ou não autenticado",
+                ))
             }
         }
     });
@@ -487,7 +499,9 @@ pub fn AdminMenu() -> Element {
             if let (Some(id), Some(t)) = (uid, tkn) {
                 get_admin_menu_items(t, id, cat).await
             } else {
-                Err(dioxus::prelude::ServerFnError::new("Unidade não encontrada ou não autenticado"))
+                Err(dioxus::prelude::ServerFnError::new(
+                    "Unidade não encontrada ou não autenticado",
+                ))
             }
         }
     });
@@ -543,25 +557,28 @@ pub fn AdminMenu() -> Element {
             is_saving.set(true);
             let result = if let Some(t) = tkn {
                 if let Some(item) = editing {
-                    update_menu_item(t, UpdateMenuItemInput {
-                        id: item.id,
-                        name_pt: Some(name),
-                        name_en: name_en_val,
-                        description_pt: desc,
-                        description_en: None,
-                        short_description_pt: None,
-                        short_description_en: None,
-                        price: Some(p),
-                        promotional_price: promo,
-                        image_url: img,
-                        category_id: Some(cat),
-                        display_order: Some(order),
-                        prep_time_minutes: None,
-                        calories: None,
-                        is_available: None,
-                        is_featured: None,
-                        destination: None,
-                    })
+                    update_menu_item(
+                        t,
+                        UpdateMenuItemInput {
+                            id: item.id,
+                            name_pt: Some(name),
+                            name_en: name_en_val,
+                            description_pt: desc,
+                            description_en: None,
+                            short_description_pt: None,
+                            short_description_en: None,
+                            price: Some(p),
+                            promotional_price: promo,
+                            image_url: img,
+                            category_id: Some(cat),
+                            display_order: Some(order),
+                            prep_time_minutes: None,
+                            calories: None,
+                            is_available: None,
+                            is_featured: None,
+                            destination: None,
+                        },
+                    )
                     .await
                 } else if let Some(id) = uid {
                     create_menu_item(
@@ -586,7 +603,9 @@ pub fn AdminMenu() -> Element {
                     )
                     .await
                 } else {
-                    Err(dioxus::prelude::ServerFnError::new("Unidade não encontrada"))
+                    Err(dioxus::prelude::ServerFnError::new(
+                        "Unidade não encontrada",
+                    ))
                 }
             } else {
                 Err(dioxus::prelude::ServerFnError::new("Não autenticado"))
@@ -615,9 +634,10 @@ pub fn AdminMenu() -> Element {
         let tkn = auth.token();
         spawn(async move {
             if let Some(t) = tkn
-                && delete_menu_item(t, item_id).await.is_ok() {
-                    items_resource.restart();
-                }
+                && delete_menu_item(t, item_id).await.is_ok()
+            {
+                items_resource.restart();
+            }
         });
     };
 
@@ -626,9 +646,10 @@ pub fn AdminMenu() -> Element {
         let tkn = auth.token();
         spawn(async move {
             if let Some(t) = tkn
-                && toggle_menu_item_availability(t, item_id).await.is_ok() {
-                    items_resource.restart();
-                }
+                && toggle_menu_item_availability(t, item_id).await.is_ok()
+            {
+                items_resource.restart();
+            }
         });
     };
 
@@ -637,9 +658,10 @@ pub fn AdminMenu() -> Element {
         let tkn = auth.token();
         spawn(async move {
             if let Some(t) = tkn
-                && toggle_menu_item_featured(t, item_id).await.is_ok() {
-                    items_resource.restart();
-                }
+                && toggle_menu_item_featured(t, item_id).await.is_ok()
+            {
+                items_resource.restart();
+            }
         });
     };
 
@@ -1043,7 +1065,9 @@ pub fn AdminUsers() -> Element {
             if let (Some(id), Some(t)) = (uid, tkn) {
                 get_admin_users(t, id).await
             } else {
-                Err(dioxus::prelude::ServerFnError::new("Unidade não encontrada ou não autenticado"))
+                Err(dioxus::prelude::ServerFnError::new(
+                    "Unidade não encontrada ou não autenticado",
+                ))
             }
         }
     });
@@ -1061,7 +1085,9 @@ pub fn AdminUsers() -> Element {
             if let (Some(id), Some(t)) = (uid, tkn) {
                 get_admin_personas(t, id).await
             } else {
-                Err(dioxus::prelude::ServerFnError::new("Unidade não encontrada ou não autenticado"))
+                Err(dioxus::prelude::ServerFnError::new(
+                    "Unidade não encontrada ou não autenticado",
+                ))
             }
         }
     });
@@ -1111,13 +1137,16 @@ pub fn AdminUsers() -> Element {
             is_saving.set(true);
             let result = if let Some(t) = tkn {
                 if let Some(user) = editing {
-                    update_user(t, UpdateUserInput {
-                        id: user.id,
-                        name: Some(name),
-                        phone,
-                        role: Some(role),
-                        persona_ids: Some(persona_ids),
-                    })
+                    update_user(
+                        t,
+                        UpdateUserInput {
+                            id: user.id,
+                            name: Some(name),
+                            phone,
+                            role: Some(role),
+                            persona_ids: Some(persona_ids),
+                        },
+                    )
                     .await
                 } else if let Some(id) = uid {
                     create_user(
@@ -1134,7 +1163,9 @@ pub fn AdminUsers() -> Element {
                     )
                     .await
                 } else {
-                    Err(dioxus::prelude::ServerFnError::new("Unidade não encontrada"))
+                    Err(dioxus::prelude::ServerFnError::new(
+                        "Unidade não encontrada",
+                    ))
                 }
             } else {
                 Err(dioxus::prelude::ServerFnError::new("Não autenticado"))
@@ -1161,9 +1192,10 @@ pub fn AdminUsers() -> Element {
         let tkn = auth.token();
         spawn(async move {
             if let Some(t) = tkn
-                && toggle_user_status(t, user_id).await.is_ok() {
-                    users_resource.restart();
-                }
+                && toggle_user_status(t, user_id).await.is_ok()
+            {
+                users_resource.restart();
+            }
         });
     };
 
@@ -1172,9 +1204,10 @@ pub fn AdminUsers() -> Element {
         let tkn = auth.token();
         spawn(async move {
             if let Some(t) = tkn
-                && delete_user(t, user_id).await.is_ok() {
-                    users_resource.restart();
-                }
+                && delete_user(t, user_id).await.is_ok()
+            {
+                users_resource.restart();
+            }
         });
     };
 
@@ -1206,9 +1239,11 @@ pub fn AdminUsers() -> Element {
     };
 
     // Available roles
-    let roles = [("tenant_admin", "Administrador"),
+    let roles = [
+        ("tenant_admin", "Administrador"),
         ("manager", "Gerente"),
-        ("employee", "Funcionário")];
+        ("employee", "Funcionário"),
+    ];
 
     rsx! {
         div { class: "min-h-screen bg-secondary-50",
@@ -1602,7 +1637,9 @@ pub fn AdminSettings() -> Element {
             if let (Some(id), Some(t)) = (uid, tkn) {
                 get_unit_settings(t, id).await
             } else {
-                Err(dioxus::prelude::ServerFnError::new("Unidade não encontrada ou não autenticado"))
+                Err(dioxus::prelude::ServerFnError::new(
+                    "Unidade não encontrada ou não autenticado",
+                ))
             }
         }
     });
@@ -1645,25 +1682,31 @@ pub fn AdminSettings() -> Element {
                 is_saving.set(true);
                 save_message.set(None);
 
-                let result = update_unit_settings(t, UpdateUnitSettingsInput {
-                    unit_id: id,
-                    name: Some(name),
-                    phone,
-                    full_address: address,
-                    city,
-                    state,
-                    zip_code: zip,
-                    cashier_mode: Some(cashier_mode),
-                    default_service_fee_pct: Some(service_fee),
-                    operating_hours: hours,
-                })
+                let result = update_unit_settings(
+                    t,
+                    UpdateUnitSettingsInput {
+                        unit_id: id,
+                        name: Some(name),
+                        phone,
+                        full_address: address,
+                        city,
+                        state,
+                        zip_code: zip,
+                        cashier_mode: Some(cashier_mode),
+                        default_service_fee_pct: Some(service_fee),
+                        operating_hours: hours,
+                    },
+                )
                 .await;
 
                 is_saving.set(false);
 
                 match result {
                     Ok(_) => {
-                        save_message.set(Some((true, "Configurações salvas com sucesso!".to_string())));
+                        save_message.set(Some((
+                            true,
+                            "Configurações salvas com sucesso!".to_string(),
+                        )));
                         settings_resource.restart();
                     }
                     Err(e) => {
@@ -1687,17 +1730,15 @@ pub fn AdminSettings() -> Element {
 
     // Helper to get day hours
     let get_day_hours = move |day: &str| -> Option<DayHoursConfig> {
-        form_hours.read().as_ref().and_then(|h| {
-            match day {
-                "monday" => h.monday.clone(),
-                "tuesday" => h.tuesday.clone(),
-                "wednesday" => h.wednesday.clone(),
-                "thursday" => h.thursday.clone(),
-                "friday" => h.friday.clone(),
-                "saturday" => h.saturday.clone(),
-                "sunday" => h.sunday.clone(),
-                _ => None,
-            }
+        form_hours.read().as_ref().and_then(|h| match day {
+            "monday" => h.monday.clone(),
+            "tuesday" => h.tuesday.clone(),
+            "wednesday" => h.wednesday.clone(),
+            "thursday" => h.thursday.clone(),
+            "friday" => h.friday.clone(),
+            "saturday" => h.saturday.clone(),
+            "sunday" => h.sunday.clone(),
+            _ => None,
         })
     };
 

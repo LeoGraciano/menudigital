@@ -39,13 +39,22 @@ fn test_tenant_admin_without_unit_needs_unit_switcher() {
     let user = TestUser::tenant_admin_restaurant();
 
     // TenantAdmin should NOT have a unit_id
-    assert!(user.unit_id.is_none(), "TenantAdmin should have unit_id = NULL in fixtures");
+    assert!(
+        user.unit_id.is_none(),
+        "TenantAdmin should have unit_id = NULL in fixtures"
+    );
 
     // TenantAdmin should be able to switch units
-    assert!(user.can_switch_units(), "TenantAdmin should be able to switch units");
+    assert!(
+        user.can_switch_units(),
+        "TenantAdmin should be able to switch units"
+    );
 
     // TenantAdmin needs to select a unit for cashier
-    assert!(user.needs_unit_selection_for_cashier(), "TenantAdmin without unit_id needs unit selection");
+    assert!(
+        user.needs_unit_selection_for_cashier(),
+        "TenantAdmin without unit_id needs unit selection"
+    );
 }
 
 /// Test that Manager with unit_id doesn't need unit switcher
@@ -57,10 +66,16 @@ fn test_manager_with_unit_direct_access() {
     assert!(user.unit_id.is_some(), "Manager should have unit_id set");
 
     // Manager cannot switch units
-    assert!(!user.can_switch_units(), "Manager should not be able to switch units");
+    assert!(
+        !user.can_switch_units(),
+        "Manager should not be able to switch units"
+    );
 
     // Manager doesn't need to select a unit
-    assert!(!user.needs_unit_selection_for_cashier(), "Manager with unit_id doesn't need selection");
+    assert!(
+        !user.needs_unit_selection_for_cashier(),
+        "Manager with unit_id doesn't need selection"
+    );
 }
 
 /// Test that Employee with unit_id has direct access
@@ -72,10 +87,16 @@ fn test_employee_with_unit_direct_access() {
     assert!(user.unit_id.is_some(), "Employee should have unit_id set");
 
     // Employee cannot switch units
-    assert!(!user.can_switch_units(), "Employee should not be able to switch units");
+    assert!(
+        !user.can_switch_units(),
+        "Employee should not be able to switch units"
+    );
 
     // Employee doesn't need to select a unit
-    assert!(!user.needs_unit_selection_for_cashier(), "Employee with unit_id doesn't need selection");
+    assert!(
+        !user.needs_unit_selection_for_cashier(),
+        "Employee with unit_id doesn't need selection"
+    );
 }
 
 /// Test that SuperAdmin can switch units
@@ -84,11 +105,17 @@ fn test_super_admin_can_switch_units() {
     let user = TestUser::super_admin();
 
     // SuperAdmin has no tenant_id or unit_id
-    assert!(user.tenant_id.is_none(), "SuperAdmin should have no tenant_id");
+    assert!(
+        user.tenant_id.is_none(),
+        "SuperAdmin should have no tenant_id"
+    );
     assert!(user.unit_id.is_none(), "SuperAdmin should have no unit_id");
 
     // SuperAdmin can switch units
-    assert!(user.can_switch_units(), "SuperAdmin should be able to switch units");
+    assert!(
+        user.can_switch_units(),
+        "SuperAdmin should be able to switch units"
+    );
 }
 
 /// Test all personas have correct expected access paths
@@ -121,10 +148,7 @@ fn test_cashier_access_scenarios() {
     let scenarios = AccessTestScenario::generate_cashier_scenarios();
 
     for scenario in scenarios {
-        println!(
-            "Scenario: {} - {}",
-            scenario.name, scenario.description
-        );
+        println!("Scenario: {} - {}", scenario.name, scenario.description);
 
         // Verify the user can access the path according to our rules
         let can_access = scenario.user.can_access(&scenario.path);
@@ -186,7 +210,10 @@ fn test_original_bug_scenario() {
     // Verify this is the exact user from the bug report
     assert_eq!(user.email, "joao@bomsabor.com");
     assert_eq!(user.role, "TenantAdmin");
-    assert!(user.unit_id.is_none(), "This user should have NULL unit_id (the bug scenario)");
+    assert!(
+        user.unit_id.is_none(),
+        "This user should have NULL unit_id (the bug scenario)"
+    );
 
     // With the fix, this user:
     // 1. Can switch units (has UnitSwitcher)

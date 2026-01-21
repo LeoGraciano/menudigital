@@ -78,7 +78,7 @@ impl ToastStore {
                 use gloo_timers::future::sleep;
                 sleep(std::time::Duration::from_secs(4)).await;
             }
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(feature = "server")]
             {
                 tokio::time::sleep(std::time::Duration::from_secs(4)).await;
             }

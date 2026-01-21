@@ -140,3 +140,77 @@ pub struct MenuItemTag {
     pub tag_id: Uuid,
     pub created_at: Option<DateTime<Utc>>,
 }
+
+// ============================================================================
+// Tests
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    mod normalize_tag_name {
+        use super::*;
+
+        #[test]
+        fn test_normalize_lowercase() {
+            let result = normalize_tag_name("VEGANO");
+            assert_eq!(result, "vegano");
+        }
+
+        #[test]
+        fn test_normalize_spaces_to_hyphens() {
+            let result = normalize_tag_name("sem gluten");
+            assert_eq!(result, "sem-gluten");
+        }
+
+        #[test]
+        fn test_normalize_multiple_spaces() {
+            // Multiple spaces become multiple hyphens (current behavior)
+            let result = normalize_tag_name("sem  gluten  especial");
+            assert_eq!(result, "sem--gluten--especial");
+        }
+
+        #[test]
+        fn test_normalize_removes_special_chars() {
+            let result = normalize_tag_name("tag@#$%special!");
+            assert_eq!(result, "tagspecial");
+        }
+
+        #[test]
+        fn test_normalize_keeps_hyphens() {
+            let result = normalize_tag_name("sem-gluten");
+            assert_eq!(result, "sem-gluten");
+        }
+
+        #[test]
+        fn test_normalize_keeps_numbers() {
+            let result = normalize_tag_name("tag123");
+            assert_eq!(result, "tag123");
+        }
+
+        #[test]
+        fn test_normalize_trims_whitespace() {
+            let result = normalize_tag_name("  tag  ");
+            assert_eq!(result, "tag");
+        }
+
+        #[test]
+        fn test_normalize_empty_string() {
+            let result = normalize_tag_name("");
+            assert_eq!(result, "");
+        }
+
+        #[test]
+        fn test_normalize_only_special_chars() {
+            let result = normalize_tag_name("@#$%");
+            assert_eq!(result, "");
+        }
+
+        #[test]
+        fn test_normalize_mixed_case_and_spaces() {
+            let result = normalize_tag_name("Sem Gluten Especial");
+            assert_eq!(result, "sem-gluten-especial");
+        }
+    }
+}

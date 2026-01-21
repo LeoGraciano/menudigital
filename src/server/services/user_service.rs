@@ -313,3 +313,108 @@ fn verify_password(password: &str, hash: &str) -> AppResult<()> {
 
     Ok(())
 }
+
+// ============================================================================
+// Tests
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    mod validate_password {
+        use super::*;
+
+        #[test]
+        fn test_validate_password_too_short() {
+            let result = validate_password("Short1");
+            assert!(result.is_err());
+            if let Err(AppError::Validation(msg)) = result {
+                assert!(msg.contains("8 characters"));
+            } else {
+                panic!("Expected Validation error");
+            }
+        }
+
+        #[test]
+        fn test_validate_password_no_uppercase() {
+            let result = validate_password("lowercase123");
+            assert!(result.is_err());
+            if let Err(AppError::Validation(msg)) = result {
+                assert!(msg.contains("uppercase"));
+            } else {
+                panic!("Expected Validation error");
+            }
+        }
+
+        #[test]
+        fn test_validate_password_no_lowercase() {
+            let result = validate_password("UPPERCASE123");
+            assert!(result.is_err());
+            if let Err(AppError::Validation(msg)) = result {
+                assert!(msg.contains("lowercase"));
+            } else {
+                panic!("Expected Validation error");
+            }
+        }
+
+        #[test]
+        fn test_validate_password_no_digit() {
+            let result = validate_password("NoDigitsHere");
+            assert!(result.is_err());
+            if let Err(AppError::Validation(msg)) = result {
+                assert!(msg.contains("digit"));
+            } else {
+                panic!("Expected Validation error");
+            }
+        }
+
+        #[test]
+        fn test_validate_password_valid() {
+            let result = validate_password("ValidPass123");
+            assert!(result.is_ok());
+        }
+
+        #[test]
+        fn test_validate_password_valid_with_special() {
+            let result = validate_password("ValidPass123!");
+            assert!(result.is_ok());
+        }
+
+        #[test]
+        fn test_validate_password_exactly_8_chars() {
+            let result = validate_password("Pass1234");
+            assert!(result.is_ok());
+        }
+    }
+
+    mod validate_role {
+        use super::*;
+
+        #[test]
+        fn test_validate_role_valid_roles() {
+            let valid_roles = ["staff_admin", "tenant_admin", "tenant_staff", "manager", "employee"];
+            for role in valid_roles {
+                let result = validate_role(role);
+                assert!(result.is_ok(), "Role {} should be valid", role);
+            }
+        }
+
+        #[test]
+        fn test_validate_role_invalid() {
+            let result = validate_role("invalid_role");
+            assert!(result.is_err());
+            if let Err(AppError::Validation(msg)) = result {
+                assert!(msg.contains("Invalid role"));
+            } else {
+                panic!("Expected Validation error");
+            }
+        }
+
+        #[test]
+        fn test_validate_role_empty() {
+            let result = validate_role("");
+            assert!(result.is_err());
+        }
+    }
+}

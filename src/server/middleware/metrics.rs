@@ -11,8 +11,8 @@
 //! Usage:
 //! Call `get_metrics()` server function to get Prometheus-formatted metrics.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 // ============================================================================
@@ -56,7 +56,11 @@ impl Counter {
     pub fn to_prometheus(&self) -> String {
         format!(
             "# HELP {} {}\n# TYPE {} counter\n{} {}\n",
-            self.name, self.help, self.name, self.name, self.get()
+            self.name,
+            self.help,
+            self.name,
+            self.name,
+            self.get()
         )
     }
 }
@@ -103,7 +107,11 @@ impl Gauge {
     pub fn to_prometheus(&self) -> String {
         format!(
             "# HELP {} {}\n# TYPE {} gauge\n{} {}\n",
-            self.name, self.help, self.name, self.name, self.get()
+            self.name,
+            self.help,
+            self.name,
+            self.name,
+            self.get()
         )
     }
 }
@@ -128,7 +136,9 @@ pub struct Histogram {
 impl Histogram {
     /// Create with default latency buckets (in milliseconds)
     pub fn new_latency(name: &'static str, help: &'static str) -> Self {
-        let bucket_boundaries = vec![5.0, 10.0, 25.0, 50.0, 100.0, 250.0, 500.0, 1000.0, 2500.0, 5000.0, 10000.0];
+        let bucket_boundaries = vec![
+            5.0, 10.0, 25.0, 50.0, 100.0, 250.0, 500.0, 1000.0, 2500.0, 5000.0, 10000.0,
+        ];
         let buckets = bucket_boundaries
             .into_iter()
             .map(|le| HistogramBucket {
@@ -189,7 +199,11 @@ impl Histogram {
         // Sum and count
         let sum_ms = self.sum.load(Ordering::Relaxed) as f64 / 1000.0;
         output.push_str(&format!("{}_sum {}\n", self.name, sum_ms));
-        output.push_str(&format!("{}_count {}\n", self.name, self.count.load(Ordering::Relaxed)));
+        output.push_str(&format!(
+            "{}_count {}\n",
+            self.name,
+            self.count.load(Ordering::Relaxed)
+        ));
 
         output
     }
@@ -286,7 +300,8 @@ impl AppMetrics {
     /// Record a payment amount (in cents)
     pub fn record_payment(&self, amount_cents: u64) {
         self.payments_processed_total.inc();
-        self.payments_amount_total.fetch_add(amount_cents, Ordering::Relaxed);
+        self.payments_amount_total
+            .fetch_add(amount_cents, Ordering::Relaxed);
     }
 
     /// Format all metrics for Prometheus

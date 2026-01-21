@@ -2,30 +2,34 @@
 //!
 //! Database operations for orders.
 
+use rust_decimal::Decimal;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::server::error::AppResult;
 use crate::server::models::{Order, OrderFilter, OrderListItem};
 
+/// Parameters for creating a new order
+#[derive(Debug, Clone)]
+pub struct CreateOrderParams<'a> {
+    pub tenant_id: Uuid,
+    pub unit_id: Uuid,
+    pub tab_id: Option<Uuid>,
+    pub table_id: Option<Uuid>,
+    pub area_id: Option<Uuid>,
+    pub customer_name: Option<&'a str>,
+    pub customer_phone: Option<&'a str>,
+    pub notes: Option<&'a str>,
+    pub subtotal: Decimal,
+    pub total: Decimal,
+    pub attendant_id: Option<Uuid>,
+}
+
 pub struct OrderRepository;
 
 impl OrderRepository {
     /// Create a new order
-    pub async fn create(
-        pool: &PgPool,
-        tenant_id: Uuid,
-        unit_id: Uuid,
-        tab_id: Option<Uuid>,
-        table_id: Option<Uuid>,
-        area_id: Option<Uuid>,
-        customer_name: Option<&str>,
-        customer_phone: Option<&str>,
-        notes: Option<&str>,
-        subtotal: rust_decimal::Decimal,
-        total: rust_decimal::Decimal,
-        attendant_id: Option<Uuid>,
-    ) -> AppResult<Order> {
+    pub async fn create(pool: &PgPool, params: CreateOrderParams<'_>) -> AppResult<Order> {
         let order = sqlx::query_as::<_, Order>(
             r#"
             INSERT INTO orders (
@@ -38,17 +42,17 @@ impl OrderRepository {
             RETURNING *
             "#,
         )
-        .bind(tenant_id)
-        .bind(unit_id)
-        .bind(tab_id)
-        .bind(table_id)
-        .bind(area_id)
-        .bind(customer_name)
-        .bind(customer_phone)
-        .bind(notes)
-        .bind(subtotal)
-        .bind(total)
-        .bind(attendant_id)
+        .bind(params.tenant_id)
+        .bind(params.unit_id)
+        .bind(params.tab_id)
+        .bind(params.table_id)
+        .bind(params.area_id)
+        .bind(params.customer_name)
+        .bind(params.customer_phone)
+        .bind(params.notes)
+        .bind(params.subtotal)
+        .bind(params.total)
+        .bind(params.attendant_id)
         .fetch_one(pool)
         .await?;
 

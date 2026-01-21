@@ -8,9 +8,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::server::error::AppResult;
-use crate::server::models::{
-    ActiveSession, CustomerSession, RevokedReason, UnitSecuritySettings,
-};
+use crate::server::models::{ActiveSession, CustomerSession, RevokedReason, UnitSecuritySettings};
 
 // ============================================================
 // ACTIVE SESSIONS (Staff)

@@ -11,13 +11,13 @@ mod components;
 mod hooks;
 mod pages;
 mod router;
-mod server;
-mod shared;
+pub mod server; // Public for tests
+pub mod shared; // Public for tests
 mod stores;
 
 fn main() {
-    // Server-side initialization
-    #[cfg(not(target_arch = "wasm32"))]
+    // Server-side initialization (only when server feature is enabled)
+    #[cfg(feature = "server")]
     {
         // Load environment variables first
         dotenvy::dotenv().ok();
@@ -53,9 +53,9 @@ fn main() {
 /// - `RUST_LOG`: Log level filter (default: "info")
 /// - `LOG_FORMAT`: "json" or "pretty" (default: auto-detect based on environment)
 /// - `ENVIRONMENT`: "production", "staging", or "development"
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 fn init_logging() {
-    use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
+    use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt, util::SubscriberInitExt};
 
     // Get log level from environment (default: info)
     let env_filter = EnvFilter::try_from_default_env()
@@ -112,7 +112,7 @@ fn init_logging() {
 /// - LOG_FORMAT=json is explicitly set, OR
 /// - ENVIRONMENT is "production" or "staging", OR
 /// - Running in release mode without explicit LOG_FORMAT
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 fn should_use_json_logging() -> bool {
     // Check explicit LOG_FORMAT setting
     if let Ok(format) = std::env::var("LOG_FORMAT") {

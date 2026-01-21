@@ -337,8 +337,8 @@ pub fn check_registration_rate_limit(ip: &str) -> Result<RateLimitInfo, RateLimi
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::thread;
     use std::sync::atomic::{AtomicU64, Ordering};
+    use std::thread;
 
     // Generate unique test IDs to avoid conflicts between parallel tests
     static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -423,8 +423,16 @@ mod tests {
 
         let headers = info.to_headers();
         assert_eq!(headers.len(), 3);
-        assert!(headers.iter().any(|(k, v)| *k == "X-RateLimit-Limit" && v == "100"));
-        assert!(headers.iter().any(|(k, v)| *k == "X-RateLimit-Remaining" && v == "95"));
+        assert!(
+            headers
+                .iter()
+                .any(|(k, v)| *k == "X-RateLimit-Limit" && v == "100")
+        );
+        assert!(
+            headers
+                .iter()
+                .any(|(k, v)| *k == "X-RateLimit-Remaining" && v == "95")
+        );
     }
 
     #[test]

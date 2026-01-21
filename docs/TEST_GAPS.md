@@ -158,14 +158,18 @@ Os seguintes usuários existem nas fixtures para testes:
 ## Comandos para Executar Testes
 
 ```bash
-# Executar todos os testes
-cargo test
+# Executar todos os testes (container isolado)
+./scripts/test.sh  # Todos os sistemas
+./scripts/test.sh  # Linux/Mac
+
+# Apenas testes unitários
+./scripts/test.sh --unit
+
+# Apenas testes de integração
+./scripts/test.sh --integration
 
 # Executar testes de um módulo específico
 cargo test server::functions::cashier
-
-# Apenas testes unitários (sem integração)
-cargo test --lib
 
 # Com output detalhado
 cargo test -- --nocapture

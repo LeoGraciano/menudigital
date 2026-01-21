@@ -73,6 +73,7 @@ FROM tools AS test
 
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
+COPY tests ./tests
 COPY migrations ./migrations
 COPY assets ./assets
 COPY public ./public
@@ -84,39 +85,8 @@ RUN cargo test --no-run 2>&1 || true
 
 RUN mkdir -p /app/logs
 
-COPY <<'EOF' /app/run-tests.sh
-#!/bin/bash
-set -o pipefail
-
-echo "Waiting for database..."
-until pg_isready -h postgres -U menudigital_test -d menudigital_test; do
-  sleep 1
-done
-
-echo "Running sqlx migrations..."
-sqlx migrate run --source migrations
-
-echo "Loading test fixtures..."
-for fixture in /app/fixtures/*.sql; do
-  if [ -f "$fixture" ]; then
-    echo "  Loading $fixture..."
-    PGPASSWORD=menudigital_test psql -h postgres -U menudigital_test -d menudigital_test -f "$fixture"
-  fi
-done
-
-echo "Running tests..."
-cargo test 2>&1 | tee /app/logs/test-output.log
-TEST_EXIT_CODE=${PIPESTATUS[0]}
-
-if [ $TEST_EXIT_CODE -ne 0 ]; then
-  echo ""
-  echo "=== TEST ERRORS ==="
-  grep -E "error\[E|FAILED|panicked" /app/logs/test-output.log || true
-fi
-
-exit $TEST_EXIT_CODE
-EOF
-
+# Script para executar testes dentro do container
+COPY scripts/run-tests-container.sh /app/run-tests.sh
 RUN chmod +x /app/run-tests.sh
 
 CMD ["/app/run-tests.sh"]

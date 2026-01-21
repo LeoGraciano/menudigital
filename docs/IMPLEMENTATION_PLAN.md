@@ -1,7 +1,11 @@
 # Plano de Implementacao - Menu Digital
 
 **Data:** 06/01/2026  
-**Versao:** 1.0
+**Versao:** 1.0  
+**Última atualização:** 14/01/2026
+
+> ⚠️ **NOTA:** Este documento é um plano histórico. Algumas fases já foram implementadas.
+> Para status atual, consulte [STATUS.md](./STATUS.md) e [NEXT_STEPS.md](./NEXT_STEPS.md).
 
 ---
 
@@ -15,10 +19,10 @@
 - **Paginas funcionais:** Login, Menu Publico, Tables, Orders, KDS, Cashier
 
 ### Pendente (15%)
-- Dashboard com dados reais (atualmente mockado)
-- Admin CRUD pages (Menu, Categorias, Usuarios, Settings)
-- NewOrder com carrinho funcional
-- Integracao de pagamentos real no Cashier
+- Dashboard com dados reais (atualmente mockado) ⚠️ **AINDA PENDENTE**
+- Admin CRUD pages (Menu, Categorias, Usuarios, Settings) ⚠️ **AINDA PENDENTE**
+- NewOrder com carrinho funcional ✅ **IMPLEMENTADO** (ver `src/pages/orders/mod.rs`)
+- Integracao de pagamentos real no Cashier ⚠️ **AINDA PENDENTE**
 
 ---
 
@@ -87,7 +91,12 @@ pub enum ActivityType {
 
 ---
 
-## Fase 2: NewOrder com Carrinho Funcional
+## Fase 2: NewOrder com Carrinho Funcional ✅ **IMPLEMENTADO**
+
+**Status:** ✅ Carrinho funcional implementado
+- `src/stores/cart.rs` - Store de carrinho completo
+- `src/pages/orders/mod.rs` - NewOrder com carrinho funcional
+- `src/app.rs` - CartProvider adicionado
 
 **Objetivo:** Implementar fluxo completo de criacao de pedidos.
 

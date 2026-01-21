@@ -115,7 +115,9 @@ pub fn use_auth_guard_with_persona(required_persona: &'static str) {
                 }
 
                 // Check if user has the required persona
-                let has_persona = state.user.as_ref()
+                let has_persona = state
+                    .user
+                    .as_ref()
                     .map(|u| u.personas.iter().any(|p| p == required_persona))
                     .unwrap_or(false);
 
@@ -164,10 +166,14 @@ pub fn use_auth_guard_with_personas(required_personas: &'static [&'static str]) 
                 }
 
                 // Check if user has ANY of the required personas
-                let has_persona = state.user.as_ref()
+                let has_persona = state
+                    .user
+                    .as_ref()
                     .map(|u| {
                         u.personas.iter().any(|user_persona| {
-                            required_personas.iter().any(|required| *required == user_persona)
+                            required_personas
+                                .iter()
+                                .any(|required| *required == user_persona)
                         })
                     })
                     .unwrap_or(false);

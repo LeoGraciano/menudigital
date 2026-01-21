@@ -215,6 +215,7 @@ impl UseCart {
     }
 
     /// Convert cart to order request
+    #[allow(clippy::wrong_self_convention)] // Cart is not Copy, &self is correct
     pub fn to_order_request(&self) -> Option<CartOrderRequest> {
         let state = self.state();
 

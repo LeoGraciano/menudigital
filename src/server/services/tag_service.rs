@@ -85,11 +85,12 @@ pub async fn update_tag(
 
     // Validate display name if being updated
     if let Some(ref name) = payload.display_name_pt
-        && name.trim().is_empty() {
-            return Err(AppError::Validation(
-                "Tag display name (Portuguese) cannot be empty".to_string(),
-            ));
-        }
+        && name.trim().is_empty()
+    {
+        return Err(AppError::Validation(
+            "Tag display name (Portuguese) cannot be empty".to_string(),
+        ));
+    }
 
     tag_repository::update(
         pool,

@@ -204,7 +204,7 @@ pub async fn get_system_info() -> Result<SystemInfo, ServerFnError> {
 // ============================================================================
 
 /// Check database connectivity
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 async fn check_database() -> DependencyStatus {
     use std::time::Instant;
 

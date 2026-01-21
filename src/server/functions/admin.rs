@@ -8,7 +8,7 @@ use dioxus::prelude::*;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 use crate::server::functions::auth::validate_auth;
 
 // ============================================================================
@@ -186,13 +186,12 @@ pub async fn get_admin_categories(
         };
 
         // Count menu items in this category
-        let items_count = sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM menu_items WHERE category_id = $1",
-        )
-        .bind(cat.id)
-        .fetch_one(pool)
-        .await
-        .unwrap_or(0) as i32;
+        let items_count =
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM menu_items WHERE category_id = $1")
+                .bind(cat.id)
+                .fetch_one(pool)
+                .await
+                .unwrap_or(0) as i32;
 
         result.push(AdminCategory {
             id: cat.id.to_string(),
@@ -317,15 +316,14 @@ pub async fn update_category(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get current category with tenant validation
-    let current = sqlx::query_as::<_, Category>(
-        "SELECT * FROM categories WHERE id = $1 AND tenant_id = $2",
-    )
-    .bind(category_uuid)
-    .bind(auth.tenant_id)
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| ServerFnError::new(format!("Erro ao buscar categoria: {}", e)))?
-    .ok_or_else(|| ServerFnError::new("Categoria não encontrada"))?;
+    let current =
+        sqlx::query_as::<_, Category>("SELECT * FROM categories WHERE id = $1 AND tenant_id = $2")
+            .bind(category_uuid)
+            .bind(auth.tenant_id)
+            .fetch_optional(pool)
+            .await
+            .map_err(|e| ServerFnError::new(format!("Erro ao buscar categoria: {}", e)))?
+            .ok_or_else(|| ServerFnError::new("Categoria não encontrada"))?;
 
     let parent_id = input
         .parent_category_id
@@ -389,12 +387,17 @@ pub async fn update_category(
         description_pt: input.description_pt.or(current.description_pt),
         description_en: input.description_en.or(current.description_en),
         image_url: input.image_url.or(current.image_url),
-        display_order: input.display_order.unwrap_or(current.display_order.unwrap_or(0)),
+        display_order: input
+            .display_order
+            .unwrap_or(current.display_order.unwrap_or(0)),
         is_active: input.is_active.unwrap_or(current.is_active),
         parent_category_id: parent_id.map(|id| id.to_string()),
         parent_category_name: parent_name,
         items_count,
-        created_at: current.created_at.map(|d| d.to_rfc3339()).unwrap_or_default(),
+        created_at: current
+            .created_at
+            .map(|d| d.to_rfc3339())
+            .unwrap_or_default(),
     })
 }
 
@@ -411,8 +414,8 @@ pub async fn delete_category(
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
 
-    let category_uuid =
-        Uuid::parse_str(&category_id).map_err(|_| ServerFnError::new("ID de categoria inválido"))?;
+    let category_uuid = Uuid::parse_str(&category_id)
+        .map_err(|_| ServerFnError::new("ID de categoria inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
@@ -484,8 +487,8 @@ pub async fn toggle_category_status(
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
 
-    let category_uuid =
-        Uuid::parse_str(&category_id).map_err(|_| ServerFnError::new("ID de categoria inválido"))?;
+    let category_uuid = Uuid::parse_str(&category_id)
+        .map_err(|_| ServerFnError::new("ID de categoria inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
@@ -722,15 +725,14 @@ pub async fn update_menu_item(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get current item with tenant validation
-    let current = sqlx::query_as::<_, MenuItem>(
-        "SELECT * FROM menu_items WHERE id = $1 AND tenant_id = $2",
-    )
-    .bind(item_uuid)
-    .bind(auth.tenant_id)
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| ServerFnError::new(format!("Erro ao buscar item: {}", e)))?
-    .ok_or_else(|| ServerFnError::new("Item não encontrado"))?;
+    let current =
+        sqlx::query_as::<_, MenuItem>("SELECT * FROM menu_items WHERE id = $1 AND tenant_id = $2")
+            .bind(item_uuid)
+            .bind(auth.tenant_id)
+            .fetch_optional(pool)
+            .await
+            .map_err(|e| ServerFnError::new(format!("Erro ao buscar item: {}", e)))?
+            .ok_or_else(|| ServerFnError::new("Item não encontrado"))?;
 
     let category_uuid = input
         .category_id
@@ -805,22 +807,24 @@ pub async fn update_menu_item(
         image_url: input.image_url.or(current.image_url),
         category_id: category_uuid.to_string(),
         category_name,
-        display_order: input.display_order.unwrap_or(current.display_order.unwrap_or(0)),
+        display_order: input
+            .display_order
+            .unwrap_or(current.display_order.unwrap_or(0)),
         is_available: input.is_available.unwrap_or(current.is_available),
         is_featured: input.is_featured.unwrap_or(current.is_featured),
         prep_time_minutes: input.prep_time_minutes.or(current.prep_time_minutes),
         calories: input.calories.or(current.calories),
         destination: input.destination.unwrap_or(current.destination),
-        created_at: current.created_at.map(|d| d.to_rfc3339()).unwrap_or_default(),
+        created_at: current
+            .created_at
+            .map(|d| d.to_rfc3339())
+            .unwrap_or_default(),
     })
 }
 
 /// Delete a menu item
 #[server]
-pub async fn delete_menu_item(
-    access_token: String,
-    item_id: String,
-) -> Result<(), ServerFnError> {
+pub async fn delete_menu_item(access_token: String, item_id: String) -> Result<(), ServerFnError> {
     use uuid::Uuid;
 
     use crate::server::db::get_pool;
@@ -1057,7 +1061,10 @@ pub async fn get_admin_users(
 
     for user in users {
         // Get personas for this user
-        let personas = crate::server::repositories::user_persona_repository::find_persona_info_by_user(pool, user.id)
+        let personas =
+            crate::server::repositories::user_persona_repository::find_persona_info_by_user(
+                pool, user.id,
+            )
             .await
             .unwrap_or_default();
 
@@ -1114,10 +1121,12 @@ pub async fn get_admin_personas(
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
 
     // Get active personas for the tenant
-    let personas =
-        crate::server::repositories::tenant_persona_repository::find_active_by_tenant(pool, unit.tenant_id)
-            .await
-            .map_err(|e| ServerFnError::new(format!("Erro ao buscar personas: {}", e)))?;
+    let personas = crate::server::repositories::tenant_persona_repository::find_active_by_tenant(
+        pool,
+        unit.tenant_id,
+    )
+    .await
+    .map_err(|e| ServerFnError::new(format!("Erro ao buscar personas: {}", e)))?;
 
     let result: Vec<AdminPersona> = personas
         .into_iter()
@@ -1159,10 +1168,14 @@ pub async fn create_user(
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
 
     // Check if email already exists
-    let email_exists =
-        crate::server::repositories::user_repository::email_exists_in_tenant(pool, &input.email, unit.tenant_id, None)
-            .await
-            .map_err(|e| ServerFnError::new(format!("Erro ao verificar email: {}", e)))?;
+    let email_exists = crate::server::repositories::user_repository::email_exists_in_tenant(
+        pool,
+        &input.email,
+        unit.tenant_id,
+        None,
+    )
+    .await
+    .map_err(|e| ServerFnError::new(format!("Erro ao verificar email: {}", e)))?;
 
     if email_exists {
         return Err(ServerFnError::new("Email já cadastrado"));
@@ -1209,15 +1222,21 @@ pub async fn create_user(
         .collect();
 
     if !persona_uuids.is_empty() {
-        crate::server::repositories::user_persona_repository::assign_many(pool, user_id, &persona_uuids)
-            .await
-            .map_err(|e| ServerFnError::new(format!("Erro ao atribuir personas: {}", e)))?;
+        crate::server::repositories::user_persona_repository::assign_many(
+            pool,
+            user_id,
+            &persona_uuids,
+        )
+        .await
+        .map_err(|e| ServerFnError::new(format!("Erro ao atribuir personas: {}", e)))?;
     }
 
     // Get personas for response
-    let personas = crate::server::repositories::user_persona_repository::find_persona_info_by_user(pool, user_id)
-        .await
-        .unwrap_or_default();
+    let personas = crate::server::repositories::user_persona_repository::find_persona_info_by_user(
+        pool, user_id,
+    )
+    .await
+    .unwrap_or_default();
 
     let admin_personas: Vec<AdminPersona> = personas
         .into_iter()
@@ -1263,15 +1282,13 @@ pub async fn update_user(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get current user with tenant validation
-    let current = sqlx::query_as::<_, User>(
-        "SELECT * FROM users WHERE id = $1 AND tenant_id = $2",
-    )
-    .bind(user_uuid)
-    .bind(auth.tenant_id)
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| ServerFnError::new(format!("Erro ao buscar usuário: {}", e)))?
-    .ok_or_else(|| ServerFnError::new("Usuário não encontrado"))?;
+    let current = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1 AND tenant_id = $2")
+        .bind(user_uuid)
+        .bind(auth.tenant_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| ServerFnError::new(format!("Erro ao buscar usuário: {}", e)))?
+        .ok_or_else(|| ServerFnError::new("Usuário não encontrado"))?;
 
     // Validate role if provided
     if let Some(ref role) = input.role {
@@ -1307,15 +1324,21 @@ pub async fn update_user(
             .filter_map(|id| Uuid::parse_str(id).ok())
             .collect();
 
-        crate::server::repositories::user_persona_repository::assign_many(pool, user_uuid, &persona_uuids)
-            .await
-            .map_err(|e| ServerFnError::new(format!("Erro ao atualizar personas: {}", e)))?;
+        crate::server::repositories::user_persona_repository::assign_many(
+            pool,
+            user_uuid,
+            &persona_uuids,
+        )
+        .await
+        .map_err(|e| ServerFnError::new(format!("Erro ao atualizar personas: {}", e)))?;
     }
 
     // Get updated personas
-    let personas = crate::server::repositories::user_persona_repository::find_persona_info_by_user(pool, user_uuid)
-        .await
-        .unwrap_or_default();
+    let personas = crate::server::repositories::user_persona_repository::find_persona_info_by_user(
+        pool, user_uuid,
+    )
+    .await
+    .unwrap_or_default();
 
     let admin_personas: Vec<AdminPersona> = personas
         .into_iter()
@@ -1431,10 +1454,7 @@ pub async fn reset_user_password(
 
 /// Delete a user (deactivates instead of hard delete if has activity)
 #[server]
-pub async fn delete_user(
-    access_token: String,
-    user_id: String,
-) -> Result<(), ServerFnError> {
+pub async fn delete_user(access_token: String, user_id: String) -> Result<(), ServerFnError> {
     use uuid::Uuid;
 
     use crate::server::db::get_pool;
@@ -1462,14 +1482,13 @@ pub async fn delete_user(
     }
 
     // Check if user has created any orders or has activity
-    let has_activity = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM orders WHERE created_by = $1",
-    )
-    .bind(user_uuid)
-    .fetch_one(pool)
-    .await
-    .unwrap_or(0)
-        > 0;
+    let has_activity =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM orders WHERE created_by = $1")
+            .bind(user_uuid)
+            .fetch_one(pool)
+            .await
+            .unwrap_or(0)
+            > 0;
 
     if has_activity {
         // Soft delete - deactivate instead
@@ -1530,8 +1549,8 @@ pub struct OperatingHoursConfig {
 /// Hours for a specific day
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DayHoursConfig {
-    pub open: String,   // HH:MM format
-    pub close: String,  // HH:MM format
+    pub open: String,  // HH:MM format
+    pub close: String, // HH:MM format
     pub is_closed: bool,
 }
 
@@ -1580,19 +1599,22 @@ pub async fn get_unit_settings(
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
 
     // Get unit with all fields
-    let row = sqlx::query_as::<_, (
-        Uuid,
-        String,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<serde_json::Value>,
-        Option<serde_json::Value>,
-        bool,
-    )>(
+    let row = sqlx::query_as::<
+        _,
+        (
+            Uuid,
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<serde_json::Value>,
+            Option<serde_json::Value>,
+            bool,
+        ),
+    >(
         r#"
         SELECT
             id, name, full_address, city, state, zip_code, phone,
@@ -1609,17 +1631,20 @@ pub async fn get_unit_settings(
     .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
 
     // Parse operating hours from JSON
-    let operating_hours: Option<OperatingHoursConfig> = row.8
-        .and_then(|json| serde_json::from_value(json).ok());
+    let operating_hours: Option<OperatingHoursConfig> =
+        row.8.and_then(|json| serde_json::from_value(json).ok());
 
     // Parse settings to get default_service_fee_pct
-    let default_service_fee_pct = row.9
+    let default_service_fee_pct = row
+        .9
         .and_then(|settings| {
-            settings.get("default_service_fee_pct")
+            settings
+                .get("default_service_fee_pct")
                 .and_then(|v| v.as_str())
                 .and_then(|s| s.parse::<Decimal>().ok())
                 .or_else(|| {
-                    settings.get("default_service_fee_pct")
+                    settings
+                        .get("default_service_fee_pct")
                         .and_then(|v| v.as_f64())
                         .map(|f| Decimal::from_f64_retain(f).unwrap_or(Decimal::ZERO))
                 })
@@ -1655,8 +1680,8 @@ pub async fn update_unit_settings(
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
 
-    let unit_uuid =
-        Uuid::parse_str(&input.unit_id).map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
+    let unit_uuid = Uuid::parse_str(&input.unit_id)
+        .map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
@@ -1668,25 +1693,31 @@ pub async fn update_unit_settings(
 
     // Validate cashier_mode if provided
     if let Some(ref mode) = input.cashier_mode
-        && mode != "full" && mode != "confirmation" {
-            return Err(ServerFnError::new("Modo de caixa inválido. Use 'full' ou 'confirmation'"));
-        }
+        && mode != "full"
+        && mode != "confirmation"
+    {
+        return Err(ServerFnError::new(
+            "Modo de caixa inválido. Use 'full' ou 'confirmation'",
+        ));
+    }
 
     // Validate service fee percentage
     if let Some(pct) = input.default_service_fee_pct
-        && (pct < Decimal::ZERO || pct > Decimal::new(100, 0)) {
-            return Err(ServerFnError::new("Taxa de serviço deve estar entre 0% e 100%"));
-        }
+        && (pct < Decimal::ZERO || pct > Decimal::new(100, 0))
+    {
+        return Err(ServerFnError::new(
+            "Taxa de serviço deve estar entre 0% e 100%",
+        ));
+    }
 
     // Get current settings
-    let current_settings: Option<serde_json::Value> = sqlx::query_scalar(
-        "SELECT settings FROM units WHERE id = $1"
-    )
-    .bind(unit_uuid)
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| ServerFnError::new(format!("Erro ao buscar configurações: {}", e)))?
-    .flatten();
+    let current_settings: Option<serde_json::Value> =
+        sqlx::query_scalar("SELECT settings FROM units WHERE id = $1")
+            .bind(unit_uuid)
+            .fetch_optional(pool)
+            .await
+            .map_err(|e| ServerFnError::new(format!("Erro ao buscar configurações: {}", e)))?
+            .flatten();
 
     // Build new settings JSON
     let mut settings = current_settings.unwrap_or_else(|| serde_json::json!({}));
@@ -1695,7 +1726,8 @@ pub async fn update_unit_settings(
     }
 
     // Convert operating hours to JSON
-    let operating_hours_json = input.operating_hours
+    let operating_hours_json = input
+        .operating_hours
         .as_ref()
         .and_then(|hours| serde_json::to_value(hours).ok());
 

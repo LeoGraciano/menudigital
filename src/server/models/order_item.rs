@@ -84,7 +84,6 @@ impl std::str::FromStr for ItemDestination {
     }
 }
 
-
 // ============================================================================
 // Entities
 // ============================================================================
@@ -230,7 +229,7 @@ pub struct OrderItemWithMenuItem {
 }
 
 impl OrderItemWithMenuItem {
-    pub fn to_response(
+    pub fn into_response(
         self,
         customizations: Option<Vec<OrderItemCustomizationResponse>>,
     ) -> OrderItemResponse {

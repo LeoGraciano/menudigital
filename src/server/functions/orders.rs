@@ -6,12 +6,12 @@
 
 use dioxus::prelude::*;
 
-#[cfg(not(target_arch = "wasm32"))]
-use std::str::FromStr;
-#[cfg(not(target_arch = "wasm32"))]
-use rust_decimal::Decimal;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 use crate::server::functions::auth::validate_auth;
+#[cfg(feature = "server")]
+use rust_decimal::Decimal;
+#[cfg(feature = "server")]
+use std::str::FromStr;
 
 use crate::shared::models::order::{
     CreateOrderRequest, OrderDestination, OrderItemResponse, OrderResponse, OrderStatus,
@@ -37,16 +37,17 @@ async fn get_table_info_from_tab(
     use crate::server::repositories::table_repository;
 
     if let Some(table_id) = tab.current_table_id
-        && let Ok(Some(table)) = table_repository::find_by_id(pool, table_id).await {
-            let display_name = table
-                .display_name
-                .clone()
-                .unwrap_or_else(|| table.get_display_name());
-            return TableInfo {
-                table_number: table.number.parse().ok(),
-                table_name: Some(display_name),
-            };
-        }
+        && let Ok(Some(table)) = table_repository::find_by_id(pool, table_id).await
+    {
+        let display_name = table
+            .display_name
+            .clone()
+            .unwrap_or_else(|| table.get_display_name());
+        return TableInfo {
+            table_number: table.number.parse().ok(),
+            table_name: Some(display_name),
+        };
+    }
     TableInfo {
         table_number: None,
         table_name: None,
@@ -461,19 +462,23 @@ pub async fn create_order(
     }
 
     // Create order
+    use crate::server::repositories::order_repository::CreateOrderParams;
+
     let order = OrderRepository::create(
         pool,
-        tab.tenant_id,
-        tab.unit_id,
-        Some(tab_uuid),
-        tab.current_table_id,
-        tab.current_area_id,
-        tab.customer_name.as_deref(),
-        tab.customer_phone.as_deref(),
-        request.notes.as_deref(),
-        subtotal,
-        subtotal, // total = subtotal for now
-        None,     // attendant_id
+        CreateOrderParams {
+            tenant_id: tab.tenant_id,
+            unit_id: tab.unit_id,
+            tab_id: Some(tab_uuid),
+            table_id: tab.current_table_id,
+            area_id: tab.current_area_id,
+            customer_name: tab.customer_name.as_deref(),
+            customer_phone: tab.customer_phone.as_deref(),
+            notes: request.notes.as_deref(),
+            subtotal,
+            total: subtotal, // total = subtotal for now
+            attendant_id: None,
+        },
     )
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao criar pedido: {}", e)))?;
@@ -529,10 +534,12 @@ pub async fn create_order(
     // Note: We need to build KdsOrderEvent from the order data
     // For now, we'll broadcast a simple OrderNew event
     // The KDS panel will fetch full order details via get_kds_orders
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(feature = "server")]
     {
-        use crate::server::functions::kds::{broadcast_kds_event, KdsEvent, KdsOrderEvent, KdsItemEvent};
-        
+        use crate::server::functions::kds::{
+            KdsEvent, KdsItemEvent, KdsOrderEvent, broadcast_kds_event,
+        };
+
         let kds_items: Vec<KdsItemEvent> = item_responses
             .iter()
             .map(|item| KdsItemEvent {

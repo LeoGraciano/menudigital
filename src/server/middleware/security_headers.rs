@@ -93,8 +93,14 @@ impl Default for SecurityHeadersConfig {
 
         // Default CSP: restrictive but allows same-origin resources
         csp_directives.insert("default-src".to_string(), "'self'".to_string());
-        csp_directives.insert("script-src".to_string(), "'self' 'wasm-unsafe-eval'".to_string());
-        csp_directives.insert("style-src".to_string(), "'self' 'unsafe-inline'".to_string());
+        csp_directives.insert(
+            "script-src".to_string(),
+            "'self' 'wasm-unsafe-eval'".to_string(),
+        );
+        csp_directives.insert(
+            "style-src".to_string(),
+            "'self' 'unsafe-inline'".to_string(),
+        );
         csp_directives.insert("img-src".to_string(), "'self' data: https:".to_string());
         csp_directives.insert("font-src".to_string(), "'self'".to_string());
         csp_directives.insert("connect-src".to_string(), "'self' wss:".to_string());
@@ -104,7 +110,7 @@ impl Default for SecurityHeadersConfig {
         csp_directives.insert("upgrade-insecure-requests".to_string(), String::new());
 
         Self {
-            enable_hsts: false, // Disabled by default, enable in production
+            enable_hsts: false,     // Disabled by default, enable in production
             hsts_max_age: 31536000, // 1 year
             hsts_include_subdomains: true,
             csp_directives,
@@ -117,8 +123,10 @@ impl Default for SecurityHeadersConfig {
 impl SecurityHeadersConfig {
     /// Create configuration for development (more permissive)
     pub fn development() -> Self {
-        let mut config = Self::default();
-        config.enable_hsts = false;
+        let mut config = Self {
+            enable_hsts: false,
+            ..Default::default()
+        };
 
         // More permissive CSP for development (allows eval for hot reload)
         config.csp_directives.insert(
@@ -131,9 +139,10 @@ impl SecurityHeadersConfig {
 
     /// Create configuration for production (strict)
     pub fn production() -> Self {
-        let mut config = Self::default();
-        config.enable_hsts = true;
-        config
+        Self {
+            enable_hsts: true,
+            ..Default::default()
+        }
     }
 
     /// Build Content-Security-Policy header value
@@ -166,7 +175,10 @@ impl SecurityHeadersConfig {
             ("X-Content-Type-Options", "nosniff".to_string()),
             ("X-Frame-Options", self.frame_options.as_header_value()),
             ("X-XSS-Protection", "1; mode=block".to_string()),
-            ("Referrer-Policy", self.referrer_policy.as_header_value().to_string()),
+            (
+                "Referrer-Policy",
+                self.referrer_policy.as_header_value().to_string(),
+            ),
             ("Content-Security-Policy", self.build_csp()),
             (
                 "Permissions-Policy",

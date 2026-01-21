@@ -1,6 +1,7 @@
 //! Common test utilities and fixtures
 //!
 //! Provides shared helpers for integration tests.
+//! Following Dioxus 0.7 testing patterns.
 
 use std::collections::HashMap;
 
@@ -78,10 +79,7 @@ impl TestUser {
             role: "Employee".to_string(),
             tenant_id: Some("11111111-1111-1111-1111-111111111111".to_string()),
             unit_id: Some("aaaa1111-1111-1111-1111-111111111111".to_string()),
-            expected_access: vec![
-                "/tables".to_string(),
-                "/orders".to_string(),
-            ],
+            expected_access: vec!["/tables".to_string(), "/orders".to_string()],
         }
     }
 
@@ -93,10 +91,7 @@ impl TestUser {
             role: "Employee".to_string(),
             tenant_id: Some("11111111-1111-1111-1111-111111111111".to_string()),
             unit_id: Some("aaaa1111-1111-1111-1111-111111111111".to_string()),
-            expected_access: vec![
-                "/cashier".to_string(),
-                "/orders".to_string(),
-            ],
+            expected_access: vec!["/cashier".to_string(), "/orders".to_string()],
         }
     }
 
@@ -137,7 +132,10 @@ impl TestUser {
 
     /// Check if user can switch units (admins without unit_id)
     pub fn can_switch_units(&self) -> bool {
-        matches!(self.role.as_str(), "SuperAdmin" | "TenantAdmin" | "TenantStaff")
+        matches!(
+            self.role.as_str(),
+            "SuperAdmin" | "TenantAdmin" | "TenantStaff"
+        )
     }
 
     /// Check if user needs to select a unit to access cashier
@@ -194,7 +192,8 @@ impl AccessTestScenario {
                 user: TestUser::tenant_admin_restaurant(),
                 path: "/cashier".to_string(),
                 expected_status: 200, // Should work with unit switcher
-                description: "TenantAdmin without unit_id should see unit switcher on cashier".to_string(),
+                description: "TenantAdmin without unit_id should see unit switcher on cashier"
+                    .to_string(),
             },
             AccessTestScenario {
                 name: "manager_with_unit_cashier".to_string(),
@@ -221,14 +220,27 @@ impl AccessTestScenario {
     }
 }
 
-/// Test database connection helper
-pub fn get_test_database_url() -> String {
-    std::env::var("TEST_DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://menudigital:menudigital@localhost:5432/menudigital".to_string())
+/// Test database connection helper (server-only)
+#[cfg(feature = "server")]
+pub mod server_helpers {
+    use sqlx::PgPool;
+    use sqlx::postgres::PgPoolOptions;
+
+    /// Get database URL for tests
+    pub fn get_test_database_url() -> String {
+        std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| {
+            "postgres://menudigital:menudigital@localhost:5432/menudigital".to_string()
+        })
+    }
+
+    /// Create a test database pool
+    pub async fn create_test_pool() -> Result<PgPool, sqlx::Error> {
+        let url = get_test_database_url();
+        PgPoolOptions::new().max_connections(2).connect(&url).await
+    }
 }
 
 /// Test server URL helper
 pub fn get_test_server_url() -> String {
-    std::env::var("TEST_SERVER_URL")
-        .unwrap_or_else(|_| "http://localhost:8080".to_string())
+    std::env::var("TEST_SERVER_URL").unwrap_or_else(|_| "http://localhost:8080".to_string())
 }

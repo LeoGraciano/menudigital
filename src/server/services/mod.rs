@@ -12,6 +12,7 @@
 //! - menu_item_service: Menu item CRUD and availability
 //! - order_service: Order lifecycle management
 //! - persona_service: Role/persona management
+//! - print_service: Receipt and document printing
 //! - qr_code_service: QR code generation and binding
 //! - tab_service: Tab (comanda) operations
 //! - table_service: Table management
@@ -27,7 +28,6 @@
 #![allow(dead_code)]
 
 pub mod area_service;
-pub mod cookie_service;
 pub mod auth_service;
 pub mod category_service;
 pub mod invite_service;
@@ -35,6 +35,7 @@ pub mod jwt_service;
 pub mod menu_item_service;
 pub mod order_service;
 pub mod persona_service;
+pub mod print_service;
 pub mod qr_code_service;
 pub mod tab_service;
 pub mod table_service;

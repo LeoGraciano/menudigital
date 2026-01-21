@@ -17,15 +17,15 @@ use crate::shared::models::cashier::{
     CreatePaymentInput, PaymentResult, ReopenTabResponse, TabPaymentSummary,
 };
 
-#[cfg(not(target_arch = "wasm32"))]
-use rust_decimal::RoundingStrategy;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
+use crate::server::models::payment::PaymentStatus;
+#[cfg(feature = "server")]
 use crate::shared::models::cashier::{
     CashierMode, CashierOrderItem, CashierTabResponse, PaymentInfo, PaymentMethod,
     PaymentMethodHint,
 };
-#[cfg(not(target_arch = "wasm32"))]
-use crate::server::models::payment::PaymentStatus;
+#[cfg(feature = "server")]
+use rust_decimal::RoundingStrategy;
 
 /// Get all tabs for cashier display
 /// Returns tabs filtered by status along with the unit's cashier mode
@@ -41,8 +41,8 @@ pub async fn get_cashier_tabs(
 
     use crate::server::{
         db::get_pool,
-        repositories::{order_repository::OrderRepository, tab_repository::TabRepository},
         functions::auth::validate_auth,
+        repositories::{order_repository::OrderRepository, tab_repository::TabRepository},
     };
     use crate::shared::models::tab::{TabStatus, TabType};
 
@@ -55,10 +55,11 @@ pub async fn get_cashier_tabs(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get unit and validate it belongs to user's tenant
-    let unit = crate::server::repositories::unit_repository::find_by_id(pool, auth.tenant_id, unit_uuid)
-        .await
-        .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
-        .ok_or_else(|| ServerFnError::new("Unidade não encontrada ou acesso negado"))?;
+    let unit =
+        crate::server::repositories::unit_repository::find_by_id(pool, auth.tenant_id, unit_uuid)
+            .await
+            .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
+            .ok_or_else(|| ServerFnError::new("Unidade não encontrada ou acesso negado"))?;
 
     // tenant_id from authenticated user (validated)
     let _tenant_id = auth.tenant_id;
@@ -89,12 +90,7 @@ pub async fn get_cashier_tabs(
     for tab in tabs {
         // Get table info if session-based
         let (table_id, table_number, table_name) = if let Some(tid) = tab.current_table_id {
-            match crate::server::repositories::table_repository::find_by_id(
-                pool,
-                tid,
-            )
-            .await
-            {
+            match crate::server::repositories::table_repository::find_by_id(pool, tid).await {
                 Ok(Some(table)) => (
                     Some(table.id.to_string()),
                     Some(table.number.to_string()),
@@ -140,8 +136,10 @@ pub async fn get_cashier_tabs(
 
         // Get customer_count from session if available
         let customer_count = if let Some(session_id) = tab.session_id {
-            match crate::server::repositories::table_session_repository::find_by_id(pool, session_id)
-                .await
+            match crate::server::repositories::table_session_repository::find_by_id(
+                pool, session_id,
+            )
+            .await
             {
                 Ok(Some(session)) => session.guests_count.unwrap_or(1),
                 _ => 1,
@@ -149,8 +147,7 @@ pub async fn get_cashier_tabs(
         } else if let Some(table_uuid) = tab.current_table_id {
             // Fallback: try to get from active session on table
             match crate::server::repositories::table_session_repository::find_active_by_table(
-                pool,
-                table_uuid,
+                pool, table_uuid,
             )
             .await
             {
@@ -263,7 +260,17 @@ pub async fn get_cashier_tab_details(
     .ok_or_else(|| ServerFnError::new("Comanda não encontrada ou acesso negado"))?;
 
     // Get order items for this tab
-    let items = sqlx::query_as::<_, (String, String, i32, rust_decimal::Decimal, rust_decimal::Decimal, Option<String>)>(
+    let items = sqlx::query_as::<
+        _,
+        (
+            String,
+            String,
+            i32,
+            rust_decimal::Decimal,
+            rust_decimal::Decimal,
+            Option<String>,
+        ),
+    >(
         r#"
         SELECT
             oi.id::text,
@@ -286,21 +293,21 @@ pub async fn get_cashier_tab_details(
 
     let cashier_items: Vec<CashierOrderItem> = items
         .into_iter()
-        .map(|(id, name, qty, unit_price, total_price, notes)| CashierOrderItem {
-            id,
-            menu_item_name: name,
-            quantity: qty,
-            unit_price,
-            total_price,
-            notes,
-        })
+        .map(
+            |(id, name, qty, unit_price, total_price, notes)| CashierOrderItem {
+                id,
+                menu_item_name: name,
+                quantity: qty,
+                unit_price,
+                total_price,
+                notes,
+            },
+        )
         .collect();
 
     // Get table info
     let (table_id, table_number, table_name) = if let Some(tid) = tab.current_table_id {
-        match crate::server::repositories::table_repository::find_by_id(pool, tid)
-            .await
-        {
+        match crate::server::repositories::table_repository::find_by_id(pool, tid).await {
             Ok(Some(table)) => (
                 Some(table.id.to_string()),
                 Some(table.number.to_string()),
@@ -380,7 +387,9 @@ pub async fn confirm_external_payment(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Start transaction for atomic operation
-    let mut tx = pool.begin().await
+    let mut tx = pool
+        .begin()
+        .await
         .map_err(|e| ServerFnError::new(format!("Erro ao iniciar transação: {}", e)))?;
 
     // Get tab to validate (with FOR UPDATE lock to prevent race conditions)
@@ -404,9 +413,7 @@ pub async fn confirm_external_payment(
     }
 
     let now = Utc::now();
-    let payment_hint = request
-        .payment_method_hint
-        .map(|h| h.to_string());
+    let payment_hint = request.payment_method_hint.map(|h| h.to_string());
 
     // Update tab to paid
     sqlx::query(
@@ -447,14 +454,12 @@ pub async fn confirm_external_payment(
 
         if unpaid_count == 0 {
             // Close session
-            sqlx::query(
-                "UPDATE table_sessions SET status = 'closed', ended_at = $2 WHERE id = $1",
-            )
-            .bind(session_id)
-            .bind(now)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| ServerFnError::new(format!("Erro ao fechar sessão: {}", e)))?;
+            sqlx::query("UPDATE table_sessions SET status = 'closed', ended_at = $2 WHERE id = $1")
+                .bind(session_id)
+                .bind(now)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| ServerFnError::new(format!("Erro ao fechar sessão: {}", e)))?;
 
             session_closed = true;
 
@@ -472,12 +477,15 @@ pub async fn confirm_external_payment(
     }
 
     // Commit transaction
-    tx.commit().await
+    tx.commit()
+        .await
         .map_err(|e| ServerFnError::new(format!("Erro ao confirmar transação: {}", e)))?;
 
     tracing::info!(
         "External payment confirmed for tab {}. Session closed: {}, Table freed: {}",
-        request.tab_id, session_closed, table_freed
+        request.tab_id,
+        session_closed,
+        table_freed
     );
 
     Ok(ConfirmPaymentResponse {
@@ -515,7 +523,9 @@ pub async fn reopen_tab(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Start transaction for atomic operation
-    let mut tx = pool.begin().await
+    let mut tx = pool
+        .begin()
+        .await
         .map_err(|e| ServerFnError::new(format!("Erro ao iniciar transação: {}", e)))?;
 
     // Get tab with lock and tenant validation
@@ -598,7 +608,8 @@ pub async fn reopen_tab(
     }
 
     // Commit transaction
-    tx.commit().await
+    tx.commit()
+        .await
         .map_err(|e| ServerFnError::new(format!("Erro ao confirmar transação: {}", e)))?;
 
     tracing::info!("Tab {} reopened successfully", tab_id);
@@ -612,14 +623,13 @@ pub async fn reopen_tab(
 
 /// Request payment (change tab status to awaiting_payment)
 #[server]
-pub async fn request_payment(
-    access_token: String,
-    tab_id: String,
-) -> Result<(), ServerFnError> {
+pub async fn request_payment(access_token: String, tab_id: String) -> Result<(), ServerFnError> {
     use uuid::Uuid;
 
-    use crate::server::{db::get_pool, repositories::tab_repository::TabRepository, functions::auth::validate_auth};
     use crate::server::models::TabStatus;
+    use crate::server::{
+        db::get_pool, functions::auth::validate_auth, repositories::tab_repository::TabRepository,
+    };
 
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
@@ -715,7 +725,8 @@ pub async fn update_tab_fees(
     }
     if new_service_fee_pct > Decimal::new(MAX_SERVICE_FEE_PCT, 0) {
         return Err(ServerFnError::new(format!(
-            "Taxa de serviço não pode exceder {}%", MAX_SERVICE_FEE_PCT
+            "Taxa de serviço não pode exceder {}%",
+            MAX_SERVICE_FEE_PCT
         )));
     }
 
@@ -724,7 +735,9 @@ pub async fn update_tab_fees(
         return Err(ServerFnError::new("Desconto não pode ser negativo"));
     }
     if new_discount >= tab.subtotal {
-        return Err(ServerFnError::new("Desconto não pode ser igual ou maior que o subtotal"));
+        return Err(ServerFnError::new(
+            "Desconto não pode ser igual ou maior que o subtotal",
+        ));
     }
 
     // Calculate new totals with banker's rounding (2 decimal places)
@@ -757,12 +770,15 @@ pub async fn update_tab_fees(
 
     // Log discount reason if provided
     if let Some(reason) = &discount_reason
-        && !reason.is_empty() {
-            tracing::info!(
-                "Discount applied to tab {}: R$ {:.2} - Reason: {}",
-                tab_id, new_discount, reason
-            );
-        }
+        && !reason.is_empty()
+    {
+        tracing::info!(
+            "Discount applied to tab {}: R$ {:.2} - Reason: {}",
+            tab_id,
+            new_discount,
+            reason
+        );
+    }
 
     Ok(TabFeesResult {
         tab_id,
@@ -805,8 +821,8 @@ pub async fn process_payment(
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
 
-    let tab_uuid = Uuid::parse_str(&input.tab_id)
-        .map_err(|_| ServerFnError::new("ID de comanda inválido"))?;
+    let tab_uuid =
+        Uuid::parse_str(&input.tab_id).map_err(|_| ServerFnError::new("ID de comanda inválido"))?;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
@@ -819,17 +835,19 @@ pub async fn process_payment(
 
     // Validate installments for credit card
     if let Some(installments) = input.installments
-        && (!(MIN_INSTALLMENTS..=MAX_INSTALLMENTS).contains(&installments)) {
-            return Err(ServerFnError::new(format!(
-                "Número de parcelas deve estar entre {} e {}",
-                MIN_INSTALLMENTS, MAX_INSTALLMENTS
-            )));
-        }
+        && (!(MIN_INSTALLMENTS..=MAX_INSTALLMENTS).contains(&installments))
+    {
+        return Err(ServerFnError::new(format!(
+            "Número de parcelas deve estar entre {} e {}",
+            MIN_INSTALLMENTS, MAX_INSTALLMENTS
+        )));
+    }
 
     // Validate received_amount for cash payments
     if input.method == PaymentMethod::Cash {
-        let received = input.received_amount
-            .ok_or_else(|| ServerFnError::new("Valor recebido é obrigatório para pagamento em dinheiro"))?;
+        let received = input.received_amount.ok_or_else(|| {
+            ServerFnError::new("Valor recebido é obrigatório para pagamento em dinheiro")
+        })?;
 
         if received < input.amount {
             return Err(ServerFnError::new(format!(
@@ -840,7 +858,9 @@ pub async fn process_payment(
     }
 
     // === TRANSACTION PHASE ===
-    let mut tx = pool.begin().await
+    let mut tx = pool
+        .begin()
+        .await
         .map_err(|e| ServerFnError::new(format!("Erro ao iniciar transação: {}", e)))?;
 
     // Get tab with pessimistic lock to prevent race conditions
@@ -888,7 +908,8 @@ pub async fn process_payment(
 
     // Calculate change for cash payments with banker's rounding
     let change_amount = if input.method == PaymentMethod::Cash {
-        input.received_amount
+        input
+            .received_amount
             .map(|received| {
                 (received - input.amount)
                     .round_dp_with_strategy(2, RoundingStrategy::MidpointNearestEven)
@@ -995,24 +1016,38 @@ pub async fn process_payment(
     }
 
     // Commit transaction
-    tx.commit().await
+    tx.commit()
+        .await
         .map_err(|e| ServerFnError::new(format!("Erro ao confirmar transação: {}", e)))?;
 
     // Log payment
     tracing::info!(
         "Payment processed: tab={}, amount=R${:.2}, method={}, change=R${:.2}, fully_paid={}",
-        input.tab_id, input.amount, input.method.to_string(), change_amount, tab_fully_paid
+        input.tab_id,
+        input.amount,
+        input.method.to_string(),
+        change_amount,
+        tab_fully_paid
     );
 
     let message = if tab_fully_paid {
         if session_closed {
-            format!("Pagamento de R$ {:.2} registrado. Comanda paga e mesa liberada.", input.amount)
+            format!(
+                "Pagamento de R$ {:.2} registrado. Comanda paga e mesa liberada.",
+                input.amount
+            )
         } else {
-            format!("Pagamento de R$ {:.2} registrado. Comanda totalmente paga.", input.amount)
+            format!(
+                "Pagamento de R$ {:.2} registrado. Comanda totalmente paga.",
+                input.amount
+            )
         }
     } else {
         let still_remaining = tab.total - new_paid_amount;
-        format!("Pagamento de R$ {:.2} registrado. Restam R$ {:.2}", input.amount, still_remaining)
+        format!(
+            "Pagamento de R$ {:.2} registrado. Restam R$ {:.2}",
+            input.amount, still_remaining
+        )
     };
 
     Ok(PaymentResult {
@@ -1057,7 +1092,19 @@ pub async fn get_tab_payments(
     .ok_or_else(|| ServerFnError::new("Comanda não encontrada ou acesso negado"))?;
 
     // Get payments
-    let payments = sqlx::query_as::<_, (Uuid, Decimal, String, String, Decimal, Option<i32>, Option<String>, chrono::DateTime<chrono::Utc>)>(
+    let payments = sqlx::query_as::<
+        _,
+        (
+            Uuid,
+            Decimal,
+            String,
+            String,
+            Decimal,
+            Option<i32>,
+            Option<String>,
+            chrono::DateTime<chrono::Utc>,
+        ),
+    >(
         r#"
         SELECT id, amount, method, status, change_amount, installments, card_brand, created_at
         FROM payments
@@ -1084,20 +1131,24 @@ pub async fn get_tab_payments(
 
     let payment_infos: Vec<PaymentInfo> = payments
         .into_iter()
-        .map(|(id, amount, method, status, change, installments, card_brand, created_at)| {
-            let method_enum = method.parse::<PaymentMethod>().unwrap_or(PaymentMethod::Other);
-            PaymentInfo {
-                id: id.to_string(),
-                amount,
-                method: method.clone(),
-                method_display: method_enum.display_name().to_string(),
-                status,
-                change_amount: change,
-                installments,
-                card_brand,
-                created_at: created_at.to_rfc3339(),
-            }
-        })
+        .map(
+            |(id, amount, method, status, change, installments, card_brand, created_at)| {
+                let method_enum = method
+                    .parse::<PaymentMethod>()
+                    .unwrap_or(PaymentMethod::Other);
+                PaymentInfo {
+                    id: id.to_string(),
+                    amount,
+                    method: method.clone(),
+                    method_display: method_enum.display_name().to_string(),
+                    status,
+                    change_amount: change,
+                    installments,
+                    card_brand,
+                    created_at: created_at.to_rfc3339(),
+                }
+            },
+        )
         .collect();
 
     Ok(TabPaymentSummary {
@@ -1137,7 +1188,9 @@ pub async fn cancel_payment(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Start transaction
-    let mut tx = pool.begin().await
+    let mut tx = pool
+        .begin()
+        .await
         .map_err(|e| ServerFnError::new(format!("Erro ao iniciar transação: {}", e)))?;
 
     // Get payment with lock and tenant validation
@@ -1188,9 +1241,10 @@ pub async fn cancel_payment(
     .map_err(|e| ServerFnError::new(format!("Erro ao buscar comanda: {}", e)))?;
 
     if let Some(tab) = tab
-        && tab.status == "paid" {
-            // Calculate remaining approved amount
-            let approved_amount = sqlx::query_scalar::<_, Decimal>(
+        && tab.status == "paid"
+    {
+        // Calculate remaining approved amount
+        let approved_amount = sqlx::query_scalar::<_, Decimal>(
                 "SELECT COALESCE(SUM(amount), 0) FROM payments WHERE tab_id = $1 AND status = 'approved'",
             )
             .bind(payment.tab_id)
@@ -1198,10 +1252,10 @@ pub async fn cancel_payment(
             .await
             .unwrap_or(Decimal::ZERO);
 
-            // If no longer fully paid, reopen tab
-            if approved_amount < tab.total {
-                sqlx::query(
-                    r#"
+        // If no longer fully paid, reopen tab
+        if approved_amount < tab.total {
+            sqlx::query(
+                r#"
                     UPDATE tabs
                     SET status = 'awaiting_payment',
                         paid_at = NULL,
@@ -1209,16 +1263,16 @@ pub async fn cancel_payment(
                         updated_at = $2
                     WHERE id = $1
                     "#,
-                )
-                .bind(payment.tab_id)
-                .bind(now)
-                .execute(&mut *tx)
-                .await
-                .map_err(|e| ServerFnError::new(format!("Erro ao reabrir comanda: {}", e)))?;
+            )
+            .bind(payment.tab_id)
+            .bind(now)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| ServerFnError::new(format!("Erro ao reabrir comanda: {}", e)))?;
 
-                // Reopen session if needed
-                if let Some(session_id) = tab.session_id {
-                    sqlx::query(
+            // Reopen session if needed
+            if let Some(session_id) = tab.session_id {
+                sqlx::query(
                         "UPDATE table_sessions SET status = 'awaiting_payment', ended_at = NULL WHERE id = $1",
                     )
                     .bind(session_id)
@@ -1226,25 +1280,28 @@ pub async fn cancel_payment(
                     .await
                     .map_err(|e| ServerFnError::new(format!("Erro ao reabrir sessão: {}", e)))?;
 
-                    // Re-occupy table
-                    if let Some(table_id) = tab.current_table_id {
-                        sqlx::query("UPDATE tables SET status = 'occupied' WHERE id = $1")
-                            .bind(table_id)
-                            .execute(&mut *tx)
-                            .await
-                            .map_err(|e| ServerFnError::new(format!("Erro ao ocupar mesa: {}", e)))?;
-                    }
+                // Re-occupy table
+                if let Some(table_id) = tab.current_table_id {
+                    sqlx::query("UPDATE tables SET status = 'occupied' WHERE id = $1")
+                        .bind(table_id)
+                        .execute(&mut *tx)
+                        .await
+                        .map_err(|e| ServerFnError::new(format!("Erro ao ocupar mesa: {}", e)))?;
                 }
             }
         }
+    }
 
     // Commit transaction
-    tx.commit().await
+    tx.commit()
+        .await
         .map_err(|e| ServerFnError::new(format!("Erro ao confirmar transação: {}", e)))?;
 
     tracing::warn!(
         "Payment {} cancelled. Amount: R$ {:.2}. Reason: {}",
-        payment_id, payment.amount, reason
+        payment_id,
+        payment.amount,
+        reason
     );
 
     Ok(())
@@ -1268,7 +1325,9 @@ pub async fn close_tab_unpaid(
 
     // Validate reason first
     if reason.trim().is_empty() {
-        return Err(ServerFnError::new("Motivo é obrigatório para fechar sem pagamento"));
+        return Err(ServerFnError::new(
+            "Motivo é obrigatório para fechar sem pagamento",
+        ));
     }
 
     let tab_uuid =
@@ -1277,7 +1336,9 @@ pub async fn close_tab_unpaid(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Start transaction
-    let mut tx = pool.begin().await
+    let mut tx = pool
+        .begin()
+        .await
         .map_err(|e| ServerFnError::new(format!("Erro ao iniciar transação: {}", e)))?;
 
     // Get tab with lock and tenant validation
@@ -1332,14 +1393,12 @@ pub async fn close_tab_unpaid(
         .unwrap_or(1);
 
         if open_count == 0 {
-            sqlx::query(
-                "UPDATE table_sessions SET status = 'closed', ended_at = $2 WHERE id = $1",
-            )
-            .bind(session_id)
-            .bind(now)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| ServerFnError::new(format!("Erro ao fechar sessão: {}", e)))?;
+            sqlx::query("UPDATE table_sessions SET status = 'closed', ended_at = $2 WHERE id = $1")
+                .bind(session_id)
+                .bind(now)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| ServerFnError::new(format!("Erro ao fechar sessão: {}", e)))?;
 
             // Free table
             if let Some(table_id) = tab.current_table_id {
@@ -1353,12 +1412,15 @@ pub async fn close_tab_unpaid(
     }
 
     // Commit transaction
-    tx.commit().await
+    tx.commit()
+        .await
         .map_err(|e| ServerFnError::new(format!("Erro ao confirmar transação: {}", e)))?;
 
     tracing::warn!(
         "Tab {} closed without payment. Reason: {}. Total: R$ {:.2}",
-        tab_id, reason, tab.total
+        tab_id,
+        reason,
+        tab.total
     );
 
     Ok(())
@@ -1379,8 +1441,8 @@ pub struct UnitOption {
 /// Used when a tenant_admin needs to select which unit to view
 #[server]
 pub async fn get_tenant_units(access_token: String) -> Result<Vec<UnitOption>, ServerFnError> {
-    use uuid::Uuid;
     use crate::server::{db::get_pool, functions::auth::validate_auth};
+    use uuid::Uuid;
 
     // Validate authentication and get tenant_id
     let auth = validate_auth(&access_token).await?;
@@ -1406,10 +1468,196 @@ pub async fn get_tenant_units(access_token: String) -> Result<Vec<UnitOption>, S
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidades: {}", e)))?;
 
-    Ok(units.into_iter().map(|u| UnitOption {
-        id: u.id.to_string(),
-        name: u.name,
-    }).collect())
+    Ok(units
+        .into_iter()
+        .map(|u| UnitOption {
+            id: u.id.to_string(),
+            name: u.name,
+        })
+        .collect())
+}
+
+// ============================================================================
+// Receipt Generation
+// ============================================================================
+
+/// Receipt HTML response
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ReceiptHtmlResponse {
+    pub html: String,
+}
+
+/// Generate a printable receipt for a tab
+#[server]
+pub async fn generate_tab_receipt(
+    access_token: String,
+    tab_id: String,
+) -> Result<ReceiptHtmlResponse, ServerFnError> {
+    use crate::server::{
+        db::get_pool,
+        functions::auth::validate_auth,
+        services::print_service::{
+            ReceiptBuilder, ReceiptCustomer, ReceiptHeader, ReceiptLineItem, ReceiptTotals,
+        },
+    };
+    use chrono::Utc;
+    use rust_decimal::Decimal;
+    use uuid::Uuid;
+
+    // Validate authentication
+    let auth = validate_auth(&access_token).await?;
+
+    let tab_uuid =
+        Uuid::parse_str(&tab_id).map_err(|_| ServerFnError::new("ID de comanda inválido"))?;
+
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    // Get tab details
+    #[derive(sqlx::FromRow)]
+    #[allow(dead_code)] // Fields used in SQL query but not in response construction
+    struct TabRow {
+        id: Uuid,
+        tenant_id: Uuid,
+        unit_id: Uuid,
+        tab_number: String,
+        customer_name: Option<String>,
+        subtotal: Decimal,
+        service_fee_amount: Option<Decimal>,
+        discount_amount: Option<Decimal>,
+        total: Decimal,
+        created_at: chrono::DateTime<Utc>,
+    }
+
+    let tab = sqlx::query_as::<_, TabRow>(
+        r#"
+        SELECT id, tenant_id, unit_id, tab_number, customer_name,
+               subtotal, service_fee_amount, discount_amount, total, created_at
+        FROM tabs
+        WHERE id = $1 AND tenant_id = $2
+        "#,
+    )
+    .bind(tab_uuid)
+    .bind(auth.tenant_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| ServerFnError::new(format!("Erro ao buscar comanda: {}", e)))?
+    .ok_or_else(|| ServerFnError::new("Comanda não encontrada"))?;
+
+    // Get tenant and unit info
+    #[derive(sqlx::FromRow)]
+    struct TenantInfo {
+        name: String,
+    }
+
+    let tenant = sqlx::query_as::<_, TenantInfo>("SELECT name FROM tenants WHERE id = $1")
+        .bind(auth.tenant_id)
+        .fetch_one(pool)
+        .await
+        .map_err(|e| ServerFnError::new(format!("Erro ao buscar tenant: {}", e)))?;
+
+    #[derive(sqlx::FromRow)]
+    struct UnitInfo {
+        name: String,
+    }
+
+    let unit = sqlx::query_as::<_, UnitInfo>("SELECT name FROM units WHERE id = $1")
+        .bind(tab.unit_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?;
+
+    // Get table number if tab is linked to a session
+    let table_number: Option<String> = sqlx::query_scalar(
+        r#"
+        SELECT COALESCE(t.name, CAST(t.number AS TEXT))
+        FROM table_sessions ts
+        JOIN tables t ON t.id = ts.table_id
+        WHERE ts.tab_id = $1
+        LIMIT 1
+        "#,
+    )
+    .bind(tab_uuid)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    // Get order items for this tab
+    #[derive(sqlx::FromRow)]
+    struct OrderItemRow {
+        quantity: i32,
+        menu_item_name: String,
+        unit_price: Decimal,
+        total_price: Decimal,
+        notes: Option<String>,
+    }
+
+    let items = sqlx::query_as::<_, OrderItemRow>(
+        r#"
+        SELECT oi.quantity, mi.name_pt as menu_item_name, oi.unit_price, oi.total_price, oi.notes
+        FROM order_items oi
+        JOIN orders o ON o.id = oi.order_id
+        JOIN menu_items mi ON mi.id = oi.menu_item_id
+        WHERE o.tab_id = $1 AND o.status NOT IN ('cancelled', 'rejected')
+        ORDER BY o.created_at, oi.created_at
+        "#,
+    )
+    .bind(tab_uuid)
+    .fetch_all(pool)
+    .await
+    .map_err(|e| ServerFnError::new(format!("Erro ao buscar itens: {}", e)))?;
+
+    // Calculate service fee percentage if present
+    let service_fee_pct = if let Some(fee) = tab.service_fee_amount {
+        if tab.subtotal > Decimal::ZERO && fee > Decimal::ZERO {
+            Some((fee / tab.subtotal) * Decimal::from(100))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    // Build receipt
+    let receipt = ReceiptBuilder::new()
+        .header(ReceiptHeader {
+            tenant_name: tenant.name,
+            unit_name: unit.map(|u| u.name),
+            address: None,
+            phone: None,
+            cnpj: None,
+        })
+        .customer(ReceiptCustomer {
+            name: tab.customer_name,
+            table_number,
+            tab_number: tab.tab_number,
+        })
+        .items(
+            items
+                .into_iter()
+                .map(|i| ReceiptLineItem {
+                    quantity: i.quantity,
+                    name: i.menu_item_name,
+                    unit_price: i.unit_price,
+                    total: i.total_price,
+                    notes: i.notes,
+                })
+                .collect(),
+        )
+        .totals(ReceiptTotals {
+            subtotal: tab.subtotal,
+            service_fee: tab.service_fee_amount,
+            service_fee_pct,
+            discount: tab.discount_amount,
+            total: tab.total,
+        })
+        .created_at(tab.created_at)
+        .build()
+        .ok_or_else(|| ServerFnError::new("Erro ao gerar recibo"))?;
+
+    Ok(ReceiptHtmlResponse {
+        html: receipt.to_thermal_html(),
+    })
 }
 
 // ============================================================================
@@ -1498,11 +1746,19 @@ mod tests {
             let invalid_fees = [dec!(-5), dec!(31), dec!(100)];
 
             for fee in valid_fees {
-                assert!(fee >= dec!(0) && fee <= dec!(30), "Fee {} should be valid", fee);
+                assert!(
+                    fee >= dec!(0) && fee <= dec!(30),
+                    "Fee {} should be valid",
+                    fee
+                );
             }
 
             for fee in invalid_fees {
-                assert!(!(fee >= dec!(0) && fee <= dec!(30)), "Fee {} should be invalid", fee);
+                assert!(
+                    !(fee >= dec!(0) && fee <= dec!(30)),
+                    "Fee {} should be invalid",
+                    fee
+                );
             }
         }
 
@@ -1513,11 +1769,19 @@ mod tests {
             let invalid_installments = [0, -1, 13, 24];
 
             for inst in valid_installments {
-                assert!(inst >= 1 && inst <= 12, "Installment {} should be valid", inst);
+                assert!(
+                    inst >= 1 && inst <= 12,
+                    "Installment {} should be valid",
+                    inst
+                );
             }
 
             for inst in invalid_installments {
-                assert!(!(inst >= 1 && inst <= 12), "Installment {} should be invalid", inst);
+                assert!(
+                    !(inst >= 1 && inst <= 12),
+                    "Installment {} should be invalid",
+                    inst
+                );
             }
         }
 

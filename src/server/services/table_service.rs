@@ -259,3 +259,45 @@ pub async fn get_table_by_qr_hash(pool: &PgPool, qr_hash: &str) -> AppResult<Tab
 
     Ok(table)
 }
+
+// ============================================================================
+// Tests
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    mod generate_qr_hash {
+        use super::*;
+
+        #[test]
+        fn test_generate_qr_hash_produces_non_empty_string() {
+            let hash = generate_qr_hash();
+            assert!(!hash.is_empty());
+        }
+
+        #[test]
+        fn test_generate_qr_hash_produces_32_char_hex() {
+            let hash = generate_qr_hash();
+            // Should be 32 hex characters (16 bytes)
+            assert_eq!(hash.len(), 32);
+            assert!(hash.chars().all(|c| c.is_ascii_hexdigit()));
+        }
+
+        #[test]
+        fn test_generate_qr_hash_produces_unique_hashes() {
+            let hash1 = generate_qr_hash();
+            let hash2 = generate_qr_hash();
+            // Should be different (very high probability)
+            assert_ne!(hash1, hash2);
+        }
+
+        #[test]
+        fn test_generate_qr_hash_format() {
+            let hash = generate_qr_hash();
+            // Should be lowercase hex
+            assert!(hash.chars().all(|c| c.is_ascii_hexdigit()));
+        }
+    }
+}

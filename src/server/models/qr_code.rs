@@ -126,7 +126,6 @@ impl QrCodeStatus {
     }
 }
 
-
 /// Acao do log de uso
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

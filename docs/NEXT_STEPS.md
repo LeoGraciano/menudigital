@@ -1,54 +1,42 @@
 # Próximos Passos - Menu Digital
 
-**Data:** 2026-01-13  
-**Status Atual:** ✅ Scripts padronizados, testes passando, código estável
+**Data:** 14/01/2026  
+**Status:** Projeto em desenvolvimento avançado
 
 ---
 
-## ✅ O Que Foi Concluído
+## ✅ Concluído Recentemente
 
-### Scripts e Infraestrutura
-- ✅ Scripts padronizados (`start-dev.sh`, `start-prod.sh`)
-- ✅ Suporte a fixtures apenas em desenvolvimento
-- ✅ Documentação atualizada
-- ✅ Testes: 29 passed, 0 failed
-- ✅ Compilação: OK
+### Sistema de Eventos de Domínio
+- ✅ Módulo `src/server/events.rs` implementado
+- ✅ Eventos: TableCreated, TableStatusChanged, QrCodeRegenerated
+- ✅ Integrado ao `table_service.rs`
+
+### Validação CIDR
+- ✅ Função `match_cidr()` implementada
+- ✅ Testes unitários adicionados
+
+### Correções de Código
+- ✅ `unwrap()` substituídos por `expect()` em código de produção
+- ✅ `customer_count` agora obtido da sessão ativa
+
+### Consolidação de Documentação
+- ✅ PRD.md atualizado (versão 3.1, PostgreSQL 18)
+- ✅ TECH_DEBT.md atualizado com itens resolvidos
+- ✅ Documentos obsoletos identificados para arquivamento
 
 ---
 
-## 🎯 Próximos Passos Recomendados
+## 🎯 Prioridades Atuais
 
 ### Prioridade Alta
 
-#### 1. Sistema de Eventos de Domínio
-**Status:** Não implementado  
-**TODOs:** 3 em `table_service.rs`
-
-**Ação:**
-- Criar estrutura de eventos de domínio
-- Implementar dispatcher de eventos
-- Disparar eventos: TableCreated, TableStatusChanged, QrCodeRegenerated
-- Integrar com KDS real-time
-
-**Impacto:** Melhora integração e auditoria
-
-#### 2. KDS Real-time Streaming
-**Status:** Placeholder  
-**Arquivo:** `src/server/functions/kds.rs`
-
-**Ação:**
-- Pesquisar API de streaming do Dioxus 0.7
-- Implementar streaming SSE para KDS
-- Testar com clientes reais
-
-**Impacto:** KDS funcional em tempo real
-
-#### 3. Testes E2E com Playwright
+#### 1. Testes E2E com Playwright
 **Status:** Planejado  
-**Documento:** `docs/STATUS.md`
+**Local:** `e2e/`
 
 **Ação:**
-- Configurar Playwright (já existe em `e2e/`)
+- Configurar Playwright (estrutura já existe)
 - Criar testes para fluxos críticos:
   - Login → Dashboard
   - Criar pedido → KDS
@@ -57,14 +45,14 @@
 
 **Impacto:** Garantia de qualidade end-to-end
 
-#### 4. HTTP-only Cookies
+#### 2. HTTP-only Cookies
 **Status:** Planejado  
-**Documento:** `docs/STATUS.md`
+**Arquivo:** `src/server/functions/auth.rs`
 
 **Ação:**
 - Migrar JWT de localStorage para cookies HTTP-only
 - Implementar CSRF protection
-- Atualizar `cookie_service.rs`
+- Usar funções preparadas (`extract_refresh_token_from_cookies`, `extract_csrf_from_header`)
 
 **Impacto:** Segurança melhorada
 
@@ -72,94 +60,88 @@
 
 ### Prioridade Média
 
-#### 5. Validação CIDR
-**Status:** Incompleto  
-**Arquivo:** `src/server/models/unit_security_settings.rs`
+#### 3. Carrinho de Pedidos Funcional
+**Status:** TODO em `src/pages/orders/mod.rs:495`
 
 **Ação:**
-- Implementar matching de CIDR corretamente
-- Adicionar testes
-- Documentar uso
+- Implementar funcionalidade completa do carrinho
+- Conectar ao store `cart.rs`
+- Integrar com `create_order` Server Function
 
-**Impacto:** Validação de IP por CIDR funcional
+**Impacto:** Core feature para operação
 
-#### 6. Split de Conta
+#### 4. Modal de Detalhes do Item
+**Status:** TODO em `src/pages/public/menu.rs:144`
+
+**Ação:**
+- Implementar modal/navegação para detalhes do item
+- Mostrar customizações disponíveis
+- Adicionar ao carrinho a partir do modal
+
+**Impacto:** UX melhorada no cardápio público
+
+#### 5. Split de Conta
 **Status:** Planejado  
-**Documento:** `docs/STATUS.md`
+**Documento:** `docs/cashier-architecture.md`
 
 **Ação:**
-- Implementar divisão de comanda por pessoas
-- Implementar divisão por itens
+- Divisão de comanda por pessoas (partes iguais)
+- Divisão por item (arrastar itens)
 - Adicionar UI no cashier
 
 **Impacto:** Funcionalidade operacional importante
 
-#### 7. Relatórios/Dashboard
-**Status:** Planejado  
-**Documento:** `docs/STATUS.md`
+---
 
+### Prioridade Baixa (Futuro)
+
+#### 6. KDS Streaming SSE
+**Status:** Aguardando API Dioxus 0.7  
+**Arquivo:** `src/server/functions/kds.rs`
+
+**Nota:** Sistema de broadcast já funciona via polling. Streaming SSE será implementado quando a API do Dioxus 0.7 estiver disponível.
+
+#### 7. Relatórios e Dashboard
 **Ação:**
 - Métricas de vendas
 - Pedidos por período
 - Itens populares
-- Dashboard visual
+- Dashboard visual com gráficos
 
-**Impacto:** Gestão e análise de negócio
-
----
-
-### Prioridade Baixa
-
-#### 8. Server-side Sessions
-**Status:** Desabilitado  
-**Arquivo:** `src/server/session.rs`
+#### 8. App Mobile
+**Status:** Planejado  
+**Tecnologia:** Dioxus Mobile
 
 **Ação:**
-- Avaliar necessidade vs JWT
-- Decidir implementar ou manter JWT apenas
-- Documentar decisão
+- Build Android/iOS
+- Testes em dispositivos reais
 
-**Impacto:** Melhor controle de sessões (se necessário)
-
-#### 9. Revisar Código Não Utilizado
-**Status:** Identificado  
-**Arquivos:** Vários com `#![allow(dead_code)]`
-
-**Ação:**
-- Revisar código marcado como `dead_code`
-- Remover ou implementar features
-- Documentar features planejadas
-
-**Impacto:** Código mais limpo
+#### 9. Integrações
+- Integração Fiscal (NFC-e)
+- Gateway de Pagamento (PIX, cartões)
+- Webhooks para eventos de domínio
 
 ---
 
-## 📋 TODOs no Código
+## 📊 Métricas do Projeto
 
-### ✅ Resolvidos
-- ✅ `src/server/services/table_service.rs` - Eventos implementados
-- ✅ `src/server/functions/cashier.rs` - `customer_count` obtido da sessão
-- ✅ `src/server/models/unit_security_settings.rs` - Validação CIDR implementada
-
-### Pendentes
-### `src/server/functions/auth.rs`
-- [ ] Melhorar suporte a response headers quando Dioxus permitir
-  - **Nota:** Aguardando melhorias na API do Dioxus 0.7 para suporte a cookies HTTP-only
+| Métrica | Valor |
+|---------|-------|
+| Testes passando | 224 |
+| Warnings Clippy | 21 |
+| TODOs pendentes | 3 |
+| Cobertura frontend | ~90% |
+| Cobertura backend | 100% |
 
 ---
 
-## 🚀 Recomendação Imediata
+## 📁 Documentos Relacionados
 
-**Começar por:** Sistema de Eventos de Domínio
-
-**Motivos:**
-1. Resolve 3 TODOs críticos
-2. Base para KDS real-time
-3. Melhora arquitetura geral
-4. Facilita integrações futuras
-
-**Próximo passo:** Criar estrutura de eventos e dispatcher
+- [STATUS.md](./STATUS.md) - Status geral do projeto
+- [TECH_DEBT.md](./TECH_DEBT.md) - Débitos técnicos
+- [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md) - Plano de implementação detalhado
+- [PRD.md](./PRD.md) - Requisitos do produto
 
 ---
 
-**Última atualização:** 2026-01-13
+**Última atualização:** 14/01/2026

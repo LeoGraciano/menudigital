@@ -4,8 +4,9 @@
 
 use crate::components::ui::{ToastContainer, ToastStore};
 use crate::router::Route;
-use crate::stores::auth::AuthProvider;
 use crate::stores::UnitContextProvider;
+use crate::stores::auth::AuthProvider;
+use crate::stores::cart::CartProvider;
 use dioxus::prelude::*;
 
 /// Main application component
@@ -20,8 +21,10 @@ pub fn App() -> Element {
         }
         AuthProvider {
             UnitContextProvider {
-                Router::<Route> {}
-                ToastContainer {}
+                CartProvider {
+                    Router::<Route> {}
+                    ToastContainer {}
+                }
             }
         }
     }

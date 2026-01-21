@@ -58,11 +58,7 @@ pub fn Cashier() -> Element {
         let token = auth.token();
         async move {
             if let (Some(uid), Some(tkn)) = (unit, token) {
-                let filter_opt = if filter == "all" {
-                    None
-                } else {
-                    Some(filter)
-                };
+                let filter_opt = if filter == "all" { None } else { Some(filter) };
                 get_cashier_tabs(tkn, uid, filter_opt).await
             } else {
                 // Return empty response when no unit selected or not authenticated
@@ -413,7 +409,11 @@ fn CashierTabCard(
 
     // Format duration
     let duration_text = if tab.duration_minutes >= 60 {
-        format!("{}h {}min", tab.duration_minutes / 60, tab.duration_minutes % 60)
+        format!(
+            "{}h {}min",
+            tab.duration_minutes / 60,
+            tab.duration_minutes % 60
+        )
     } else {
         format!("{}min", tab.duration_minutes)
     };
@@ -897,7 +897,11 @@ fn PaymentHintButton(
 // ============================================================================
 
 #[component]
-fn PaymentModal(tab_id: String, on_close: EventHandler<()>, on_success: EventHandler<()>) -> Element {
+fn PaymentModal(
+    tab_id: String,
+    on_close: EventHandler<()>,
+    on_success: EventHandler<()>,
+) -> Element {
     let auth = use_auth();
 
     // State
@@ -987,16 +991,8 @@ fn PaymentModal(tab_id: String, on_close: EventHandler<()>, on_success: EventHan
     // Handle fee update
     let handle_update_fees = move |_| {
         let tid = tab_id_for_fees.clone();
-        let fee_pct: Option<Decimal> = service_fee_pct
-            .read()
-            .replace(',', ".")
-            .parse()
-            .ok();
-        let discount: Option<Decimal> = discount_value
-            .read()
-            .replace(',', ".")
-            .parse()
-            .ok();
+        let fee_pct: Option<Decimal> = service_fee_pct.read().replace(',', ".").parse().ok();
+        let discount: Option<Decimal> = discount_value.read().replace(',', ".").parse().ok();
         let reason = if discount_reason.read().is_empty() {
             None
         } else {
@@ -1053,11 +1049,7 @@ fn PaymentModal(tab_id: String, on_close: EventHandler<()>, on_success: EventHan
         };
         let brand = if method == PaymentMethod::Credit || method == PaymentMethod::Debit {
             let b = card_brand.read().clone();
-            if b.is_empty() {
-                None
-            } else {
-                Some(b)
-            }
+            if b.is_empty() { None } else { Some(b) }
         } else {
             None
         };

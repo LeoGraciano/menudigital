@@ -217,3 +217,72 @@ fn validate_state(state: &str) -> AppResult<()> {
 
     Ok(())
 }
+
+// ============================================================================
+// Tests
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    mod validate_state {
+        use super::*;
+
+        #[test]
+        fn test_validate_state_valid_states() {
+            let valid_states = [
+                "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA",
+                "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
+            ];
+            for state in valid_states {
+                let result = validate_state(state);
+                assert!(result.is_ok(), "State {} should be valid", state);
+            }
+        }
+
+        #[test]
+        fn test_validate_state_case_insensitive() {
+            let result = validate_state("sp");
+            assert!(result.is_ok());
+            let result = validate_state("SP");
+            assert!(result.is_ok());
+            let result = validate_state("Sp");
+            assert!(result.is_ok());
+        }
+
+        #[test]
+        fn test_validate_state_too_short() {
+            let result = validate_state("S");
+            assert!(result.is_err());
+            if let Err(AppError::Validation(msg)) = result {
+                assert!(msg.contains("2-letter"));
+            } else {
+                panic!("Expected Validation error");
+            }
+        }
+
+        #[test]
+        fn test_validate_state_too_long() {
+            let result = validate_state("ABC");
+            assert!(result.is_err());
+        }
+
+        #[test]
+        fn test_validate_state_invalid() {
+            let result = validate_state("XX");
+            assert!(result.is_err());
+            if let Err(AppError::Validation(msg)) = result {
+                assert!(msg.contains("Invalid state code"));
+            } else {
+                panic!("Expected Validation error");
+            }
+        }
+
+        #[test]
+        fn test_validate_state_empty() {
+            let result = validate_state("");
+            assert!(result.is_err());
+        }
+    }
+}

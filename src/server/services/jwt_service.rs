@@ -171,7 +171,7 @@ pub fn verify_token(config: &Config, token: &str) -> AppResult<Claims> {
     Ok(token_data.claims)
 }
 
-/// Verify JWT token with just the secret (for WebSocket authentication)
+/// Verify JWT token with just the secret (for direct validation without Config)
 pub fn verify_jwt_with_secret(token: &str, secret: &str) -> AppResult<Claims> {
     let token_data = decode::<Claims>(
         token,

@@ -106,8 +106,8 @@ pub fn Sidebar() -> Element {
 /// Navigation item component
 #[component]
 fn NavItem(to: Route, icon: &'static str, label: &'static str) -> Element {
-    // TODO: Check if current route matches
-    let is_active = false;
+    let current_route: Route = use_route();
+    let is_active = std::mem::discriminant(&current_route) == std::mem::discriminant(&to);
     let class = if is_active {
         "nav-item-active"
     } else {

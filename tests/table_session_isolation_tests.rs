@@ -144,15 +144,27 @@ fn test_table_has_no_session_after_transfer() {
     session_a.transfer_to(table_08);
 
     // Verify transfer
-    assert_eq!(session_a.table_id, table_08, "Session should be at Table 08");
-    assert_eq!(session_a.original_table_id, table_05, "Original table should still be 05");
-    assert!(session_a.was_transferred(), "Session should be marked as transferred");
+    assert_eq!(
+        session_a.table_id, table_08,
+        "Session should be at Table 08"
+    );
+    assert_eq!(
+        session_a.original_table_id, table_05,
+        "Original table should still be 05"
+    );
+    assert!(
+        session_a.was_transferred(),
+        "Session should be marked as transferred"
+    );
     assert!(session_a.is_active(), "Session should still be active");
 
     // Find active session for Table 05 - should be None
     let sessions = vec![session_a.clone()];
     let found = find_active_session_by_table(&sessions, table_05);
-    assert!(found.is_none(), "Table 05 should have no active session after transfer");
+    assert!(
+        found.is_none(),
+        "Table 05 should have no active session after transfer"
+    );
 
     // Find active session for Table 08 - should find Session A
     let found = find_active_session_by_table(&sessions, table_08);
@@ -178,8 +190,14 @@ fn test_new_session_on_vacated_table() {
     let session_b = MockTableSession::new(tenant_id, unit_id, table_05);
 
     // Verify both sessions exist and are different
-    assert_ne!(session_a.id, session_b.id, "Sessions should have different IDs");
-    assert_ne!(session_a.session_token, session_b.session_token, "Sessions should have different tokens");
+    assert_ne!(
+        session_a.id, session_b.id,
+        "Sessions should have different IDs"
+    );
+    assert_ne!(
+        session_a.session_token, session_b.session_token,
+        "Sessions should have different tokens"
+    );
 
     // Session A is at Table 08
     assert_eq!(session_a.table_id, table_08);
@@ -194,11 +212,19 @@ fn test_new_session_on_vacated_table() {
 
     let found_05 = find_active_session_by_table(&sessions, table_05);
     assert!(found_05.is_some());
-    assert_eq!(found_05.unwrap().id, session_b.id, "Table 05 should have Session B");
+    assert_eq!(
+        found_05.unwrap().id,
+        session_b.id,
+        "Table 05 should have Session B"
+    );
 
     let found_08 = find_active_session_by_table(&sessions, table_08);
     assert!(found_08.is_some());
-    assert_eq!(found_08.unwrap().id, session_a.id, "Table 08 should have Session A");
+    assert_eq!(
+        found_08.unwrap().id,
+        session_a.id,
+        "Table 08 should have Session A"
+    );
 }
 
 /// Test: Orders remain linked to their original session after transfer
@@ -221,12 +247,18 @@ fn test_orders_stay_with_session_after_transfer() {
     session_a.transfer_to(table_08);
 
     // Order #1 should still be linked to Session A
-    assert_eq!(order_1.session_id, session_a.id, "Order should stay with Session A");
+    assert_eq!(
+        order_1.session_id, session_a.id,
+        "Order should stay with Session A"
+    );
     assert_eq!(order_1.tab_id, tab_a.id, "Order should stay with Tab A");
 
     // Client A places Order #2 from Table 08 (same session)
     let order_2 = MockOrder::new(session_a.id, tab_a.id, vec!["Beer".to_string()]);
-    assert_eq!(order_2.session_id, session_a.id, "New order should go to same session");
+    assert_eq!(
+        order_2.session_id, session_a.id,
+        "New order should go to same session"
+    );
 }
 
 /// Test: Sessions don't mix orders after new client on vacated table

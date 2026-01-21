@@ -383,13 +383,19 @@ mod tests {
 
         #[test]
         fn test_from_str() {
-            assert_eq!("confirmation".parse::<CashierMode>().unwrap(), CashierMode::Confirmation);
+            assert_eq!(
+                "confirmation".parse::<CashierMode>().unwrap(),
+                CashierMode::Confirmation
+            );
             assert_eq!("full".parse::<CashierMode>().unwrap(), CashierMode::Full);
         }
 
         #[test]
         fn test_from_str_case_insensitive() {
-            assert_eq!("CONFIRMATION".parse::<CashierMode>().unwrap(), CashierMode::Confirmation);
+            assert_eq!(
+                "CONFIRMATION".parse::<CashierMode>().unwrap(),
+                CashierMode::Confirmation
+            );
             assert_eq!("Full".parse::<CashierMode>().unwrap(), CashierMode::Full);
         }
 
@@ -447,18 +453,42 @@ mod tests {
 
         #[test]
         fn test_from_str() {
-            assert_eq!("pix".parse::<PaymentMethodHint>().unwrap(), PaymentMethodHint::Pix);
-            assert_eq!("credit".parse::<PaymentMethodHint>().unwrap(), PaymentMethodHint::Credit);
-            assert_eq!("debit".parse::<PaymentMethodHint>().unwrap(), PaymentMethodHint::Debit);
-            assert_eq!("cash".parse::<PaymentMethodHint>().unwrap(), PaymentMethodHint::Cash);
-            assert_eq!("voucher".parse::<PaymentMethodHint>().unwrap(), PaymentMethodHint::Voucher);
-            assert_eq!("other".parse::<PaymentMethodHint>().unwrap(), PaymentMethodHint::Other);
+            assert_eq!(
+                "pix".parse::<PaymentMethodHint>().unwrap(),
+                PaymentMethodHint::Pix
+            );
+            assert_eq!(
+                "credit".parse::<PaymentMethodHint>().unwrap(),
+                PaymentMethodHint::Credit
+            );
+            assert_eq!(
+                "debit".parse::<PaymentMethodHint>().unwrap(),
+                PaymentMethodHint::Debit
+            );
+            assert_eq!(
+                "cash".parse::<PaymentMethodHint>().unwrap(),
+                PaymentMethodHint::Cash
+            );
+            assert_eq!(
+                "voucher".parse::<PaymentMethodHint>().unwrap(),
+                PaymentMethodHint::Voucher
+            );
+            assert_eq!(
+                "other".parse::<PaymentMethodHint>().unwrap(),
+                PaymentMethodHint::Other
+            );
         }
 
         #[test]
         fn test_from_str_case_insensitive() {
-            assert_eq!("PIX".parse::<PaymentMethodHint>().unwrap(), PaymentMethodHint::Pix);
-            assert_eq!("Credit".parse::<PaymentMethodHint>().unwrap(), PaymentMethodHint::Credit);
+            assert_eq!(
+                "PIX".parse::<PaymentMethodHint>().unwrap(),
+                PaymentMethodHint::Pix
+            );
+            assert_eq!(
+                "Credit".parse::<PaymentMethodHint>().unwrap(),
+                PaymentMethodHint::Credit
+            );
         }
 
         #[test]

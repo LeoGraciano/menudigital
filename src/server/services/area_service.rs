@@ -109,14 +109,13 @@ pub async fn update_area(
     // Se está mudando o nome, verificar duplicidade
     if let Some(ref new_name) = request.name_pt
         && new_name != &existing.name_pt
-            && area_repository::name_exists_in_unit(pool, existing.unit_id, new_name, Some(id))
-                .await?
-            {
-                return Err(AppError::Conflict(format!(
-                    "Área '{}' já existe nesta unidade",
-                    new_name
-                )));
-            }
+        && area_repository::name_exists_in_unit(pool, existing.unit_id, new_name, Some(id)).await?
+    {
+        return Err(AppError::Conflict(format!(
+            "Área '{}' já existe nesta unidade",
+            new_name
+        )));
+    }
 
     let area = area_repository::update(
         pool,
@@ -189,4 +188,44 @@ pub async fn delete_area(pool: &PgPool, id: Uuid, tenant_id: Uuid) -> AppResult<
     );
 
     Ok(())
+}
+
+// ============================================================================
+// Tests
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    mod validation {
+        use super::*;
+
+        #[test]
+        fn test_name_validation_empty() {
+            let name = "";
+            assert!(name.trim().is_empty());
+        }
+
+        #[test]
+        fn test_name_validation_whitespace_only() {
+            let name = "   ";
+            assert!(name.trim().is_empty());
+        }
+
+        #[test]
+        fn test_name_validation_valid() {
+            let name = "Bar Principal";
+            assert!(!name.trim().is_empty());
+        }
+
+        #[test]
+        fn test_name_length_validation() {
+            let short_name = "Bar";
+            assert!(short_name.len() <= 100);
+            
+            let long_name = "a".repeat(101);
+            assert!(long_name.len() > 100);
+        }
+    }
 }

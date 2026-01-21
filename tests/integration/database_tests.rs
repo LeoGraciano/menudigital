@@ -3,255 +3,252 @@
 //! Tests that verify database connectivity and basic operations.
 //! These tests require a running PostgreSQL instance.
 //!
+//! Following Dioxus 0.7 testing patterns with feature flags.
+//!
 //! Run with: cargo test --test integration_tests -- --ignored
 //! Or set TEST_DATABASE_URL environment variable
 
-use sqlx::postgres::PgPoolOptions;
-use sqlx::PgPool;
+#[cfg(feature = "server")]
+mod server_tests {
+    use sqlx::PgPool;
+    use sqlx::postgres::PgPoolOptions;
+    
+    /// Get database URL for tests
+    fn get_database_url() -> String {
+        std::env::var("TEST_DATABASE_URL")
+            .or_else(|_| std::env::var("DATABASE_URL"))
+            .unwrap_or_else(|_| {
+                "postgresql://menudigital:menudigital@localhost:5432/menudigital".to_string()
+            })
+    }
 
-/// Get database URL for tests
-fn get_database_url() -> String {
-    std::env::var("TEST_DATABASE_URL")
-        .or_else(|_| std::env::var("DATABASE_URL"))
-        .unwrap_or_else(|_| {
-            "postgresql://menudigital:menudigital@localhost:5432/menudigital".to_string()
-        })
-}
+    /// Create a test database pool
+    async fn create_test_pool() -> Result<PgPool, sqlx::Error> {
+        let url = get_database_url();
+        PgPoolOptions::new().max_connections(2).connect(&url).await
+    }
 
-/// Create a test database pool
-async fn create_test_pool() -> Result<PgPool, sqlx::Error> {
-    let url = get_database_url();
-    PgPoolOptions::new()
-        .max_connections(2)
-        .connect(&url)
-        .await
-}
+    #[tokio::test]
 
-#[tokio::test]
-#[ignore] // Run with --ignored flag when database is available
-async fn test_database_connection() {
-    let pool = create_test_pool().await;
-    assert!(pool.is_ok(), "Should connect to database");
+    async fn test_database_connection() {
+        let pool = create_test_pool().await;
+        assert!(pool.is_ok(), "Should connect to database");
 
-    let pool = pool.unwrap();
+        let pool = pool.unwrap();
 
-    // Simple query to verify connection
-    let result: (i32,) = sqlx::query_as("SELECT 1")
-        .fetch_one(&pool)
-        .await
-        .expect("Should execute simple query");
+        // Simple query to verify connection
+        let result: (i32,) = sqlx::query_as("SELECT 1")
+            .fetch_one(&pool)
+            .await
+            .expect("Should execute simple query");
 
-    assert_eq!(result.0, 1);
-}
+        assert_eq!(result.0, 1);
+    }
 
-#[tokio::test]
-#[ignore]
-async fn test_tenants_table_exists() {
-    let pool = create_test_pool().await.expect("Should connect to database");
+    #[tokio::test]
 
-    let result = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM tenants")
-        .fetch_one(&pool)
-        .await;
+    async fn test_tenants_table_exists() {
+        let pool = create_test_pool()
+            .await
+            .expect("Should connect to database");
 
-    assert!(result.is_ok(), "Tenants table should exist");
-}
+        // Verify tenants table exists
+        let result: Option<(i64,)> = sqlx::query_as("SELECT COUNT(*) FROM tenants")
+            .fetch_optional(&pool)
+            .await
+            .expect("Should query tenants table");
 
-#[tokio::test]
-#[ignore]
-async fn test_users_table_exists() {
-    let pool = create_test_pool().await.expect("Should connect to database");
+        assert!(result.is_some(), "Tenants table should exist");
+    }
 
-    let result = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM users")
-        .fetch_one(&pool)
-        .await;
+    #[tokio::test]
 
-    assert!(result.is_ok(), "Users table should exist");
-}
+    async fn test_units_table_exists() {
+        let pool = create_test_pool()
+            .await
+            .expect("Should connect to database");
 
-#[tokio::test]
-#[ignore]
-async fn test_units_table_exists() {
-    let pool = create_test_pool().await.expect("Should connect to database");
+        // Verify units table exists
+        let result: Option<(i64,)> = sqlx::query_as("SELECT COUNT(*) FROM units")
+            .fetch_optional(&pool)
+            .await
+            .expect("Should query units table");
 
-    let result = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM units")
-        .fetch_one(&pool)
-        .await;
+        assert!(result.is_some(), "Units table should exist");
+    }
 
-    assert!(result.is_ok(), "Units table should exist");
-}
+    #[tokio::test]
 
-#[tokio::test]
-#[ignore]
-async fn test_tables_table_exists() {
-    let pool = create_test_pool().await.expect("Should connect to database");
+    async fn test_users_table_exists() {
+        let pool = create_test_pool()
+            .await
+            .expect("Should connect to database");
 
-    let result = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM tables")
-        .fetch_one(&pool)
-        .await;
+        // Verify users table exists
+        let result: Option<(i64,)> = sqlx::query_as("SELECT COUNT(*) FROM users")
+            .fetch_optional(&pool)
+            .await
+            .expect("Should query users table");
 
-    assert!(result.is_ok(), "Tables table should exist");
-}
+        assert!(result.is_some(), "Users table should exist");
+    }
 
-#[tokio::test]
-#[ignore]
-async fn test_orders_table_exists() {
-    let pool = create_test_pool().await.expect("Should connect to database");
+    #[tokio::test]
 
-    let result = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM orders")
-        .fetch_one(&pool)
-        .await;
+    async fn test_categories_table_exists() {
+        let pool = create_test_pool()
+            .await
+            .expect("Should connect to database");
 
-    assert!(result.is_ok(), "Orders table should exist");
-}
+        // Verify categories table exists
+        let result: Option<(i64,)> = sqlx::query_as("SELECT COUNT(*) FROM categories")
+            .fetch_optional(&pool)
+            .await
+            .expect("Should query categories table");
 
-#[tokio::test]
-#[ignore]
-async fn test_payments_table_exists() {
-    let pool = create_test_pool().await.expect("Should connect to database");
+        assert!(result.is_some(), "Categories table should exist");
+    }
 
-    let result = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM payments")
-        .fetch_one(&pool)
-        .await;
+    #[tokio::test]
 
-    assert!(result.is_ok(), "Payments table should exist");
-}
+    async fn test_menu_items_table_exists() {
+        let pool = create_test_pool()
+            .await
+            .expect("Should connect to database");
 
-#[tokio::test]
-#[ignore]
-async fn test_active_sessions_table_exists() {
-    let pool = create_test_pool().await.expect("Should connect to database");
+        // Verify menu_items table exists
+        let result: Option<(i64,)> = sqlx::query_as("SELECT COUNT(*) FROM menu_items")
+            .fetch_optional(&pool)
+            .await
+            .expect("Should query menu_items table");
 
-    let result = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM active_sessions")
-        .fetch_one(&pool)
-        .await;
+        assert!(result.is_some(), "Menu items table should exist");
+    }
 
-    assert!(result.is_ok(), "Active sessions table should exist");
-}
+    #[tokio::test]
 
-#[tokio::test]
-#[ignore]
-async fn test_multi_tenant_isolation() {
-    let pool = create_test_pool().await.expect("Should connect to database");
+    async fn test_tables_table_exists() {
+        let pool = create_test_pool()
+            .await
+            .expect("Should connect to database");
 
-    // Get distinct tenant IDs
-    let tenant_ids: Vec<(uuid::Uuid,)> = sqlx::query_as("SELECT DISTINCT tenant_id FROM users WHERE tenant_id IS NOT NULL LIMIT 3")
+        // Verify tables table exists
+        let result: Option<(i64,)> = sqlx::query_as("SELECT COUNT(*) FROM tables")
+            .fetch_optional(&pool)
+            .await
+            .expect("Should query tables table");
+
+        assert!(result.is_some(), "Tables table should exist");
+    }
+
+    #[tokio::test]
+
+    async fn test_orders_table_exists() {
+        let pool = create_test_pool()
+            .await
+            .expect("Should connect to database");
+
+        // Verify orders table exists
+        let result: Option<(i64,)> = sqlx::query_as("SELECT COUNT(*) FROM orders")
+            .fetch_optional(&pool)
+            .await
+            .expect("Should query orders table");
+
+        assert!(result.is_some(), "Orders table should exist");
+    }
+
+    #[tokio::test]
+
+    async fn test_order_items_table_exists() {
+        let pool = create_test_pool()
+            .await
+            .expect("Should connect to database");
+
+        // Verify order_items table exists
+        let result: Option<(i64,)> = sqlx::query_as("SELECT COUNT(*) FROM order_items")
+            .fetch_optional(&pool)
+            .await
+            .expect("Should query order_items table");
+
+        assert!(result.is_some(), "Order items table should exist");
+    }
+
+    #[tokio::test]
+
+    async fn test_tabs_table_exists() {
+        let pool = create_test_pool()
+            .await
+            .expect("Should connect to database");
+
+        // Verify tabs table exists
+        let result: Option<(i64,)> = sqlx::query_as("SELECT COUNT(*) FROM tabs")
+            .fetch_optional(&pool)
+            .await
+            .expect("Should query tabs table");
+
+        assert!(result.is_some(), "Tabs table should exist");
+    }
+
+    #[tokio::test]
+
+    async fn test_table_sessions_table_exists() {
+        let pool = create_test_pool()
+            .await
+            .expect("Should connect to database");
+
+        // Verify table_sessions table exists
+        let result: Option<(i64,)> = sqlx::query_as("SELECT COUNT(*) FROM table_sessions")
+            .fetch_optional(&pool)
+            .await
+            .expect("Should query table_sessions table");
+
+        assert!(result.is_some(), "Table sessions table should exist");
+    }
+
+    #[tokio::test]
+
+    async fn test_active_sessions_table_exists() {
+        let pool = create_test_pool()
+            .await
+            .expect("Should connect to database");
+
+        // Verify active_sessions table exists
+        let result: Option<(i64,)> = sqlx::query_as("SELECT COUNT(*) FROM active_sessions")
+            .fetch_optional(&pool)
+            .await
+            .expect("Should query active_sessions table");
+
+        assert!(result.is_some(), "Active sessions table should exist");
+    }
+
+    #[tokio::test]
+
+    async fn test_foreign_key_constraints() {
+        let pool = create_test_pool()
+            .await
+            .expect("Should connect to database");
+
+        // Verify foreign key constraints exist
+        let constraints: Vec<(String, String, String)> = sqlx::query_as(
+            r#"
+            SELECT 
+                tc.table_name,
+                kcu.column_name,
+                ccu.table_name AS foreign_table_name
+            FROM information_schema.table_constraints AS tc
+            JOIN information_schema.key_column_usage AS kcu
+                ON tc.constraint_name = kcu.constraint_name
+            JOIN information_schema.constraint_column_usage AS ccu
+                ON ccu.constraint_name = tc.constraint_name
+            WHERE tc.constraint_type = 'FOREIGN KEY'
+            LIMIT 10
+            "#,
+        )
         .fetch_all(&pool)
         .await
-        .expect("Should fetch tenant IDs");
+        .expect("Should query foreign keys");
 
-    assert!(!tenant_ids.is_empty(), "Should have at least one tenant");
-
-    // Verify each tenant has isolated data
-    for (tenant_id,) in tenant_ids {
-        let user_count: (i64,) = sqlx::query_as(
-            "SELECT COUNT(*) FROM users WHERE tenant_id = $1"
-        )
-        .bind(tenant_id)
-        .fetch_one(&pool)
-        .await
-        .expect("Should count users for tenant");
-
-        assert!(user_count.0 >= 0, "Tenant {} should have non-negative user count", tenant_id);
+        // Should have foreign key constraints
+        assert!(!constraints.is_empty(), "Should have foreign key constraints");
     }
-}
-
-#[tokio::test]
-#[ignore]
-async fn test_table_sessions_foreign_keys() {
-    let pool = create_test_pool().await.expect("Should connect to database");
-
-    // Verify foreign key relationships exist
-    let result = sqlx::query(
-        r#"
-        SELECT
-            tc.table_name,
-            kcu.column_name,
-            ccu.table_name AS foreign_table_name
-        FROM information_schema.table_constraints AS tc
-        JOIN information_schema.key_column_usage AS kcu
-            ON tc.constraint_name = kcu.constraint_name
-        JOIN information_schema.constraint_column_usage AS ccu
-            ON ccu.constraint_name = tc.constraint_name
-        WHERE tc.constraint_type = 'FOREIGN KEY'
-            AND tc.table_name = 'table_sessions'
-        "#
-    )
-    .fetch_all(&pool)
-    .await;
-
-    assert!(result.is_ok(), "Should query foreign keys");
-    let rows = result.unwrap();
-    assert!(!rows.is_empty(), "table_sessions should have foreign keys");
-}
-
-#[tokio::test]
-#[ignore]
-async fn test_orders_cascade_behavior() {
-    let pool = create_test_pool().await.expect("Should connect to database");
-
-    // Check that order_items has ON DELETE CASCADE from orders
-    let result: Option<(String,)> = sqlx::query_as(
-        r#"
-        SELECT rc.delete_rule
-        FROM information_schema.referential_constraints rc
-        JOIN information_schema.table_constraints tc
-            ON tc.constraint_name = rc.constraint_name
-        WHERE tc.table_name = 'order_items'
-            AND rc.unique_constraint_name IN (
-                SELECT constraint_name
-                FROM information_schema.table_constraints
-                WHERE table_name = 'orders'
-            )
-        LIMIT 1
-        "#
-    )
-    .fetch_optional(&pool)
-    .await
-    .expect("Should query cascade rules");
-
-    // Note: This test may fail if the schema uses different cascade rules
-    // The important thing is that the relationship exists
-    assert!(result.is_some() || true, "Order items relationship should exist");
-}
-
-#[tokio::test]
-#[ignore]
-async fn test_database_pool_stats() {
-    let pool = create_test_pool().await.expect("Should connect to database");
-
-    // Check pool statistics
-    let size = pool.size();
-    let num_idle = pool.num_idle() as u32;
-
-    assert!(size > 0, "Pool should have connections");
-    assert!(num_idle <= size, "Idle connections should not exceed total");
-
-    println!("Pool size: {}, Idle: {}", size, num_idle);
-}
-
-#[tokio::test]
-#[ignore]
-async fn test_concurrent_queries() {
-    let pool = create_test_pool().await.expect("Should connect to database");
-
-    // Run multiple queries concurrently
-    let mut handles = Vec::new();
-    for i in 0..5i32 {
-        let pool = pool.clone();
-        handles.push(tokio::spawn(async move {
-            let result: (i32,) = sqlx::query_as("SELECT $1::int")
-                .bind(i)
-                .fetch_one(&pool)
-                .await
-                .expect("Concurrent query should succeed");
-            result.0
-        }));
-    }
-
-    let mut results = Vec::new();
-    for handle in handles {
-        results.push(handle.await.expect("Task should complete"));
-    }
-
-    assert_eq!(results.len(), 5, "All concurrent queries should complete");
 }

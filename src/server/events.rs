@@ -59,10 +59,10 @@ pub enum DomainEvent {
 /// - Sistema de auditoria
 /// - Notificações push
 /// - Integração com eventos de pedidos (se necessário)
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 pub struct EventDispatcher;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 impl EventDispatcher {
     /// Dispatch a domain event
     ///

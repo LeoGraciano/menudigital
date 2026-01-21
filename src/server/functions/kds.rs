@@ -6,10 +6,10 @@
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 use uuid::Uuid;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 use crate::server::functions::auth::validate_auth;
 
 // ============================================================================
@@ -84,7 +84,7 @@ pub struct KdsItemEvent {
 // Server-only - these types/functions don't compile to WASM
 // ============================================================================
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 mod broadcast_impl {
     use super::*;
     use once_cell::sync::Lazy;
@@ -92,8 +92,11 @@ mod broadcast_impl {
     use std::sync::Arc;
     use tokio::sync::{RwLock, broadcast};
 
+    /// Type alias for KDS channel map to reduce complexity
+    type KdsChannelMap = HashMap<Uuid, broadcast::Sender<KdsEvent>>;
+
     /// Global KDS channels per unit
-    static KDS_CHANNELS: Lazy<Arc<RwLock<HashMap<Uuid, broadcast::Sender<KdsEvent>>>>> =
+    static KDS_CHANNELS: Lazy<Arc<RwLock<KdsChannelMap>>> =
         Lazy::new(|| Arc::new(RwLock::new(HashMap::new())));
 
     /// Get or create a broadcast channel for a unit
@@ -119,7 +122,7 @@ mod broadcast_impl {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 pub use broadcast_impl::broadcast_kds_event;
 
 // ============================================================================

@@ -6,10 +6,10 @@
 use dioxus::prelude::*;
 use rust_decimal::Decimal;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 use std::str::FromStr;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 use crate::server::functions::auth::validate_auth;
 
 use crate::shared::models::tab::TabStatus;

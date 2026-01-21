@@ -125,19 +125,23 @@ impl TabService {
             TabRepository::generate_session_tab_number(pool, session_id, &table.0).await?;
 
         // Create tab
+        use crate::server::repositories::tab_repository::CreateTabParams;
+
         let tab = TabRepository::create(
             pool,
-            tenant_id,
-            session.unit_id,
-            Some(session_id),
-            tab_number,
-            TabType::Session,
-            req.customer_name,
-            req.customer_phone,
-            req.customer_document,
-            Some(session.table_id),
-            None,
-            Decimal::ZERO,
+            CreateTabParams {
+                tenant_id,
+                unit_id: session.unit_id,
+                session_id: Some(session_id),
+                tab_number,
+                tab_type: TabType::Session,
+                customer_name: req.customer_name,
+                customer_phone: req.customer_phone,
+                customer_document: req.customer_document,
+                current_table_id: Some(session.table_id),
+                current_area_id: None,
+                minimum_consumption: Decimal::ZERO,
+            },
         )
         .await?;
 
@@ -151,23 +155,27 @@ impl TabService {
         unit_id: Uuid,
         req: CreateStandaloneTabRequest,
     ) -> Result<Tab, TabError> {
+        use crate::server::repositories::tab_repository::CreateTabParams;
+
         // Generate tab number
         let tab_number = TabRepository::generate_standalone_tab_number(pool, unit_id).await?;
 
         // Create tab
         let tab = TabRepository::create(
             pool,
-            tenant_id,
-            unit_id,
-            None,
-            tab_number,
-            TabType::Standalone,
-            req.customer_name,
-            req.customer_phone,
-            req.customer_document,
-            req.current_table_id,
-            req.current_area_id,
-            req.minimum_consumption.unwrap_or(Decimal::ZERO),
+            CreateTabParams {
+                tenant_id,
+                unit_id,
+                session_id: None,
+                tab_number,
+                tab_type: TabType::Standalone,
+                customer_name: req.customer_name,
+                customer_phone: req.customer_phone,
+                customer_document: req.customer_document,
+                current_table_id: req.current_table_id,
+                current_area_id: req.current_area_id,
+                minimum_consumption: req.minimum_consumption.unwrap_or(Decimal::ZERO),
+            },
         )
         .await?;
 
@@ -488,19 +496,23 @@ impl TabService {
             TabRepository::generate_session_tab_number(pool, session_id, &table.0).await?;
 
         // Create new tab
+        use crate::server::repositories::tab_repository::CreateTabParams;
+
         let new_tab = TabRepository::create(
             pool,
-            tenant_id,
-            original_tab.unit_id,
-            Some(session_id),
-            tab_number,
-            TabType::Session,
-            req.customer_name,
-            None,
-            req.customer_document,
-            original_tab.current_table_id,
-            None,
-            Decimal::ZERO,
+            CreateTabParams {
+                tenant_id,
+                unit_id: original_tab.unit_id,
+                session_id: Some(session_id),
+                tab_number,
+                tab_type: TabType::Session,
+                customer_name: req.customer_name,
+                customer_phone: None,
+                customer_document: req.customer_document,
+                current_table_id: original_tab.current_table_id,
+                current_area_id: None,
+                minimum_consumption: Decimal::ZERO,
+            },
         )
         .await?;
 

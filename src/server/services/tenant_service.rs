@@ -25,9 +25,10 @@ pub async fn create_tenant(
 
     // Check if CNPJ already exists (if provided)
     if let Some(cnpj_value) = cnpj
-        && tenant_repository::cnpj_exists(pool, cnpj_value, None).await? {
-            return Err(AppError::Conflict("CNPJ already registered".to_string()));
-        }
+        && tenant_repository::cnpj_exists(pool, cnpj_value, None).await?
+    {
+        return Err(AppError::Conflict("CNPJ already registered".to_string()));
+    }
 
     // Create default settings for the tenant
     let default_settings = TenantSettings::default();
@@ -88,9 +89,10 @@ pub async fn update_tenant(
 
     // Check if CNPJ already exists (if provided)
     if let Some(cnpj_value) = cnpj
-        && tenant_repository::cnpj_exists(pool, cnpj_value, Some(id)).await? {
-            return Err(AppError::Conflict("CNPJ already registered".to_string()));
-        }
+        && tenant_repository::cnpj_exists(pool, cnpj_value, Some(id)).await?
+    {
+        return Err(AppError::Conflict("CNPJ already registered".to_string()));
+    }
 
     let tenant = tenant_repository::update(
         pool,
@@ -205,5 +207,102 @@ fn validate_payment_mode(payment_mode: &str) -> AppResult<()> {
         _ => Err(AppError::Validation(
             "Invalid payment mode. Must be one of: manual, integrated".to_string(),
         )),
+    }
+}
+
+// ============================================================================
+// Tests
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    mod validate_business_type {
+        use super::*;
+
+        #[test]
+        fn test_valid_business_types() {
+            let valid_types = ["restaurant", "bar", "pub", "hybrid"];
+            for business_type in valid_types {
+                assert!(validate_business_type(business_type).is_ok());
+            }
+        }
+
+        #[test]
+        fn test_invalid_business_type() {
+            let result = validate_business_type("invalid");
+            assert!(result.is_err());
+            if let Err(AppError::Validation(msg)) = result {
+                assert!(msg.contains("Invalid business type"));
+            } else {
+                panic!("Expected Validation error");
+            }
+        }
+    }
+
+    mod validate_status {
+        use super::*;
+
+        #[test]
+        fn test_valid_statuses() {
+            let valid_statuses = ["active", "suspended", "cancelled", "trial"];
+            for status in valid_statuses {
+                assert!(validate_status(status).is_ok());
+            }
+        }
+
+        #[test]
+        fn test_invalid_status() {
+            let result = validate_status("invalid");
+            assert!(result.is_err());
+            if let Err(AppError::Validation(msg)) = result {
+                assert!(msg.contains("Invalid status"));
+            } else {
+                panic!("Expected Validation error");
+            }
+        }
+    }
+
+    mod validate_billing_type {
+        use super::*;
+
+        #[test]
+        fn test_valid_billing_types() {
+            assert!(validate_billing_type("per_unit").is_ok());
+            assert!(validate_billing_type("per_order").is_ok());
+        }
+
+        #[test]
+        fn test_invalid_billing_type() {
+            let result = validate_billing_type("invalid");
+            assert!(result.is_err());
+            if let Err(AppError::Validation(msg)) = result {
+                assert!(msg.contains("Invalid billing type"));
+            } else {
+                panic!("Expected Validation error");
+            }
+        }
+    }
+
+    mod validate_payment_mode {
+        use super::*;
+
+        #[test]
+        fn test_valid_payment_modes() {
+            assert!(validate_payment_mode("manual").is_ok());
+            assert!(validate_payment_mode("integrated").is_ok());
+        }
+
+        #[test]
+        fn test_invalid_payment_mode() {
+            let result = validate_payment_mode("invalid");
+            assert!(result.is_err());
+            if let Err(AppError::Validation(msg)) = result {
+                assert!(msg.contains("Invalid payment mode"));
+            } else {
+                panic!("Expected Validation error");
+            }
+        }
     }
 }

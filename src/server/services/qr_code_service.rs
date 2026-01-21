@@ -122,9 +122,7 @@ pub async fn create_qr_code_batch(
     validate_unit_belongs_to_tenant(pool, unit_id, tenant_id).await?;
 
     // Validar range
-    request
-        .validate_range()
-        .map_err(AppError::Validation)?;
+    request.validate_range().map_err(AppError::Validation)?;
 
     // Validar tipo
     validate_qr_type(&request.qr_type)?;
@@ -467,21 +465,25 @@ pub async fn bind_qr_code(
     let tab_number = format!("QR-{}", &qr_code.code[..8].to_uppercase());
 
     // Criar Tab real
+    use crate::server::repositories::tab_repository::CreateTabParams;
+
     let tab = TabRepository::create(
         pool,
-        tenant_id,
-        qr_code.unit_id,
-        None, // session_id - QR codes são standalone
-        tab_number,
-        TabType::Standalone,
-        request.customer_name.clone(),
-        request.customer_phone.clone(),
-        request.customer_document.clone(),
-        qr_code.table_id, // current_table_id do QR code
-        None,             // current_area_id - QR codes não têm área associada
-        request
-            .minimum_consumption
-            .unwrap_or(rust_decimal::Decimal::ZERO),
+        CreateTabParams {
+            tenant_id,
+            unit_id: qr_code.unit_id,
+            session_id: None, // QR codes são standalone
+            tab_number,
+            tab_type: TabType::Standalone,
+            customer_name: request.customer_name.clone(),
+            customer_phone: request.customer_phone.clone(),
+            customer_document: request.customer_document.clone(),
+            current_table_id: qr_code.table_id, // current_table_id do QR code
+            current_area_id: None,              // QR codes não têm área associada
+            minimum_consumption: request
+                .minimum_consumption
+                .unwrap_or(rust_decimal::Decimal::ZERO),
+        },
     )
     .await?;
 
@@ -531,15 +533,16 @@ pub async fn unbind_qr_code(
     // Verificar se Tab está fechada antes de desvincular
     let tab_id = qr_code.current_tab_id;
     if let Some(tid) = tab_id
-        && let Ok(Some(tab)) = TabRepository::find_by_id(pool, tid).await {
-            // Permitir unbind apenas se tab está closed ou cancelled
-            if tab.status != "closed" && tab.status != "cancelled" {
-                return Err(AppError::BadRequest(format!(
-                    "Não é possível desvincular QR Code com comanda aberta. Status da comanda: {}",
-                    tab.status
-                )));
-            }
+        && let Ok(Some(tab)) = TabRepository::find_by_id(pool, tid).await
+    {
+        // Permitir unbind apenas se tab está closed ou cancelled
+        if tab.status != "closed" && tab.status != "cancelled" {
+            return Err(AppError::BadRequest(format!(
+                "Não é possível desvincular QR Code com comanda aberta. Status da comanda: {}",
+                tab.status
+            )));
         }
+    }
 
     // Desvincular
     let updated_qr = qr_code_repository::unbind_from_tab(pool, qr_code_id, tenant_id).await?;
@@ -648,4 +651,102 @@ pub async fn delete_qr_code(
     qr_code_repository::soft_delete(pool, qr_code_id, tenant_id, user_id).await?;
 
     Ok(())
+}
+
+// ============================================================================
+// Tests
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::str::FromStr;
+
+    mod generate_qr_hash {
+        use super::*;
+
+        #[test]
+        fn test_generate_qr_hash_produces_non_empty_string() {
+            let unit_id = Uuid::new_v4();
+            let code = "TEST001";
+            let hash = generate_qr_hash(unit_id, code);
+            assert!(!hash.is_empty());
+        }
+
+        #[test]
+        fn test_generate_qr_hash_produces_32_char_hex() {
+            let unit_id = Uuid::new_v4();
+            let code = "TEST001";
+            let hash = generate_qr_hash(unit_id, code);
+            // Should be 32 hex characters (16 bytes)
+            assert_eq!(hash.len(), 32);
+            assert!(hash.chars().all(|c| c.is_ascii_hexdigit()));
+        }
+
+        #[test]
+        fn test_generate_qr_hash_produces_unique_hashes() {
+            let unit_id = Uuid::new_v4();
+            let code = "TEST001";
+            let hash1 = generate_qr_hash(unit_id, code);
+            let hash2 = generate_qr_hash(unit_id, code);
+            // Should be different (very high probability due to timestamp)
+            assert_ne!(hash1, hash2);
+        }
+
+        #[test]
+        fn test_generate_qr_hash_different_codes() {
+            let unit_id = Uuid::new_v4();
+            let hash1 = generate_qr_hash(unit_id, "CODE001");
+            let hash2 = generate_qr_hash(unit_id, "CODE002");
+            assert_ne!(hash1, hash2);
+        }
+
+        #[test]
+        fn test_generate_qr_hash_different_units() {
+            let unit_id1 = Uuid::new_v4();
+            let unit_id2 = Uuid::new_v4();
+            let hash1 = generate_qr_hash(unit_id1, "SAME");
+            let hash2 = generate_qr_hash(unit_id2, "SAME");
+            assert_ne!(hash1, hash2);
+        }
+    }
+
+    mod validate_qr_type {
+        use super::*;
+
+        #[test]
+        fn test_validate_qr_type_fixed() {
+            let result = validate_qr_type("fixed");
+            assert!(result.is_ok());
+        }
+
+        #[test]
+        fn test_validate_qr_type_session() {
+            let result = validate_qr_type("session");
+            assert!(result.is_ok());
+        }
+
+        #[test]
+        fn test_validate_qr_type_dynamic() {
+            let result = validate_qr_type("dynamic");
+            assert!(result.is_ok());
+        }
+
+        #[test]
+        fn test_validate_qr_type_invalid() {
+            let result = validate_qr_type("invalid");
+            assert!(result.is_err());
+            if let Err(AppError::Validation(msg)) = result {
+                assert!(msg.contains("Tipo invalido"));
+            } else {
+                panic!("Expected Validation error");
+            }
+        }
+
+        #[test]
+        fn test_validate_qr_type_empty() {
+            let result = validate_qr_type("");
+            assert!(result.is_err());
+        }
+    }
 }

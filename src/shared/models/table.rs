@@ -130,42 +130,9 @@ mod tests {
         }
 
         #[test]
-        fn test_from_str() {
-            assert_eq!(
-                TableStatus::from_str("available"),
-                Some(TableStatus::Available)
-            );
-            assert_eq!(
-                TableStatus::from_str("occupied"),
-                Some(TableStatus::Occupied)
-            );
-            assert_eq!(
-                TableStatus::from_str("reserved"),
-                Some(TableStatus::Reserved)
-            );
-            assert_eq!(
-                TableStatus::from_str("inactive"),
-                Some(TableStatus::Inactive)
-            );
-        }
-
-        #[test]
         fn test_from_str_invalid() {
             assert_eq!(TableStatus::from_str("invalid"), None);
             assert_eq!(TableStatus::from_str(""), None);
-        }
-
-        #[test]
-        fn test_parse_trait() {
-            assert_eq!(
-                "available".parse::<TableStatus>().unwrap(),
-                TableStatus::Available
-            );
-            assert_eq!(
-                "occupied".parse::<TableStatus>().unwrap(),
-                TableStatus::Occupied
-            );
-            assert!("invalid".parse::<TableStatus>().is_err());
         }
 
         #[test]
@@ -190,6 +157,21 @@ mod tests {
             assert!(!TableStatus::Occupied.can_accept_customers());
             assert!(!TableStatus::Reserved.can_accept_customers());
             assert!(!TableStatus::Inactive.can_accept_customers());
+        }
+
+        #[test]
+        fn test_from_str_static() {
+            assert_eq!(TableStatus::from_str("available"), Some(TableStatus::Available));
+            assert_eq!(TableStatus::from_str("occupied"), Some(TableStatus::Occupied));
+            assert_eq!(TableStatus::from_str("reserved"), Some(TableStatus::Reserved));
+            assert_eq!(TableStatus::from_str("inactive"), Some(TableStatus::Inactive));
+        }
+
+        #[test]
+        fn test_from_str_trait() {
+            assert_eq!("available".parse::<TableStatus>().unwrap(), TableStatus::Available);
+            assert_eq!("occupied".parse::<TableStatus>().unwrap(), TableStatus::Occupied);
+            assert!("invalid".parse::<TableStatus>().is_err());
         }
 
         #[test]

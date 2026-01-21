@@ -1,0 +1,13 @@
+# Cargo configuration for tests and coverage
+
+[build]
+# Use same target for tests as main build
+target-dir = "target"
+
+[target.'cfg(test)']
+# Test-specific configuration
+
+[env]
+# Environment variables for tests
+TEST_DATABASE_URL = { value = "", optional = true }
+TEST_SERVER_URL = { value = "http://localhost:8080", optional = true }

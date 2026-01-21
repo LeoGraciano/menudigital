@@ -124,17 +124,19 @@ impl OrderService {
         // When creating for a tab, we pass tab_id and NULL for table_id
         let order = OrderRepository::create(
             pool,
-            tenant_id,
-            tab.unit_id,
-            Some(tab_id),
-            None, // table_id must be NULL when tab_id is set (constraint order_context)
-            tab.current_area_id,
-            req.customer_name.as_deref(),
-            None, // customer_phone
-            req.notes.as_deref(),
-            subtotal,
-            subtotal, // total = subtotal for now (no fees on orders)
-            Some(user_id),
+            crate::server::repositories::order_repository::CreateOrderParams {
+                tenant_id,
+                unit_id: tab.unit_id,
+                tab_id: Some(tab_id),
+                table_id: None, // table_id must be NULL when tab_id is set (constraint order_context)
+                area_id: tab.current_area_id,
+                customer_name: req.customer_name.as_deref(),
+                customer_phone: None,
+                notes: req.notes.as_deref(),
+                subtotal,
+                total: subtotal, // total = subtotal for now (no fees on orders)
+                attendant_id: Some(user_id),
+            },
         )
         .await?;
 
@@ -192,7 +194,7 @@ impl OrderService {
             } else {
                 Some(customizations.into_iter().map(|c| c.into()).collect())
             };
-            item_responses.push(item.to_response(cust_responses));
+            item_responses.push(item.into_response(cust_responses));
         }
 
         Ok(OrderWithItemsResponse {

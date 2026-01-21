@@ -131,7 +131,7 @@ pub struct CustomerSessionResponse {
 }
 
 impl CustomerSession {
-    pub fn to_response(self) -> CustomerSessionResponse {
+    pub fn into_response(self) -> CustomerSessionResponse {
         CustomerSessionResponse {
             id: self.id,
             unit_id: self.unit_id,

@@ -3,12 +3,29 @@
 //! Database operations for tabs (comandas) and related history tables.
 
 use chrono::Utc;
+use rust_decimal::Decimal;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::server::models::{
     Tab, TabFilter, TabItemTransfer, TabLocationHistory, TabMergeHistory, TabStatus, TabType,
 };
+
+/// Parameters for creating a new tab
+#[derive(Debug, Clone)]
+pub struct CreateTabParams {
+    pub tenant_id: Uuid,
+    pub unit_id: Uuid,
+    pub session_id: Option<Uuid>,
+    pub tab_number: String,
+    pub tab_type: TabType,
+    pub customer_name: String,
+    pub customer_phone: Option<String>,
+    pub customer_document: Option<String>,
+    pub current_table_id: Option<Uuid>,
+    pub current_area_id: Option<Uuid>,
+    pub minimum_consumption: Decimal,
+}
 
 pub struct TabRepository;
 
@@ -18,20 +35,7 @@ impl TabRepository {
     // ========================================================================
 
     /// Create a new tab
-    pub async fn create(
-        pool: &PgPool,
-        tenant_id: Uuid,
-        unit_id: Uuid,
-        session_id: Option<Uuid>,
-        tab_number: String,
-        tab_type: TabType,
-        customer_name: String,
-        customer_phone: Option<String>,
-        customer_document: Option<String>,
-        current_table_id: Option<Uuid>,
-        current_area_id: Option<Uuid>,
-        minimum_consumption: rust_decimal::Decimal,
-    ) -> Result<Tab, sqlx::Error> {
+    pub async fn create(pool: &PgPool, params: CreateTabParams) -> Result<Tab, sqlx::Error> {
         sqlx::query_as::<_, Tab>(
             r#"
             INSERT INTO tabs (
@@ -46,17 +50,17 @@ impl TabRepository {
             RETURNING *
             "#,
         )
-        .bind(tenant_id)
-        .bind(unit_id)
-        .bind(session_id)
-        .bind(tab_number)
-        .bind(tab_type.to_string())
-        .bind(customer_name)
-        .bind(customer_phone)
-        .bind(customer_document)
-        .bind(current_table_id)
-        .bind(current_area_id)
-        .bind(minimum_consumption)
+        .bind(params.tenant_id)
+        .bind(params.unit_id)
+        .bind(params.session_id)
+        .bind(params.tab_number)
+        .bind(params.tab_type.to_string())
+        .bind(params.customer_name)
+        .bind(params.customer_phone)
+        .bind(params.customer_document)
+        .bind(params.current_table_id)
+        .bind(params.current_area_id)
+        .bind(params.minimum_consumption)
         .fetch_one(pool)
         .await
     }

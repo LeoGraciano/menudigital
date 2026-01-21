@@ -1,6 +1,6 @@
 # Status do Projeto - Menu Digital
 
-**Atualizado em:** 09/01/2026
+**Atualizado em:** 14/01/2026
 
 ---
 
@@ -10,7 +10,7 @@
 |--------|------------|--------|
 | **Aplicacao Fullstack** | Dioxus 0.7 Fullstack | EM DESENVOLVIMENTO AVANCADO |
 | **Frontend Mobile** | Dioxus 0.7 Mobile | PLANEJADO |
-| **Banco de Dados** | PostgreSQL 16+ | COMPLETO |
+| **Banco de Dados** | PostgreSQL 18 | COMPLETO |
 | **DevSecOps** | CI/CD, Observabilidade, Segurança | COMPLETO |
 
 > **IMPORTANTE - Arquitetura Unificada (Janeiro 2026)**
@@ -89,10 +89,11 @@
 | **services** | 16 | Business Logic Layer | ✅ COMPLETO |
 | **functions** | 8 | Server Functions (auth, menu, tables, orders, kds, cashier, admin, health) | ✅ COMPLETO |
 | **session** | 1 | Session types e helpers | ✅ COMPLETO |
+| **events** | 1 | Sistema de eventos de domínio | ✅ COMPLETO |
 | **db.rs** | 1 | Pool de conexoes PostgreSQL | ✅ COMPLETO |
 | **error.rs** | 1 | Tratamento de erros (AppError) | ✅ COMPLETO |
 
-**Total: ~65 arquivos server-side implementados**
+**Total: ~66 arquivos server-side implementados**
 
 ### Server Functions (`functions/`)
 - `auth.rs`: Login, Logout, GetCurrentUser, RefreshToken, ChangePassword, GetSessionUserInfo
@@ -366,7 +367,8 @@ dx serve                            # Hot reload
 # Qualidade
 cargo fmt                           # Formatar
 cargo clippy                        # Lint
-cargo test                          # Testes (224 passando)
+cargo test --lib                    # Testes unitários
+./scripts/test.sh                   # Todos os testes (container isolado)
 
 # Build
 dx build --release --platform fullstack
@@ -385,16 +387,35 @@ dx build --release --platform fullstack
 
 ## Documentacao
 
-| Documento | Status |
-|-----------|--------|
-| PRD.md | ✅ OK |
-| ARCHITECTURE.md | ✅ OK |
-| DEVELOPMENT_GUIDELINES.md | ✅ OK |
-| STATUS.md | ✅ OK |
-| PLANNING.md | ✅ OK |
-| REFACTORING_PLAN.md | ✅ OK |
-| flows/sessions-tabs-orders.md | ✅ OK |
-| cashier-architecture.md | ✅ OK |
+| Documento | Descrição | Status |
+|-----------|-----------|--------|
+| PRD.md | Requisitos do produto | ✅ Atualizado v3.1 |
+| ARCHITECTURE.md | Arquitetura do sistema | ✅ Atualizado v1.2 |
+| DEVELOPMENT_GUIDELINES.md | Guia de desenvolvimento | ✅ OK |
+| STATUS.md | Status do projeto (este) | ✅ OK |
+| TECH_DEBT.md | Débitos técnicos | ✅ Atualizado |
+| NEXT_STEPS.md | Próximos passos | ✅ Atualizado |
+| EVENTS_SYSTEM.md | Sistema de eventos | ✅ Novo |
+| TESTING_GUIDELINES.md | Guia de testes | ✅ OK |
+| flows/sessions-tabs-orders.md | Fluxos de comandas | ✅ OK |
+| cashier-architecture.md | Arquitetura do caixa | ✅ OK |
+| kds-architecture.md | Arquitetura do KDS | ✅ OK |
+
+---
+
+## Atualizações Recentes (14/01/2026)
+
+### Documentação Consolidada
+- ✅ PRD.md atualizado para v3.1 (PostgreSQL 18, estrutura corrigida)
+- ✅ TECH_DEBT.md atualizado com TODOs resolvidos
+- ✅ NEXT_STEPS.md reescrito com prioridades atuais
+- ✅ Documentos obsoletos removidos (SITUATION, RECOVERY, MERGE)
+
+### Implementações Completadas
+- ✅ Sistema de eventos de domínio (`src/server/events.rs`)
+- ✅ Validação CIDR (`match_cidr()`)
+- ✅ Correção de `unwrap()` em código de produção
+- ✅ `customer_count` obtido da sessão ativa
 
 ---
 
@@ -403,16 +424,19 @@ dx build --release --platform fullstack
 ### Prioridade Alta
 1. **Testes E2E com Playwright**: Automatizar testes de fluxos críticos
 2. **HTTP-only Cookies**: Migrar JWT de localStorage para cookies seguros
+3. **Carrinho de Pedidos**: Implementar funcionalidade completa (TODO em orders/mod.rs)
 
 ### Prioridade Média
-3. **Split de Conta**: Divisão de comanda por pessoas ou itens
-4. **Relatórios/Dashboard**: Métricas de vendas, pedidos por período, itens populares
-5. **HTTPS/TLS**: Configurar Traefik/Caddy como proxy reverso
-6. **Melhorias UX**: Toasts de feedback, confirmações de ações destrutivas
+4. **Modal de Detalhes do Item**: Navegação/modal no menu público
+5. **Split de Conta**: Divisão de comanda por pessoas ou itens
+6. **Relatórios/Dashboard**: Métricas de vendas, pedidos por período, itens populares
+7. **HTTPS/TLS**: Configurar Traefik/Caddy como proxy reverso
+8. **Melhorias UX**: Toasts de feedback, confirmações de ações destrutivas
 
 ### Prioridade Baixa (Futuro)
-7. **Mobile**: Builds Android/iOS com Dioxus Mobile
-8. **Integração Fiscal**: NFC-e para Brasil
-9. **Integração Pagamentos**: Gateway (PIX, cartões)
-10. **QR Code Self-Service**: Cliente faz pedido pelo celular
-11. **Grafana Dashboards**: Visualização de métricas Prometheus
+9. **KDS Streaming SSE**: Aguardando API Dioxus 0.7
+10. **Mobile**: Builds Android/iOS com Dioxus Mobile
+11. **Integração Fiscal**: NFC-e para Brasil
+12. **Integração Pagamentos**: Gateway (PIX, cartões)
+13. **QR Code Self-Service**: Cliente faz pedido pelo celular
+14. **Grafana Dashboards**: Visualização de métricas Prometheus

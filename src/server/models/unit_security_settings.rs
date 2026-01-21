@@ -90,9 +90,7 @@ impl UnitSecuritySettings {
         }
 
         match &self.allowed_ip_ranges {
-            Some(ranges) if !ranges.is_empty() => {
-                ranges.iter().any(|range| match_cidr(ip, range))
-            }
+            Some(ranges) if !ranges.is_empty() => ranges.iter().any(|range| match_cidr(ip, range)),
             _ => true, // No ranges configured = allow all
         }
     }
@@ -106,7 +104,8 @@ impl UnitSecuritySettings {
         match (self.location_lat, self.location_long) {
             (Some(unit_lat), Some(unit_long)) => {
                 let distance = haversine_distance(
-                    lat, long,
+                    lat,
+                    long,
                     unit_lat.to_string().parse().unwrap_or(0.0),
                     unit_long.to_string().parse().unwrap_or(0.0),
                 );
@@ -239,7 +238,7 @@ pub struct SecuritySettingsResponse {
 }
 
 impl UnitSecuritySettings {
-    pub fn to_response(self) -> SecuritySettingsResponse {
+    pub fn into_response(self) -> SecuritySettingsResponse {
         SecuritySettingsResponse {
             unit_id: self.unit_id,
             require_local_network: self.require_local_network,

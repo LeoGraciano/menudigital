@@ -8,7 +8,7 @@
 //! - Other employees: No access (redirected to dashboard)
 
 use crate::components::tables::{TableFilter, TableMap, ViewToggle};
-use crate::components::ui::{use_toast, Skeleton};
+use crate::components::ui::{Skeleton, use_toast};
 use crate::hooks::use_auth_guard_with_personas;
 use crate::router::Route;
 use crate::server::functions::tables::{get_tables, get_tables_summary, open_table_session};

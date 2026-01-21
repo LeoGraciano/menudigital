@@ -198,10 +198,19 @@ mod tests {
 
     #[test]
     fn test_payment_method_from_str() {
-        assert_eq!("cash".parse::<PaymentMethod>().unwrap(), PaymentMethod::Cash);
+        assert_eq!(
+            "cash".parse::<PaymentMethod>().unwrap(),
+            PaymentMethod::Cash
+        );
         assert_eq!("pix".parse::<PaymentMethod>().unwrap(), PaymentMethod::Pix);
-        assert_eq!("credit".parse::<PaymentMethod>().unwrap(), PaymentMethod::Credit);
-        assert_eq!("debit".parse::<PaymentMethod>().unwrap(), PaymentMethod::Debit);
+        assert_eq!(
+            "credit".parse::<PaymentMethod>().unwrap(),
+            PaymentMethod::Credit
+        );
+        assert_eq!(
+            "debit".parse::<PaymentMethod>().unwrap(),
+            PaymentMethod::Debit
+        );
     }
 
     #[test]
@@ -212,7 +221,13 @@ mod tests {
 
     #[test]
     fn test_payment_status_from_str() {
-        assert_eq!("pending".parse::<PaymentStatus>().unwrap(), PaymentStatus::Pending);
-        assert_eq!("approved".parse::<PaymentStatus>().unwrap(), PaymentStatus::Approved);
+        assert_eq!(
+            "pending".parse::<PaymentStatus>().unwrap(),
+            PaymentStatus::Pending
+        );
+        assert_eq!(
+            "approved".parse::<PaymentStatus>().unwrap(),
+            PaymentStatus::Approved
+        );
     }
 }

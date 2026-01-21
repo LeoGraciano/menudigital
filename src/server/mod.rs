@@ -9,26 +9,26 @@
 
 pub mod functions;
 
-// Server-only modules (not compiled for WASM)
-#[cfg(not(target_arch = "wasm32"))]
+// Server-only modules (only compiled when "server" feature is enabled)
+#[cfg(feature = "server")]
 pub mod config;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 pub mod db;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 pub mod error;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod middleware;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod models;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod repositories;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod services;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod session;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 pub mod events;
+#[cfg(feature = "server")]
+pub mod middleware;
+#[cfg(feature = "server")]
+pub mod models;
+#[cfg(feature = "server")]
+pub mod repositories;
+#[cfg(feature = "server")]
+pub mod services;
+#[cfg(feature = "server")]
+pub mod session;
 
 // Re-export for convenience
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "server")]
 pub use db::{get_pool, init_pool};

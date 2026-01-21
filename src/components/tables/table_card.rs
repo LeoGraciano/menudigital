@@ -73,10 +73,9 @@ pub fn TableCard(props: TableCardProps) -> Element {
     let on_click = props.on_click;
 
     let handle_click = move |_| {
-        if is_clickable
-            && let Some(handler) = &on_click {
-                handler.call(table_clone.clone());
-            }
+        if is_clickable && let Some(handler) = &on_click {
+            handler.call(table_clone.clone());
+        }
     };
 
     // Format table name/number

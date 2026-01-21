@@ -50,7 +50,6 @@ impl ItemDestination {
     }
 }
 
-
 /// Menu Item entity - representa um item do cardápio
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct MenuItem {

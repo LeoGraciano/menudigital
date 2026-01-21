@@ -144,9 +144,10 @@ impl IdempotencyCache {
 pub async fn check_idempotency<T: for<'de> Deserialize<'de>>(key: &str) -> Option<T> {
     let cache = IdempotencyCache::global();
     if let Some(data) = cache.get(key).await
-        && !data.is_empty() {
-            return serde_json::from_str(&data).ok();
-        }
+        && !data.is_empty()
+    {
+        return serde_json::from_str(&data).ok();
+    }
     None
 }
 

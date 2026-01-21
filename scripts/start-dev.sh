@@ -1,4 +1,4 @@
-#!/bin/bash
+﻿#!/bin/bash
 
 #
 # Menu Digital - Development Startup Script
@@ -39,9 +39,9 @@ COMPOSE_FILE="docker-compose.dev.yml"
 # Functions
 print_header() {
     echo ""
-    echo -e "${CYAN}╔════════════════════════════════════════════════════════════╗${NC}"
-    echo -e "${CYAN}║${NC}   ${GREEN}Menu Digital - Dioxus Fullstack${NC}                         ${CYAN}║${NC}"
-    echo -e "${CYAN}╚════════════════════════════════════════════════════════════╝${NC}"
+    echo -e "${CYAN}â•”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•—${NC}"
+    echo -e "${CYAN}â•‘${NC}   ${GREEN}Menu Digital - Dioxus Fullstack${NC}                         ${CYAN}â•‘${NC}"
+    echo -e "${CYAN}â•šâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•${NC}"
     echo ""
 }
 
@@ -180,6 +180,9 @@ start_services() {
     if [ "$1" == "--build" ]; then
         build_flag="--build"
         print_status "Rebuild das imagens habilitado (primeira vez demora ~5-10min)"
+        # Garantir que app seja construÃ­do com target correto
+        print_status "Construindo imagem app com target development..."
+        docker compose -f "$COMPOSE_FILE" build app
     fi
 
     # Iniciar todos os servicos (postgres -> migrations -> app)
@@ -209,9 +212,9 @@ start_services() {
 
 show_urls() {
     echo ""
-    echo -e "${GREEN}═══════════════════════════════════════════════════════════════${NC}"
+    echo -e "${GREEN}â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•${NC}"
     echo -e "${GREEN}  Ambiente de desenvolvimento iniciado!${NC}"
-    echo -e "${GREEN}═══════════════════════════════════════════════════════════════${NC}"
+    echo -e "${GREEN}â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•${NC}"
     echo ""
     echo -e "  ${CYAN}App:${NC}       http://localhost:8080"
     echo -e "  ${CYAN}Postgres:${NC}  localhost:5432"

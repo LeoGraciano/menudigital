@@ -13,4 +13,7 @@
 
 mod use_auth_guard;
 
-pub use use_auth_guard::{use_auth_guard, use_auth_guard_with_role, use_auth_guard_with_persona, use_auth_guard_with_personas};
+pub use use_auth_guard::{
+    use_auth_guard, use_auth_guard_with_persona, use_auth_guard_with_personas,
+    use_auth_guard_with_role,
+};

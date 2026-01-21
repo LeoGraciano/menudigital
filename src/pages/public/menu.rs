@@ -19,6 +19,7 @@ pub fn PublicMenu(tenant_slug: String) -> Element {
     let mut selected_category = use_signal(|| Option::<String>::None);
     let mut search_open = use_signal(|| false);
     let mut search_query = use_signal(String::new);
+    let mut selected_item = use_signal(|| Option::<MenuItemResponse>::None);
 
     // Fetch tenant info
     let tenant_slug_clone = tenant_slug.clone();
@@ -84,7 +85,12 @@ pub fn PublicMenu(tenant_slug: String) -> Element {
 
                     // Menu Items
                     main { class: "container mx-auto px-4 py-4",
-                        MenuItemsList { items_future: items_future }
+                        MenuItemsList {
+                            items_future: items_future,
+                            on_item_click: move |item: MenuItemResponse| {
+                                selected_item.set(Some(item));
+                            }
+                        }
                     }
 
                     // Search Overlay
@@ -96,7 +102,23 @@ pub fn PublicMenu(tenant_slug: String) -> Element {
                             search_open.set(false);
                             search_query.set(String::new());
                         },
-                        SearchResults { search_future: search_future, query: search_query() }
+                        SearchResults {
+                            search_future: search_future,
+                            query: search_query(),
+                            on_item_click: move |item: MenuItemResponse| {
+                                selected_item.set(Some(item));
+                                search_open.set(false);
+                                search_query.set(String::new());
+                            }
+                        }
+                    }
+
+                    // Item Detail Modal
+                    if let Some(item) = selected_item() {
+                        ItemDetailModal {
+                            item: item,
+                            on_close: move |_| selected_item.set(None),
+                        }
                     }
                 }
             }
@@ -121,7 +143,10 @@ pub fn PublicMenu(tenant_slug: String) -> Element {
 
 /// Menu items list component
 #[component]
-fn MenuItemsList(items_future: Resource<Result<Vec<MenuItemResponse>, ServerFnError>>) -> Element {
+fn MenuItemsList(
+    items_future: Resource<Result<Vec<MenuItemResponse>, ServerFnError>>,
+    on_item_click: EventHandler<MenuItemResponse>,
+) -> Element {
     let items_result = items_future.read();
 
     match &*items_result {
@@ -140,8 +165,11 @@ fn MenuItemsList(items_future: Resource<Result<Vec<MenuItemResponse>, ServerFnEr
                         MenuItemCard {
                             key: "{item.id}",
                             item: item.clone(),
-                            on_click: move |_id| {
-                                // TODO: Navigate to item detail or open modal
+                            on_click: {
+                                let item_clone = item.clone();
+                                move |_id| {
+                                    on_item_click.call(item_clone.clone());
+                                }
                             }
                         }
                     }
@@ -173,6 +201,7 @@ fn MenuItemsList(items_future: Resource<Result<Vec<MenuItemResponse>, ServerFnEr
 fn SearchResults(
     search_future: Resource<Result<Vec<MenuItemResponse>, ServerFnError>>,
     query: String,
+    on_item_click: EventHandler<MenuItemResponse>,
 ) -> Element {
     let results = search_future.read();
 
@@ -202,7 +231,13 @@ fn SearchResults(
                     for item in items {
                         MenuItemCard {
                             key: "{item.id}",
-                            item: item.clone()
+                            item: item.clone(),
+                            on_click: {
+                                let item_clone = item.clone();
+                                move |_id| {
+                                    on_item_click.call(item_clone.clone());
+                                }
+                            }
                         }
                     }
                 }
@@ -220,6 +255,143 @@ fn SearchResults(
                 div { class: "px-4 py-4 space-y-3",
                     for _ in 0..3 {
                         MenuItemSkeleton {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Item Detail Modal
+// ============================================================================
+
+/// Item detail modal component
+#[component]
+fn ItemDetailModal(item: MenuItemResponse, on_close: EventHandler<()>) -> Element {
+    // Handle escape key and backdrop click to close
+    let handle_backdrop_click = move |_| {
+        on_close.call(());
+    };
+
+    rsx! {
+        // Modal backdrop
+        div {
+            class: "fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 animate-fade-in",
+            onclick: handle_backdrop_click,
+
+            // Modal content (prevent click propagation)
+            div {
+                class: "bg-white w-full sm:max-w-lg sm:rounded-2xl rounded-t-2xl max-h-[90vh] overflow-y-auto animate-slide-up",
+                onclick: move |e| e.stop_propagation(),
+
+                // Close button (mobile swipe indicator)
+                div { class: "sticky top-0 bg-white pt-3 pb-2 px-4 flex justify-center sm:hidden",
+                    div { class: "w-10 h-1 bg-gray-300 rounded-full" }
+                }
+
+                // Image section
+                if let Some(ref image_url) = item.image_url {
+                    div { class: "relative w-full aspect-video bg-gray-100",
+                        img {
+                            class: "w-full h-full object-cover",
+                            src: "{image_url}",
+                            alt: "{item.name}",
+                        }
+                        // Close button (desktop)
+                        button {
+                            class: "absolute top-4 right-4 w-10 h-10 bg-white/90 rounded-full flex items-center justify-center hover:bg-white transition-colors shadow-lg",
+                            onclick: move |_| on_close.call(()),
+                            svg { class: "w-5 h-5 text-gray-600", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M6 18L18 6M6 6l12 12" }
+                            }
+                        }
+                    }
+                } else {
+                    // Close button when no image
+                    div { class: "hidden sm:flex justify-end px-4 pt-4",
+                        button {
+                            class: "w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center hover:bg-gray-200 transition-colors",
+                            onclick: move |_| on_close.call(()),
+                            svg { class: "w-5 h-5 text-gray-600", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M6 18L18 6M6 6l12 12" }
+                            }
+                        }
+                    }
+                }
+
+                // Content section
+                div { class: "p-6 space-y-4",
+                    // Header with name and price
+                    div { class: "flex justify-between items-start gap-4",
+                        div { class: "flex-1",
+                            h2 { class: "text-2xl font-bold text-gray-900", "{item.name}" }
+                        }
+                        div { class: "text-right",
+                            if let Some(promo) = item.promotional_price {
+                                p { class: "text-sm text-gray-400 line-through", "R$ {item.price:.2}" }
+                                p { class: "text-2xl font-bold text-green-600", "R$ {promo:.2}" }
+                            } else {
+                                p { class: "text-2xl font-bold text-primary-600", "R$ {item.price:.2}" }
+                            }
+                        }
+                    }
+
+                    // Description
+                    if let Some(ref desc) = item.description {
+                        div { class: "prose prose-gray max-w-none",
+                            p { class: "text-gray-600 leading-relaxed", "{desc}" }
+                        }
+                    }
+
+                    // Tags
+                    if !item.tags.is_empty() {
+                        div { class: "flex flex-wrap gap-2",
+                            for tag in &item.tags {
+                                span {
+                                    class: "inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-primary-100 text-primary-700",
+                                    "{tag.name}"
+                                }
+                            }
+                        }
+                    }
+
+                    // Preparation time
+                    if let Some(prep_time) = item.prep_time_minutes {
+                        div { class: "flex items-center gap-2 text-gray-500",
+                            svg { class: "w-5 h-5", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" }
+                            }
+                            span { "Tempo de preparo: {prep_time} minutos" }
+                        }
+                    }
+
+                    // Availability badge
+                    div { class: "pt-2",
+                        if item.is_available {
+                            span { class: "inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-700",
+                                svg { class: "w-4 h-4 mr-1", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                    path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M5 13l4 4L19 7" }
+                                }
+                                "Disponível"
+                            }
+                        } else {
+                            span { class: "inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-red-100 text-red-700",
+                                svg { class: "w-4 h-4 mr-1", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                    path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M6 18L18 6M6 6l12 12" }
+                                }
+                                "Indisponível"
+                            }
+                        }
+                    }
+                }
+
+                // Footer with close button (mobile)
+                div { class: "p-4 border-t border-gray-100 sm:hidden",
+                    button {
+                        class: "w-full py-3 bg-gray-100 text-gray-700 font-medium rounded-xl hover:bg-gray-200 transition-colors",
+                        onclick: move |_| on_close.call(()),
+                        "Fechar"
                     }
                 }
             }

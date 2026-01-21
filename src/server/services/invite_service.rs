@@ -46,6 +46,90 @@ fn is_valid_email(email: &str) -> bool {
     domain_parts.iter().all(|p| !p.is_empty())
 }
 
+// ============================================================================
+// Tests
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    mod is_valid_email {
+        use super::*;
+
+        #[test]
+        fn test_valid_emails() {
+            let valid_emails = [
+                "user@example.com",
+                "test.user@domain.co.uk",
+                "name+tag@example.org",
+                "user123@test-domain.com",
+            ];
+            for email in valid_emails {
+                assert!(is_valid_email(email), "Email {} should be valid", email);
+            }
+        }
+
+        #[test]
+        fn test_invalid_emails() {
+            let invalid_emails = [
+                "",
+                "no-at-sign",
+                "@domain.com",
+                "user@",
+                "user@domain",
+                "user@.com",
+                "user@domain.",
+                "@domain.com",
+            ];
+            for email in invalid_emails {
+                assert!(!is_valid_email(email), "Email {} should be invalid", email);
+            }
+        }
+
+        #[test]
+        fn test_email_without_domain_dot() {
+            assert!(!is_valid_email("user@domain"));
+        }
+
+        #[test]
+        fn test_email_empty_local() {
+            assert!(!is_valid_email("@example.com"));
+        }
+
+        #[test]
+        fn test_email_empty_domain() {
+            assert!(!is_valid_email("user@"));
+        }
+    }
+
+    mod generate_token {
+        use super::*;
+
+        #[test]
+        fn test_generate_token_produces_string() {
+            let token = generate_token();
+            assert!(!token.is_empty());
+        }
+
+        #[test]
+        fn test_generate_token_produces_hex() {
+            let token = generate_token();
+            // Should be 64 hex characters (32 bytes)
+            assert_eq!(token.len(), 64);
+            assert!(token.chars().all(|c| c.is_ascii_hexdigit()));
+        }
+
+        #[test]
+        fn test_generate_token_produces_unique_tokens() {
+            let token1 = generate_token();
+            let token2 = generate_token();
+            // Should be different (very high probability)
+            assert_ne!(token1, token2);
+        }
+    }
+}
+
 /// Create an invite
 pub async fn create_invite(
     pool: &PgPool,
@@ -172,9 +256,10 @@ pub async fn accept_invite(pool: &PgPool, payload: AcceptInviteRequest) -> AppRe
 
     // Assign personas if any
     if let Some(persona_ids) = invite.persona_ids
-        && !persona_ids.is_empty() {
-            user_persona_repository::assign_many(pool, user.id, &persona_ids).await?;
-        }
+        && !persona_ids.is_empty()
+    {
+        user_persona_repository::assign_many(pool, user.id, &persona_ids).await?;
+    }
 
     // Mark invite as accepted
     user_invite_repository::mark_accepted(pool, invite.id).await?;
