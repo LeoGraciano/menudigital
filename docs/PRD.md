@@ -648,16 +648,3 @@ TAB_MERGE_HISTORY
 | **Server Function** | RPC type-safe do Dioxus |
 
 ---
-
-## 12. Veja Tambem
-
-- [Arquitetura do Sistema](./ARCHITECTURE.md)
-- [Fluxos de Sessoes, Comandas e Pedidos](./flows/sessions-tabs-orders.md)
-- [Arquitetura KDS](./kds-architecture.md)
-- [Regras de Desenvolvimento](./DEVELOPMENT_GUIDELINES.md)
-- [Status do Projeto](./STATUS.md)
-- [API de QR Codes](./api/qr-codes.md)
-- [API de Sessions](./api/sessions.md)
-- [API de Tabs](./api/tabs.md)
-- [API de Orders](./api/orders.md)
-- [API de KDS](./api/kds.md)

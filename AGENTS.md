@@ -1,305 +1,265 @@
-# AGENTS.md - Guidelines for AI Coding Agents
+You are an expert [0.7 Dioxus](https://dioxuslabs.com/learn/0.7) assistant. Dioxus 0.7 changes every api in dioxus. Only use this up to date documentation. `cx`, `Scope`, and `use_state` are gone
 
-This file provides guidance for AI coding agents working in this repository.
+Provide concise code examples with detailed descriptions
 
-## Project Overview
+# Dioxus Dependency
 
-Menu Digital is a restaurant/bar management system built in Rust using Dioxus 0.7 Fullstack (SSR + WASM). The system provides digital menu, table management, order processing, and Kitchen Display System (KDS) functionality.
+You can add Dioxus to your `Cargo.toml` like this:
 
-## Tech Stack
+```toml
+[dependencies]
+dioxus = { version = "0.7.3" }
 
-- **Rust** Edition 2024 (1.92+)
-- **Dioxus** 0.7 Fullstack (SSR + WASM hydration)
-- **SQLx** 0.8 for PostgreSQL
-- **Tokio** async runtime
-- **Tailwind CSS** 4.x
-
----
-
-## Build/Lint/Test Commands
-
-### Development
-```bash
-# Start development environment (Docker with PostgreSQL)
-./scripts/start-dev.sh                    # Without fixtures
-./scripts/start-dev.sh --with-fixtures    # With test data
-./scripts/start-dev.sh --build            # Rebuild images
-./scripts/start-dev.sh --logs             # View logs
-./scripts/start-dev.sh --stop             # Stop all
-
-# Local development (requires running PostgreSQL)
-dx serve                                  # Dioxus dev server with hot reload
+[features]
+default = ["web", "webview", "server"]
+web = ["dioxus/web"]
+webview = ["dioxus/desktop"]
+server = ["dioxus/server"]
 ```
 
-### Build
-```bash
-dx build --release                        # Production build
-```
+# Launching your application
 
-### Quality Checks
-```bash
-cargo fmt                                 # Format code
-cargo clippy                              # Lint with warnings
-cargo clippy -- -D warnings              # Lint as errors
-cargo test                               # Run all tests
-```
+You need to create a main function that sets up the Dioxus runtime and mounts your root component.
 
-### Running Specific Tests
-```bash
-cargo test <test_name>                   # Run specific test by name
-cargo test --test <test_file>            # Run specific test file
-cargo test <module_name>                 # Run all tests in a module
-cargo test -- --nocapture                # Show print output
-cargo test -- --test-threads=1           # Run tests sequentially
-```
-
----
-
-## Code Style Guidelines
-
-### File Naming
-- Files: `snake_case.rs` (e.g., `order_service.rs`, `auth_context.rs`)
-- Components: `PascalCase` component name (e.g., `fn OrderCard` in `order_card.rs`)
-
-### Module Structure
-```
-src/
-├── components/ui/       # Design system components
-├── components/layout/   # Layout components
-├── pages/              # Page views
-├── stores/             # State (Signals)
-├── hooks/             # Custom hooks
-├── server/            # Server-only code
-│   ├── functions/     # Server Functions (RPC)
-│   ├── services/      # Business logic
-│   ├── repositories/  # Data access
-│   ├── models/       # DTOs and entities
-│   └── middleware/   # Auth, permissions
-└── shared/            # Types shared client+server
-```
-
-### Imports
-
-**Standard library ordering:**
-1. `use dioxus::prelude::*;` (for Dioxus components)
-2. `use crate::server::...` (project modules)
-3. `use crate::shared::...` (shared types)
-4. `use serde::{Deserialize, Serialize};`
-5. `use std::...`
-
-**Server functions should import dependencies inside the function when possible:**
 ```rust
-#[server]
-pub async fn login(email: String, password: String) -> Result<LoginResponse, ServerFnError> {
-    use chrono::Utc;
-    use sha2::{Digest, Sha256};
-    use uuid::Uuid;
-    use crate::server::{db::get_pool, services::auth_service};
-    // ...
+use dioxus::prelude::*;
+
+fn main() {
+	dioxus::launch(App);
+}
+
+#[component]
+fn App() -> Element {
+	rsx! { "Hello, Dioxus!" }
 }
 ```
 
-### Types and Derives
+Then serve with `dx serve`:
 
-**Models and DTOs:**
-```rust
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct LoginResponse {
-    pub user: AuthUser,
-    pub access_token: String,
-    pub refresh_token: String,
-}
+```sh
+curl -sSL http://dioxus.dev/install.sh | sh
+dx serve
 ```
 
-**Enums for variants:**
-```rust
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub enum ButtonVariant {
-    #[default]
-    Primary,
-    Secondary,
-    Danger,
-}
-```
+# UI with RSX
 
-### Error Handling
-
-**Use `AppError` for server-side errors:**
-```rust
-use crate::server::error::{AppError, AppResult};
-
-// Service layer returns AppResult
-pub async fn create_order(...) -> AppResult<OrderResponse> {
-    if items.is_empty() {
-        return Err(AppError::BadRequest("Order must have items".to_string()));
-    }
-    // ...
-}
-
-// Server functions convert to ServerFnError
-#[server]
-pub async fn create_order(...) -> Result<OrderResponse, ServerFnError> {
-    let order = OrderService::create_order(...).await?;
-    Ok(order)
-    // AppError auto-converts to ServerFnError
-}
-```
-
-**Error enum variants:**
-- `AppError::Unauthorized(String)` - 401
-- `AppError::Forbidden(String)` - 403
-- `AppError::NotFound(String)` - 404
-- `AppError::BadRequest(String)` - 400
-- `AppError::Validation(String)` - 422
-- `AppError::Internal(String)` - 500
-
-### Database Queries
-
-**Always include `tenant_id` for multi-tenant isolation:**
-```rust
-sqlx::query_as!(
-    Order,
-    "SELECT * FROM orders WHERE id = $1 AND tenant_id = $2",
-    id,
-    tenant_id  // ALWAYS filter by tenant
-)
-```
-
-**Use parameterized queries to prevent SQL injection:**
-```rust
-sqlx::query_as::<_, Order>(
-    "SELECT * FROM orders WHERE status = $1 LIMIT $2"
-)
-.bind(status)
-.bind(limit)
-```
-
-### Server Functions
-
-**Anatomy of a server function:**
-```rust
-#[server]
-pub async fn create_order(
-    tab_id: String,
-    items: Vec<CreateOrderItemInput>,
-) -> Result<OrderResponse, ServerFnError> {
-    // 1. Validate inputs
-    if items.is_empty() {
-        return Err(ServerFnError::new("Pedido deve ter ao menos 1 item"));
-    }
-    
-    // 2. Get authenticated user (if needed)
-    let user = extract_authenticated_user().await
-        .map_err(|e| ServerFnError::new(e.to_string()))?;
-    
-    // 3. Get pool and call service
-    let pool = get_pool().await?;
-    let order = OrderService::create_order(&pool, user.tenant_id, tab_id, items)
-        .await
-        .map_err(|e| ServerFnError::new(e.to_string()))?;
-    
-    Ok(order)
-}
-```
-
-**Rules:**
-- Use `#[server]` (NOT `#[server(Name)]`)
-- Always validate inputs before processing
-- Include `tenant_id` in all tenant-scoped operations
-- Map `AppError` → `ServerFnError` for client communication
-
-### Components (Dioxus)
-
-**Props with defaults:**
-```rust
-#[derive(Props, Clone, PartialEq)]
-pub struct ButtonProps {
-    children: Element,
-    #[props(default)]
-    onclick: Option<EventHandler<MouseEvent>>,
-    #[props(default = false)]
-    disabled: bool,
-}
-```
-
-**RSX patterns:**
 ```rust
 rsx! {
-    div { class: "p-4 rounded-lg",
-        if condition {
-            span { "Loading..." }
-        }
-        for item in &items {
-            OrderItem { key: "{item.id}", item: item.clone() }
-        }
-    }
+	div {
+		class: "container", // Attribute
+		color: "red", // Inline styles
+		width: if condition { "100%" }, // Conditional attributes
+		"Hello, Dioxus!"
+	}
+	// Prefer loops over iterators
+	for i in 0..5 {
+		div { "{i}" } // use elements or components directly in loops
+	}
+	if condition {
+		div { "Condition is true!" } // use elements or components directly in conditionals
+	}
+
+	{children} // Expressions are wrapped in brace
+	{(0..5).map(|i| rsx! { span { "Item {i}" } })} // Iterators must be wrapped in braces
 }
 ```
 
-### Naming Conventions
+# Assets
 
-| Element | Convention | Example |
-|---------|------------|---------|
-| Files | snake_case | `order_card.rs` |
-| Components | PascalCase | `fn OrderCard` |
-| Props struct | PascalCase | `struct OrderCardProps` |
-| Enums | PascalCase | `OrderStatus::Pending` |
-| Functions | snake_case | `create_order()` |
-| Modules | snake_case | `mod order_service` |
-| Constants | SCREAMING_SNAKE | `MAX_RETRY_ATTEMPTS` |
-| Database tables | snake_case plural | `orders`, `order_items` |
-| Database columns | snake_case | `created_at`, `tenant_id` |
+The asset macro can be used to link to local files to use in your project. All links start with `/` and are relative to the root of your project.
 
-### Testing Guidelines
-
-**Test file location:** `tests/` in project root
-
-**Test structure:**
 ```rust
-#[cfg(feature = "server")]
-mod server_tests {
-    use menudigital::server::services::order_service::OrderService;
-    
-    #[tokio::test]
-    async fn test_create_order_valid() {
-        let pool = create_test_pool().await.expect("Should connect to database");
-        // Test implementation
-    }
+rsx! {
+	img {
+		src: asset!("/assets/image.png"),
+		alt: "An image",
+	}
 }
 ```
 
-**Run tests:**
-```bash
-cargo test --features server
+## Styles
+
+The `document::Stylesheet` component will inject the stylesheet into the `<head>` of the document
+
+```rust
+rsx! {
+	document::Stylesheet {
+		href: asset!("/assets/styles.css"),
+	}
+}
 ```
 
----
+# Components
 
-## Key Architectural Patterns
+Components are the building blocks of apps
 
-1. **Server Functions** - Type-safe RPC between client and server (not REST)
-2. **Multi-tenant Isolation** - Every query MUST include `tenant_id`
-3. **SSR for Public Pages** - Use `use_server_future` for public SEO pages
-4. **Conditional Compilation** - Server-only code in `target.'cfg(not(target_arch = "wasm32"))'`
-5. **Feature Flags** - Server tests gated with `#[cfg(feature = "server")]`
+* Component are functions annotated with the `#[component]` macro.
+* The function name must start with a capital letter or contain an underscore.
+* A component re-renders only under two conditions:
+	1.  Its props change (as determined by `PartialEq`).
+	2.  An internal reactive state it depends on is updated.
 
-## Documentation
+```rust
+#[component]
+fn Input(mut value: Signal<String>) -> Element {
+	rsx! {
+		input {
+            value,
+			oninput: move |e| {
+				*value.write() = e.value();
+			},
+			onkeydown: move |e| {
+				if e.key() == Key::Enter {
+					value.write().clear();
+				}
+			},
+		}
+	}
+}
+```
 
-- `docs/DEVELOPMENT_GUIDELINES.md` - Full development conventions
-- `docs/ARCHITECTURE.md` - System architecture
-- `docs/flows/sessions-tabs-orders.md` - Business flows
-- `docs/kds-architecture.md` - KDS WebSocket architecture
+Each component accepts function arguments (props)
 
-## Database
+* Props must be owned values, not references. Use `String` and `Vec<T>` instead of `&str` or `&[T]`.
+* Props must implement `PartialEq` and `Clone`.
+* To make props reactive and copy, you can wrap the type in `ReadOnlySignal`. Any reactive state like memos and resources that read `ReadOnlySignal` props will automatically re-run when the prop changes.
 
-- Migrations: `migrations/` directory (auto-run on startup)
-- Fixtures: `fixtures/` directory (load with `--with-fixtures`)
-- Connection: `postgresql://menudigital:menudigital@localhost:5432/menudigital`
+# State
 
-## Test Users (with fixtures)
+A signal is a wrapper around a value that automatically tracks where it's read and written. Changing a signal's value causes code that relies on the signal to rerun.
 
-| Role | Email | Password |
-|------|-------|----------|
-| Super Admin | admin@menudigital.com | Test@123 |
-| Restaurant | joao@bomsabor.com | Test@123 |
-| Pub | patrick@pubirlandes.com | Test@123 |
+## Local State
+
+The `use_signal` hook creates state that is local to a single component. You can call the signal like a function (e.g. `my_signal()`) to clone the value, or use `.read()` to get a reference. `.write()` gets a mutable reference to the value.
+
+Use `use_memo` to create a memoized value that recalculates when its dependencies change. Memos are useful for expensive calculations that you don't want to repeat unnecessarily.
+
+```rust
+#[component]
+fn Counter() -> Element {
+	let mut count = use_signal(|| 0);
+	let mut doubled = use_memo(move || count() * 2); // doubled will re-run when count changes because it reads the signal
+
+	rsx! {
+		h1 { "Count: {count}" } // Counter will re-render when count changes because it reads the signal
+		h2 { "Doubled: {doubled}" }
+		button {
+			onclick: move |_| *count.write() += 1, // Writing to the signal rerenders Counter
+			"Increment"
+		}
+		button {
+			onclick: move |_| count.with_mut(|count| *count += 1), // use with_mut to mutate the signal
+			"Increment with with_mut"
+		}
+	}
+}
+```
+
+## Context API
+
+The Context API allows you to share state down the component tree. A parent provides the state using `use_context_provider`, and any child can access it with `use_context`
+
+```rust
+#[component]
+fn App() -> Element {
+	let mut theme = use_signal(|| "light".to_string());
+	use_context_provider(|| theme); // Provide a type to children
+	rsx! { Child {} }
+}
+
+#[component]
+fn Child() -> Element {
+	let theme = use_context::<Signal<String>>(); // Consume the same type
+	rsx! {
+		div {
+			"Current theme: {theme}"
+		}
+	}
+}
+```
+
+# Async
+
+For state that depends on an asynchronous operation (like a network request), Dioxus provides a hook called `use_resource`. This hook manages the lifecycle of the async task and provides the result to your component.
+
+* The `use_resource` hook takes an `async` closure. It re-runs this closure whenever any signals it depends on (reads) are updated
+* The `Resource` object returned can be in several states when read:
+1. `None` if the resource is still loading
+2. `Some(value)` if the resource has successfully loaded
+
+```rust
+let mut dog = use_resource(move || async move {
+	// api request
+});
+
+match dog() {
+	Some(dog_info) => rsx! { Dog { dog_info } },
+	None => rsx! { "Loading..." },
+}
+```
+
+# Routing
+
+All possible routes are defined in a single Rust `enum` that derives `Routable`. Each variant represents a route and is annotated with `#[route("/path")]`. Dynamic Segments can capture parts of the URL path as parameters by using `:name` in the route string. These become fields in the enum variant.
+
+The `Router<Route> {}` component is the entry point that manages rendering the correct component for the current URL.
+
+You can use the `#[layout(NavBar)]` to create a layout shared between pages and place an `Outlet<Route> {}` inside your layout component. The child routes will be rendered in the outlet.
+
+```rust
+#[derive(Routable, Clone, PartialEq)]
+enum Route {
+	#[layout(NavBar)] // This will use NavBar as the layout for all routes
+		#[route("/")]
+		Home {},
+		#[route("/blog/:id")] // Dynamic segment
+		BlogPost { id: i32 },
+}
+
+#[component]
+fn NavBar() -> Element {
+	rsx! {
+		a { href: "/", "Home" }
+		Outlet<Route> {} // Renders Home or BlogPost
+	}
+}
+
+#[component]
+fn App() -> Element {
+	rsx! { Router::<Route> {} }
+}
+```
+
+```toml
+dioxus = { version = "0.7.3", features = ["router"] }
+```
+
+# Fullstack
+
+Fullstack enables server rendering and ipc calls. It uses Cargo features (`server` and a client feature like `web`) to split the code into a server and client binaries.
+
+```toml
+dioxus = { version = "0.7.3", features = ["fullstack"] }
+```
+
+## Server Functions
+
+Use the `#[post]` / `#[get]` macros to define an `async` function that will only run on the server. On the server, this macro generates an API endpoint. On the client, it generates a function that makes an HTTP request to that endpoint.
+
+```rust
+#[post("/api/double/:path/&query")]
+async fn double_server(number: i32, path: String, query: i32) -> Result<i32, ServerFnError> {
+	tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+	Ok(number * 2)
+}
+```
+
+## Hydration
+
+Hydration is the process of making a server-rendered HTML page interactive on the client. The server sends the initial HTML, and then the client-side runs, attaches event listeners, and takes control of future rendering.
+
+### Errors
+The initial UI rendered by the component on the client must be identical to the UI rendered on the server.
+
+* Use the `use_server_future` hook instead of `use_resource`. It runs the future on the server, serializes the result, and sends it to the client, ensuring the client has the data immediately for its first render.
+* Any code that relies on browser-specific APIs (like accessing `localStorage`) must be run *after* hydration. Place this code inside a `use_effect` hook.
