@@ -27,8 +27,6 @@ mod server_tests {
     use menudigital::server::services::tab_service::TabService;
     use menudigital::shared::models::order::{CreateOrderItemRequest, CreateOrderRequest};
     use menudigital::shared::models::tab::TabType;
-    use dioxus::prelude::*;
-    use sqlx::PgPool;
     use uuid::Uuid;
 
     /// Teste: Transfer items entre tabs da mesma sessão (sucesso)

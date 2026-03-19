@@ -3,8 +3,6 @@
 //! Provides shared helpers for integration tests.
 //! Following Dioxus 0.7 testing patterns.
 
-use std::collections::HashMap;
-
 /// Test user credentials and expected access
 #[derive(Debug, Clone)]
 pub struct TestUser {
@@ -240,7 +238,3 @@ pub mod server_helpers {
     }
 }
 
-/// Test server URL helper
-pub fn get_test_server_url() -> String {
-    std::env::var("TEST_SERVER_URL").unwrap_or_else(|_| "http://localhost:8080".to_string())
-}

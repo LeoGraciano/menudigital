@@ -15,10 +15,7 @@ mod server_tests {
     use crate::common::server_helpers::create_test_pool;
     use menudigital::server::functions::auth::LoginResponse;
     use menudigital::server::functions::auth::login;
-    use menudigital::server::repositories::tab_repository;
     use menudigital::server::services::qr_code_service;
-    use dioxus::prelude::*;
-    use sqlx::PgPool;
     use uuid::Uuid;
 
     /// Teste: Fluxo completo de bar/pub - Cliente com pulseira

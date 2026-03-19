@@ -15,12 +15,8 @@ mod server_tests {
     use crate::common::server_helpers::create_test_pool;
     use menudigital::server::functions::auth::LoginResponse;
     use menudigital::server::functions::auth::login;
-    use menudigital::server::repositories::order_repository;
-    use menudigital::server::repositories::tab_repository;
     use menudigital::server::repositories::table_repository;
     use menudigital::server::repositories::table_session_repository;
-    use dioxus::prelude::*;
-    use sqlx::PgPool;
     use uuid::Uuid;
 
     /// Teste: Fluxo completo de restaurante - Mesa com conta única

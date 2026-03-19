@@ -26,8 +26,6 @@ pub mod models;
 pub mod repositories;
 #[cfg(feature = "server")]
 pub mod services;
-#[cfg(feature = "server")]
-pub mod session;
 
 // Re-export for convenience
 #[cfg(feature = "server")]

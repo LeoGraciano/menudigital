@@ -18,8 +18,6 @@ mod server_tests {
     use menudigital::server::services::order_service::OrderService;
     use menudigital::shared::models::order::{CreateOrderItemRequest, CreateOrderRequest, OrderStatus};
     use menudigital::shared::models::tab::TabType;
-    use dioxus::prelude::*;
-    use sqlx::PgPool;
     use uuid::Uuid;
 
     /// Teste: Criar pedido válido

@@ -566,7 +566,6 @@ pub async fn revoke_session(access_token: String, session_id: String) -> Result<
 
 /// Authenticated context with parsed UUIDs for database queries.
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
 pub struct AuthContext {
     pub user_id: uuid::Uuid,
     pub tenant_id: uuid::Uuid,
@@ -575,7 +574,6 @@ pub struct AuthContext {
     pub personas: Vec<String>,
 }
 
-#[allow(dead_code)]
 impl AuthContext {
     /// Check if user has a specific persona
     pub fn has_persona(&self, persona: &str) -> bool {
@@ -674,51 +672,3 @@ pub async fn validate_auth(access_token: &str) -> Result<AuthContext, ServerFnEr
     })
 }
 
-/// Validate auth and require specific tenant access
-#[cfg(feature = "server")]
-#[allow(dead_code)]
-pub async fn validate_auth_for_tenant(
-    access_token: &str,
-    required_tenant_id: &str,
-) -> Result<AuthContext, ServerFnError> {
-    use uuid::Uuid;
-
-    let auth = validate_auth(access_token).await?;
-
-    let required_uuid = Uuid::parse_str(required_tenant_id)
-        .map_err(|_| ServerFnError::new("Tenant ID inválido"))?;
-
-    // Super admins can access any tenant
-    if auth.is_super_admin() {
-        return Ok(auth);
-    }
-
-    // Regular users must belong to the tenant
-    if auth.tenant_id != required_uuid {
-        return Err(ServerFnError::new("Acesso negado a este tenant"));
-    }
-
-    Ok(auth)
-}
-
-/// Validate auth and require specific personas
-#[cfg(feature = "server")]
-#[allow(dead_code)]
-pub async fn validate_auth_with_personas(
-    access_token: &str,
-    required_personas: &[&str],
-) -> Result<AuthContext, ServerFnError> {
-    let auth = validate_auth(access_token).await?;
-
-    // Super admins bypass persona checks
-    if auth.is_super_admin() {
-        return Ok(auth);
-    }
-
-    // Check if user has any of the required personas
-    if !auth.has_any_persona(required_personas) {
-        return Err(ServerFnError::new("Acesso negado - permissão insuficiente"));
-    }
-
-    Ok(auth)
-}

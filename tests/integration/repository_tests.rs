@@ -5,8 +5,6 @@
 //!
 //! Run with: cargo test --test integration_tests repository -- --ignored
 
-use rust_decimal::Decimal;
-use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use uuid::Uuid;
 
@@ -717,7 +715,6 @@ mod area_repository_tests {
 
 mod qr_code_repository_tests {
     use super::*;
-    use menudigital::server::models::qr_code::QrCodeFilters;
     use menudigital::server::repositories::qr_code_repository;
 
     #[tokio::test]
