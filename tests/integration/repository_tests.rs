@@ -268,7 +268,6 @@ mod user_repository_tests {
             .expect("Should query user roles");
 
         let valid_roles = [
-            "super_admin",
             "staff_admin",
             "tenant_admin",
             "tenant_staff",

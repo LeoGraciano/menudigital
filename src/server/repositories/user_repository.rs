@@ -44,29 +44,6 @@ pub async fn create_from_invite(
     Ok(user)
 }
 
-/// Create a super_admin (console only - no invite)
-pub async fn create_super_admin(
-    pool: &PgPool,
-    name: &str,
-    email: &str,
-    password_hash: &str,
-) -> AppResult<User> {
-    let user = sqlx::query_as::<_, User>(
-        r#"
-        INSERT INTO users (name, email, password_hash, role)
-        VALUES ($1, $2, $3, 'super_admin')
-        RETURNING *
-        "#,
-    )
-    .bind(name)
-    .bind(email)
-    .bind(password_hash)
-    .fetch_one(pool)
-    .await?;
-
-    Ok(user)
-}
-
 /// Find a user by ID
 pub async fn find_by_id(pool: &PgPool, id: Uuid) -> AppResult<Option<User>> {
     let user = sqlx::query_as::<_, User>(

@@ -243,12 +243,6 @@ pub fn verify_public_access_token(config: &Config, token: &str) -> AppResult<Pub
 
 /// Verifica se o usuario tem acesso ao tenant especificado
 pub fn validate_tenant_access(claims: &Claims, tenant_id: Uuid) -> AppResult<()> {
-    // Super admin tem acesso a tudo
-    if claims.role == "super_admin" {
-        return Ok(());
-    }
-
-    // Outros usuarios devem pertencer ao tenant
     if claims.tenant_id != Some(tenant_id) {
         return Err(AppError::Forbidden(
             "Voce nao tem acesso a este estabelecimento".to_string(),
@@ -263,8 +257,8 @@ pub fn validate_unit_access(claims: &Claims, tenant_id: Uuid, unit_id: Uuid) -> 
     // Primeiro valida acesso ao tenant
     validate_tenant_access(claims, tenant_id)?;
 
-    // Super admin e tenant_admin tem acesso a todas units
-    if claims.role == "super_admin" || claims.role == "tenant_admin" {
+    // tenant_admin tem acesso a todas units do seu tenant
+    if claims.role == "tenant_admin" {
         return Ok(());
     }
 
@@ -337,16 +331,16 @@ mod tests {
         }
 
         #[test]
-        fn test_super_admin_no_tenant() {
+        fn test_staff_admin_no_tenant() {
             let config = test_config();
             let user_id = Uuid::new_v4();
 
-            let token = generate_access_token(&config, user_id, None, "super_admin").unwrap();
+            let token = generate_access_token(&config, user_id, None, "staff_admin").unwrap();
             let claims = verify_access_token(&config, &token).unwrap();
 
             assert_eq!(claims.sub, user_id);
             assert_eq!(claims.tenant_id, None);
-            assert_eq!(claims.role, "super_admin");
+            assert_eq!(claims.role, "staff_admin");
         }
 
         #[test]
@@ -456,19 +450,20 @@ mod tests {
         use super::*;
 
         #[test]
-        fn test_super_admin_has_access_to_any_tenant() {
+        fn test_staff_admin_no_tenant_is_denied() {
+            // staff_admin sem tenant_id deve ser negado — não há mais bypass de tenant
             let tenant_id = Uuid::new_v4();
             let claims = Claims {
                 sub: Uuid::new_v4(),
                 tenant_id: None,
                 unit_id: None,
-                role: "super_admin".to_string(),
+                role: "staff_admin".to_string(),
                 token_type: "access".to_string(),
                 exp: 0,
                 iat: 0,
             };
 
-            assert!(validate_tenant_access(&claims, tenant_id).is_ok());
+            assert!(validate_tenant_access(&claims, tenant_id).is_err());
         }
 
         #[test]
@@ -509,20 +504,21 @@ mod tests {
         use super::*;
 
         #[test]
-        fn test_super_admin_has_access_to_any_unit() {
+        fn test_staff_admin_no_tenant_is_denied_unit_access() {
+            // staff_admin sem tenant_id deve ser negado para acesso a units — sem bypass
             let tenant_id = Uuid::new_v4();
             let unit_id = Uuid::new_v4();
             let claims = Claims {
                 sub: Uuid::new_v4(),
                 tenant_id: None,
                 unit_id: None,
-                role: "super_admin".to_string(),
+                role: "staff_admin".to_string(),
                 token_type: "access".to_string(),
                 exp: 0,
                 iat: 0,
             };
 
-            assert!(validate_unit_access(&claims, tenant_id, unit_id).is_ok());
+            assert!(validate_unit_access(&claims, tenant_id, unit_id).is_err());
         }
 
         #[test]

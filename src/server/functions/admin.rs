@@ -146,6 +146,11 @@ pub async fn get_admin_categories(
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
 
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+
     let unit_uuid =
         Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
 
@@ -226,6 +231,11 @@ pub async fn create_category(
 
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
+
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
 
     let unit_uuid =
         Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
@@ -309,6 +319,11 @@ pub async fn update_category(
 
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
+
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
 
     let category_uuid =
         Uuid::parse_str(&input.id).map_err(|_| ServerFnError::new("ID de categoria inválido"))?;
@@ -414,6 +429,11 @@ pub async fn delete_category(
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
 
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+
     let category_uuid = Uuid::parse_str(&category_id)
         .map_err(|_| ServerFnError::new("ID de categoria inválido"))?;
 
@@ -487,6 +507,11 @@ pub async fn toggle_category_status(
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
 
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+
     let category_uuid = Uuid::parse_str(&category_id)
         .map_err(|_| ServerFnError::new("ID de categoria inválido"))?;
 
@@ -529,6 +554,11 @@ pub async fn get_admin_menu_items(
 
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
+
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
 
     let unit_uuid =
         Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
@@ -622,6 +652,11 @@ pub async fn create_menu_item(
 
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
+
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
 
     let unit_uuid =
         Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
@@ -718,6 +753,11 @@ pub async fn update_menu_item(
 
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
+
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
 
     let item_uuid =
         Uuid::parse_str(&input.id).map_err(|_| ServerFnError::new("ID de item inválido"))?;
@@ -832,6 +872,11 @@ pub async fn delete_menu_item(access_token: String, item_id: String) -> Result<(
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
 
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+
     let item_uuid =
         Uuid::parse_str(&item_id).map_err(|_| ServerFnError::new("ID de item inválido"))?;
 
@@ -896,6 +941,11 @@ pub async fn toggle_menu_item_availability(
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
 
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+
     let item_uuid =
         Uuid::parse_str(&item_id).map_err(|_| ServerFnError::new("ID de item inválido"))?;
 
@@ -930,6 +980,11 @@ pub async fn toggle_menu_item_featured(
 
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
+
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
 
     let item_uuid =
         Uuid::parse_str(&item_id).map_err(|_| ServerFnError::new("ID de item inválido"))?;
@@ -1008,8 +1063,7 @@ pub struct UpdateUserInput {
 
 fn role_display_name(role: &str) -> &'static str {
     match role {
-        "super_admin" => "Super Admin",
-        "staff_admin" => "Staff Admin",
+        "staff_admin" => "Admin Plataforma",
         "tenant_admin" => "Administrador",
         "tenant_staff" => "Staff",
         "manager" => "Gerente",
@@ -1032,6 +1086,11 @@ pub async fn get_admin_users(
 
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
+
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
 
     let unit_uuid =
         Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
@@ -1109,6 +1168,11 @@ pub async fn get_admin_personas(
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
 
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+
     let unit_uuid =
         Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
 
@@ -1155,6 +1219,11 @@ pub async fn create_user(
 
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
+
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
 
     let unit_uuid =
         Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
@@ -1276,6 +1345,11 @@ pub async fn update_user(
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
 
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+
     let user_uuid =
         Uuid::parse_str(&input.id).map_err(|_| ServerFnError::new("ID de usuário inválido"))?;
 
@@ -1379,6 +1453,11 @@ pub async fn toggle_user_status(
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
 
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+
     let user_uuid =
         Uuid::parse_str(&user_id).map_err(|_| ServerFnError::new("ID de usuário inválido"))?;
 
@@ -1415,6 +1494,11 @@ pub async fn reset_user_password(
 
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
+
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
 
     let user_uuid =
         Uuid::parse_str(&user_id).map_err(|_| ServerFnError::new("ID de usuário inválido"))?;
@@ -1461,6 +1545,11 @@ pub async fn delete_user(access_token: String, user_id: String) -> Result<(), Se
 
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
+
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
 
     let user_uuid =
         Uuid::parse_str(&user_id).map_err(|_| ServerFnError::new("ID de usuário inválido"))?;
@@ -1587,6 +1676,11 @@ pub async fn get_unit_settings(
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
 
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+
     let unit_uuid =
         Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
 
@@ -1679,6 +1773,11 @@ pub async fn update_unit_settings(
 
     // Validate authentication
     let auth = validate_auth(&access_token).await?;
+
+    // Require admin role
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
 
     let unit_uuid = Uuid::parse_str(&input.unit_id)
         .map_err(|_| ServerFnError::new("ID de unidade inválido"))?;

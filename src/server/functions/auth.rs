@@ -585,14 +585,9 @@ impl AuthContext {
         personas.iter().any(|p| self.has_persona(p))
     }
 
-    /// Check if user is a super admin
-    pub fn is_super_admin(&self) -> bool {
-        self.role == "super_admin"
-    }
-
-    /// Check if user is an admin (tenant admin or super admin)
+    /// Check if user is an admin (tenant_admin or staff_admin)
     pub fn is_admin(&self) -> bool {
-        self.role == "super_admin" || self.role == "admin"
+        matches!(self.role.as_str(), "staff_admin" | "tenant_admin")
     }
 }
 

@@ -15,23 +15,24 @@ pub struct TestUser {
 }
 
 impl TestUser {
-    /// Super Admin - platform level access
-    pub fn super_admin() -> Self {
+    /// Platform Admin (staff_admin) - manages tenants, no tenant bypass
+    pub fn platform_admin() -> Self {
         Self {
             email: "admin@menudigital.com".to_string(),
             password: "Test@123".to_string(),
-            role: "SuperAdmin".to_string(),
+            role: "StaffAdmin".to_string(),
             tenant_id: None,
             unit_id: None,
             expected_access: vec![
                 "/dashboard".to_string(),
                 "/admin".to_string(),
-                "/cashier".to_string(),
-                "/tables".to_string(),
-                "/orders".to_string(),
-                "/kds".to_string(),
             ],
         }
+    }
+
+    /// Alias for backwards compat in tests that still call super_admin()
+    pub fn super_admin() -> Self {
+        Self::platform_admin()
     }
 
     /// Tenant Admin (Restaurant) - no unit_id, can switch units
@@ -132,7 +133,7 @@ impl TestUser {
     pub fn can_switch_units(&self) -> bool {
         matches!(
             self.role.as_str(),
-            "SuperAdmin" | "TenantAdmin" | "TenantStaff"
+            "StaffAdmin" | "TenantAdmin" | "TenantStaff"
         )
     }
 

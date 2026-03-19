@@ -3,7 +3,7 @@
 //! Represents users of the system with different roles and permissions.
 //!
 //! Role hierarchy:
-//! - Platform level: super_admin (console only), staff_admin
+//! - Platform level: staff_admin (manages tenants, no tenant bypass)
 //! - Tenant level: tenant_admin, tenant_staff, manager, employee
 //!
 //! tenant_staff: Pode auxiliar tenant_admin em algumas funcoes administrativas
@@ -50,12 +50,7 @@ impl User {
 
     /// Check if user is platform level
     pub fn is_platform_user(&self) -> bool {
-        matches!(self.role.as_str(), "super_admin" | "staff_admin")
-    }
-
-    /// Check if user is super admin
-    pub fn is_super_admin(&self) -> bool {
-        self.role == "super_admin"
+        self.role == "staff_admin"
     }
 
     /// Check if user is staff admin
@@ -80,17 +75,14 @@ impl User {
 
     /// Check if user can manage tenant
     pub fn can_manage_tenant(&self) -> bool {
-        matches!(
-            self.role.as_str(),
-            "super_admin" | "staff_admin" | "tenant_admin"
-        )
+        matches!(self.role.as_str(), "staff_admin" | "tenant_admin")
     }
 
     /// Check if user can manage users in tenant
     pub fn can_manage_users(&self) -> bool {
         matches!(
             self.role.as_str(),
-            "super_admin" | "staff_admin" | "tenant_admin" | "manager"
+            "staff_admin" | "tenant_admin" | "manager"
         )
     }
 }

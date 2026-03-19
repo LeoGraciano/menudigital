@@ -57,11 +57,11 @@ impl AuthState {
         self.role() == Some(role)
     }
 
-    /// Check if user is admin (tenant_admin or higher)
+    /// Check if user is admin (tenant_admin or staff_admin)
     pub fn is_admin(&self) -> bool {
         matches!(
             self.role(),
-            Some("super_admin") | Some("staff_admin") | Some("tenant_admin")
+            Some("staff_admin") | Some("tenant_admin")
         )
     }
 
@@ -69,7 +69,7 @@ impl AuthState {
     pub fn is_manager_or_above(&self) -> bool {
         matches!(
             self.role(),
-            Some("super_admin") | Some("staff_admin") | Some("tenant_admin") | Some("manager")
+            Some("staff_admin") | Some("tenant_admin") | Some("manager")
         )
     }
 }

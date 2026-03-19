@@ -99,22 +99,19 @@ fn test_employee_with_unit_direct_access() {
     );
 }
 
-/// Test that SuperAdmin can switch units
+/// Test that platform admin (staff_admin) has no tenant scope
 #[test]
-fn test_super_admin_can_switch_units() {
-    let user = TestUser::super_admin();
+fn test_platform_admin_has_no_tenant() {
+    let user = TestUser::platform_admin();
 
-    // SuperAdmin has no tenant_id or unit_id
     assert!(
         user.tenant_id.is_none(),
-        "SuperAdmin should have no tenant_id"
+        "Platform admin should have no tenant_id"
     );
-    assert!(user.unit_id.is_none(), "SuperAdmin should have no unit_id");
-
-    // SuperAdmin can switch units
+    assert!(user.unit_id.is_none(), "Platform admin should have no unit_id");
     assert!(
         user.can_switch_units(),
-        "SuperAdmin should be able to switch units"
+        "Platform admin should be able to switch units"
     );
 }
 

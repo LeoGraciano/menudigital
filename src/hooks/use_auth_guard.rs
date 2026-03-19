@@ -61,10 +61,7 @@ pub fn use_auth_guard_with_role(required_role: &'static str) {
             AuthStatus::Authenticated => {
                 // Check role
                 let has_access = match required_role {
-                    "super_admin" => state.has_role("super_admin"),
-                    "staff_admin" => {
-                        matches!(state.role(), Some("super_admin") | Some("staff_admin"))
-                    }
+                    "staff_admin" => state.has_role("staff_admin"),
                     "tenant_admin" => state.is_admin(),
                     "manager" => state.is_manager_or_above(),
                     _ => state.has_role(required_role) || state.is_admin(),
@@ -104,7 +101,7 @@ pub fn use_auth_guard_with_persona(required_persona: &'static str) {
                 navigator.push(Route::Login {});
             }
             AuthStatus::Authenticated => {
-                // Admins (tenant_admin, staff_admin, super_admin) always have access
+                // Admins (tenant_admin, staff_admin) always have access
                 if state.is_admin() {
                     return;
                 }
@@ -155,7 +152,7 @@ pub fn use_auth_guard_with_personas(required_personas: &'static [&'static str]) 
                 navigator.push(Route::Login {});
             }
             AuthStatus::Authenticated => {
-                // Admins (tenant_admin, staff_admin, super_admin) always have access
+                // Admins (tenant_admin, staff_admin) always have access
                 if state.is_admin() {
                     return;
                 }

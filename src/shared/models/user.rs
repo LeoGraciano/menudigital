@@ -8,9 +8,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UserRole {
-    SuperAdmin,  // Platform level - console only
-    StaffAdmin,  // Platform level - can manage tenants
-    TenantAdmin, // Tenant level - full access to tenant
+    StaffAdmin,  // Platform level - manages tenants, no tenant bypass
+    TenantAdmin, // Tenant level - full access to tenant (company admin)
     TenantStaff, // Tenant level - assists admin, limited high-impact actions
     Manager,     // Tenant level - manages units/staff
     Employee,    // Tenant level - has personas
@@ -19,7 +18,6 @@ pub enum UserRole {
 impl UserRole {
     pub fn as_str(&self) -> &'static str {
         match self {
-            UserRole::SuperAdmin => "super_admin",
             UserRole::StaffAdmin => "staff_admin",
             UserRole::TenantAdmin => "tenant_admin",
             UserRole::TenantStaff => "tenant_staff",
@@ -30,7 +28,6 @@ impl UserRole {
 
     pub fn from_str(s: &str) -> Option<Self> {
         match s {
-            "super_admin" => Some(UserRole::SuperAdmin),
             "staff_admin" => Some(UserRole::StaffAdmin),
             "tenant_admin" => Some(UserRole::TenantAdmin),
             "tenant_staff" => Some(UserRole::TenantStaff),
@@ -42,7 +39,7 @@ impl UserRole {
 
     /// Check if this role is platform level
     pub fn is_platform_role(&self) -> bool {
-        matches!(self, UserRole::SuperAdmin | UserRole::StaffAdmin)
+        matches!(self, UserRole::StaffAdmin)
     }
 
     /// Check if this role requires a tenant
@@ -52,7 +49,7 @@ impl UserRole {
 
     /// Check if this role can be created via invite
     pub fn can_be_invited(&self) -> bool {
-        !matches!(self, UserRole::SuperAdmin)
+        true
     }
 
     /// Check if this role can have personas
@@ -68,7 +65,6 @@ impl UserRole {
     /// Get roles that this role can invite
     pub fn can_invite_roles(&self) -> Vec<UserRole> {
         match self {
-            UserRole::SuperAdmin => vec![UserRole::StaffAdmin, UserRole::TenantAdmin],
             UserRole::StaffAdmin => vec![UserRole::TenantAdmin],
             UserRole::TenantAdmin => {
                 vec![UserRole::TenantStaff, UserRole::Manager, UserRole::Employee]
@@ -104,7 +100,6 @@ mod tests {
 
     #[test]
     fn test_display() {
-        assert_eq!(UserRole::SuperAdmin.to_string(), "super_admin");
         assert_eq!(UserRole::StaffAdmin.to_string(), "staff_admin");
         assert_eq!(UserRole::TenantAdmin.to_string(), "tenant_admin");
         assert_eq!(UserRole::TenantStaff.to_string(), "tenant_staff");
@@ -114,10 +109,6 @@ mod tests {
 
     #[test]
     fn test_from_str() {
-        assert_eq!(
-            UserRole::from_str("super_admin"),
-            Some(UserRole::SuperAdmin)
-        );
         assert_eq!(
             UserRole::from_str("staff_admin"),
             Some(UserRole::StaffAdmin)
@@ -138,22 +129,19 @@ mod tests {
     fn test_from_str_invalid() {
         assert_eq!(UserRole::from_str("invalid"), None);
         assert_eq!(UserRole::from_str(""), None);
-        assert_eq!(UserRole::from_str("admin"), None);
+        assert_eq!(UserRole::from_str("super_admin"), None);
     }
 
     #[test]
     fn test_parse_trait() {
-        assert_eq!(
-            "super_admin".parse::<UserRole>().unwrap(),
-            UserRole::SuperAdmin
-        );
+        assert_eq!("staff_admin".parse::<UserRole>().unwrap(), UserRole::StaffAdmin);
         assert_eq!("manager".parse::<UserRole>().unwrap(), UserRole::Manager);
+        assert!("super_admin".parse::<UserRole>().is_err());
         assert!("invalid".parse::<UserRole>().is_err());
     }
 
     #[test]
     fn test_as_str() {
-        assert_eq!(UserRole::SuperAdmin.as_str(), "super_admin");
         assert_eq!(UserRole::StaffAdmin.as_str(), "staff_admin");
         assert_eq!(UserRole::TenantAdmin.as_str(), "tenant_admin");
         assert_eq!(UserRole::TenantStaff.as_str(), "tenant_staff");
@@ -163,11 +151,7 @@ mod tests {
 
     #[test]
     fn test_is_platform_role() {
-        // Platform roles
-        assert!(UserRole::SuperAdmin.is_platform_role());
         assert!(UserRole::StaffAdmin.is_platform_role());
-
-        // Tenant roles
         assert!(!UserRole::TenantAdmin.is_platform_role());
         assert!(!UserRole::TenantStaff.is_platform_role());
         assert!(!UserRole::Manager.is_platform_role());
@@ -176,11 +160,7 @@ mod tests {
 
     #[test]
     fn test_requires_tenant() {
-        // Platform roles don't require tenant
-        assert!(!UserRole::SuperAdmin.requires_tenant());
         assert!(!UserRole::StaffAdmin.requires_tenant());
-
-        // Tenant roles require tenant
         assert!(UserRole::TenantAdmin.requires_tenant());
         assert!(UserRole::TenantStaff.requires_tenant());
         assert!(UserRole::Manager.requires_tenant());
@@ -189,10 +169,6 @@ mod tests {
 
     #[test]
     fn test_can_be_invited() {
-        // SuperAdmin cannot be invited
-        assert!(!UserRole::SuperAdmin.can_be_invited());
-
-        // All other roles can be invited
         assert!(UserRole::StaffAdmin.can_be_invited());
         assert!(UserRole::TenantAdmin.can_be_invited());
         assert!(UserRole::TenantStaff.can_be_invited());
@@ -202,11 +178,7 @@ mod tests {
 
     #[test]
     fn test_can_have_personas() {
-        // Only employees can have personas
         assert!(UserRole::Employee.can_have_personas());
-
-        // All other roles cannot
-        assert!(!UserRole::SuperAdmin.can_have_personas());
         assert!(!UserRole::StaffAdmin.can_have_personas());
         assert!(!UserRole::TenantAdmin.can_have_personas());
         assert!(!UserRole::TenantStaff.can_have_personas());
@@ -215,32 +187,19 @@ mod tests {
 
     #[test]
     fn test_can_have_unit() {
-        // Manager and Employee can have unit
         assert!(UserRole::Manager.can_have_unit());
         assert!(UserRole::Employee.can_have_unit());
-
-        // Others cannot
-        assert!(!UserRole::SuperAdmin.can_have_unit());
         assert!(!UserRole::StaffAdmin.can_have_unit());
         assert!(!UserRole::TenantAdmin.can_have_unit());
         assert!(!UserRole::TenantStaff.can_have_unit());
     }
 
     #[test]
-    fn test_can_invite_roles_super_admin() {
-        let roles = UserRole::SuperAdmin.can_invite_roles();
-        assert!(roles.contains(&UserRole::StaffAdmin));
-        assert!(roles.contains(&UserRole::TenantAdmin));
-        assert!(!roles.contains(&UserRole::SuperAdmin));
-        assert!(!roles.contains(&UserRole::Employee));
-    }
-
-    #[test]
     fn test_can_invite_roles_staff_admin() {
         let roles = UserRole::StaffAdmin.can_invite_roles();
         assert!(roles.contains(&UserRole::TenantAdmin));
-        assert!(!roles.contains(&UserRole::SuperAdmin));
         assert!(!roles.contains(&UserRole::StaffAdmin));
+        assert!(!roles.contains(&UserRole::Employee));
     }
 
     #[test]
@@ -269,7 +228,6 @@ mod tests {
     #[test]
     fn test_serde_roundtrip() {
         let roles = [
-            UserRole::SuperAdmin,
             UserRole::StaffAdmin,
             UserRole::TenantAdmin,
             UserRole::TenantStaff,

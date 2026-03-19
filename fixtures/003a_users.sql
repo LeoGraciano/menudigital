@@ -6,23 +6,25 @@
 -- Hash: $argon2id$v=19$m=19456,t=2,p=1$XSmM+0bdacXFftegbh9jEg$6InDbHbohoQ9i7ukmG/LPxYATWDWKF5YUus4nAgBQ2U
 --
 -- UUIDs fixos para referencia nos testes:
--- - USER_SUPER_ADMIN: 00000000-0000-0000-0000-000000000001
+-- - USER_PLATFORM_ADMIN: 00000000-0000-0000-0000-000000000001
 -- - USER_RESTAURANT_ADMIN: 11111111-0000-0000-0000-000000000001
 -- - USER_PUB_ADMIN: 22222222-0000-0000-0000-000000000001
 
 -- ============================================================================
--- Super Admin (sem tenant - nivel plataforma)
+-- Platform Admin / Staff Admin (sem tenant - nivel plataforma)
+-- Gerencia tenants e unidades, sem bypass de regras de tenant.
+-- Para acessar dados de um tenant especifico, use o tenant_admin da company.
 -- ============================================================================
 INSERT INTO users (id, tenant_id, unit_id, name, email, password_hash, phone, role, is_active)
 VALUES (
     '00000000-0000-0000-0000-000000000001',
     NULL,
     NULL,
-    'Super Admin',
+    'Platform Admin',
     'admin@menudigital.com',
     '$argon2id$v=19$m=19456,t=2,p=1$XSmM+0bdacXFftegbh9jEg$6InDbHbohoQ9i7ukmG/LPxYATWDWKF5YUus4nAgBQ2U',
     '(11) 99999-0000',
-    'super_admin',
+    'staff_admin',
     true
 )
 ON CONFLICT (id) DO UPDATE SET

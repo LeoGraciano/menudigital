@@ -1,14 +1,11 @@
 use serde::{Deserialize, Serialize};
 
-/// Default system roles (internal identifiers - never change)
-pub const SYSTEM_ROLES: [&str; 7] = [
-    "super_admin",
+/// Tenant-level roles (internal identifiers - never change)
+pub const SYSTEM_ROLES: [&str; 4] = [
     "tenant_admin",
+    "tenant_staff",
     "manager",
-    "waiter",
-    "kitchen",
-    "cashier",
-    "reception",
+    "employee",
 ];
 
 /// Role configuration - how tenant wants to call each role

@@ -340,7 +340,7 @@ impl TabService {
         // Check if user is manager+
         let is_manager = matches!(
             user.role.as_str(),
-            "super_admin" | "staff_admin" | "tenant_admin" | "manager"
+            "staff_admin" | "tenant_admin" | "manager"
         );
 
         if !is_manager {

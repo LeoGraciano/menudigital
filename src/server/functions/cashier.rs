@@ -1892,12 +1892,12 @@ mod tests {
 
     mod role_access {
         fn is_admin_role(role: &str) -> bool {
-            matches!(role, "SuperAdmin" | "TenantAdmin" | "TenantStaff")
+            matches!(role, "StaffAdmin" | "TenantAdmin" | "TenantStaff")
         }
 
         #[test]
-        fn test_super_admin_can_switch_units() {
-            assert!(is_admin_role("SuperAdmin"));
+        fn test_platform_admin_can_switch_units() {
+            assert!(is_admin_role("StaffAdmin"));
         }
 
         #[test]
