@@ -7,7 +7,7 @@ CREATE TABLE users (
     email VARCHAR(255) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     phone VARCHAR(20),
-    role VARCHAR(50) NOT NULL CHECK (role IN ('super_admin', 'tenant_admin', 'manager', 'waiter', 'kitchen', 'cashier', 'reception')),
+    role VARCHAR(50) NOT NULL CHECK (role IN ('staff_admin', 'tenant_admin', 'manager', 'waiter', 'kitchen', 'cashier', 'reception')),
     avatar_url TEXT,
     permissions JSONB DEFAULT '[]',
     is_active BOOLEAN DEFAULT true,
