@@ -120,11 +120,21 @@ Server-only code is gated with `#[cfg(not(target_arch = "wasm32"))]` in Cargo.to
 
 ## Test Users (with fixtures)
 
-| Role | Email | Password |
-|------|-------|----------|
-| Staff Admin | admin@menudigital.com | Test@123 |
-| Restaurant | joao@bomsabor.com | Test@123 |
-| Pub | patrick@pubirlandes.com | Test@123 |
+| Role | Email | Password | Tenant |
+|------|-------|----------|--------|
+| platform_admin | admin@menudigital.com | Test@123 | — |
+| platform_admin | suporte@menudigital.com | Test@123 | — |
+| tenant_admin | joao@bomsabor.com | Test@123 | Bom Sabor |
+| tenant_staff | sofia@bomsabor.com | Test@123 | Bom Sabor |
+| manager | maria@bomsabor.com | Test@123 | Bom Sabor |
+| employee (waiter) | pedro@bomsabor.com | Test@123 | Bom Sabor |
+| employee (kitchen) | cozinha@bomsabor.com | Test@123 | Bom Sabor |
+| employee (cashier) | caixa@bomsabor.com | Test@123 | Bom Sabor |
+| tenant_admin | patrick@pubirlandes.com | Test@123 | Pub Irlandes |
+| tenant_staff | staff@pubirlandes.com | Test@123 | Pub Irlandes |
+| employee (reception) | recepcao@pubirlandes.com | Test@123 | Pub Irlandes |
+| employee (cashier) | caixa@pubirlandes.com | Test@123 | Pub Irlandes |
+| tenant_admin | roberto@gastrobar.com | Test@123 | GastroBar |
 
 ## URLs (Development)
 

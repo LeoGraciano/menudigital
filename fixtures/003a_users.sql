@@ -11,7 +11,8 @@
 -- - USER_PUB_ADMIN: 22222222-0000-0000-0000-000000000001
 
 -- ============================================================================
--- Platform Admin / Staff Admin (sem tenant - nivel plataforma)
+-- Platform Admin (sem tenant - nivel plataforma)
+-- Time interno da MenuDigital: suporte, onboarding, operações.
 -- Gerencia tenants e unidades, sem bypass de regras de tenant.
 -- Para acessar dados de um tenant especifico, use o tenant_admin da company.
 -- ============================================================================
@@ -87,14 +88,14 @@ ON CONFLICT (id) DO UPDATE SET
     is_active = EXCLUDED.is_active,
     updated_at = NOW();
 
--- Staff Admin (nivel plataforma)
+-- Platform Admin secundario (suporte)
 INSERT INTO users (id, tenant_id, unit_id, name, email, password_hash, phone, role, is_active)
 VALUES (
     '00000000-0000-0000-0000-000000000002',
     NULL,
     NULL,
-    'Staff Admin',
-    'staff@menudigital.com',
+    'Platform Support',
+    'suporte@menudigital.com',
     '$argon2id$v=19$m=19456,t=2,p=1$XSmM+0bdacXFftegbh9jEg$6InDbHbohoQ9i7ukmG/LPxYATWDWKF5YUus4nAgBQ2U',
     '(11) 99999-0001',
     'platform_admin',
@@ -134,6 +135,29 @@ ON CONFLICT (id) DO UPDATE SET
     phone = EXCLUDED.phone,
     role = EXCLUDED.role,
     permissions = EXCLUDED.permissions,
+    is_active = EXCLUDED.is_active,
+    updated_at = NOW();
+
+-- Tenant Staff do Restaurante (suporte administrativo)
+INSERT INTO users (id, tenant_id, unit_id, name, email, password_hash, phone, role, is_active, created_by)
+VALUES (
+    '11111111-0000-0000-0000-000000000007',
+    '11111111-1111-1111-1111-111111111111',
+    NULL,
+    'Sofia Ramos',
+    'sofia@bomsabor.com',
+    '$argon2id$v=19$m=19456,t=2,p=1$XSmM+0bdacXFftegbh9jEg$6InDbHbohoQ9i7ukmG/LPxYATWDWKF5YUus4nAgBQ2U',
+    '(11) 99999-7777',
+    'tenant_staff',
+    true,
+    '11111111-0000-0000-0000-000000000001'
+)
+ON CONFLICT (id) DO UPDATE SET
+    name = EXCLUDED.name,
+    email = EXCLUDED.email,
+    password_hash = EXCLUDED.password_hash,
+    phone = EXCLUDED.phone,
+    role = EXCLUDED.role,
     is_active = EXCLUDED.is_active,
     updated_at = NOW();
 
@@ -287,6 +311,29 @@ ON CONFLICT (id) DO UPDATE SET
     phone = EXCLUDED.phone,
     role = EXCLUDED.role,
     permissions = EXCLUDED.permissions,
+    is_active = EXCLUDED.is_active,
+    updated_at = NOW();
+
+-- Tenant Staff do Pub (suporte administrativo)
+INSERT INTO users (id, tenant_id, unit_id, name, email, password_hash, phone, role, is_active, created_by)
+VALUES (
+    '22222222-0000-0000-0000-000000000005',
+    '22222222-2222-2222-2222-222222222222',
+    NULL,
+    'Siobhan Kelly',
+    'staff@pubirlandes.com',
+    '$argon2id$v=19$m=19456,t=2,p=1$XSmM+0bdacXFftegbh9jEg$6InDbHbohoQ9i7ukmG/LPxYATWDWKF5YUus4nAgBQ2U',
+    '(11) 98888-5555',
+    'tenant_staff',
+    true,
+    '22222222-0000-0000-0000-000000000001'
+)
+ON CONFLICT (id) DO UPDATE SET
+    name = EXCLUDED.name,
+    email = EXCLUDED.email,
+    password_hash = EXCLUDED.password_hash,
+    phone = EXCLUDED.phone,
+    role = EXCLUDED.role,
     is_active = EXCLUDED.is_active,
     updated_at = NOW();
 
