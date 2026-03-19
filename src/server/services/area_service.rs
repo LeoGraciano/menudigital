@@ -223,7 +223,7 @@ mod tests {
         fn test_name_length_validation() {
             let short_name = "Bar";
             assert!(short_name.len() <= 100);
-            
+
             let long_name = "a".repeat(101);
             assert!(long_name.len() > 100);
         }

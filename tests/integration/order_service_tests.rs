@@ -11,12 +11,14 @@
 #[cfg(feature = "server")]
 mod server_tests {
     use crate::common::server_helpers::create_test_pool;
-    use crate::server::functions::auth::login;
-    use crate::server::repositories::tab_repository::{CreateTabParams, TabRepository};
-    use crate::server::services::order_service::OrderService;
-    use crate::shared::models::order::{CreateOrderRequest, CreateOrderItemRequest, OrderStatus};
-    use crate::server::models::order::UpdateOrderStatusRequest;
-    use crate::shared::models::tab::TabType;
+    use menudigital::server::functions::auth::LoginResponse;
+    use menudigital::server::functions::auth::login;
+    use menudigital::server::models::order::UpdateOrderStatusRequest;
+    use menudigital::server::repositories::tab_repository::{CreateTabParams, TabRepository};
+    use menudigital::server::services::order_service::OrderService;
+    use menudigital::shared::models::order::{CreateOrderItemRequest, CreateOrderRequest, OrderStatus};
+    use menudigital::shared::models::tab::TabType;
+    use dioxus::prelude::*;
     use sqlx::PgPool;
     use uuid::Uuid;
 
@@ -28,17 +30,15 @@ mod server_tests {
             .expect("Should connect to database");
 
         // Login
-        let waiter_login = login(
-            "pedro@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Should login");
+        let waiter_login: LoginResponse =
+            login("pedro@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Should login");
 
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         // Criar tab
         let tab = TabRepository::create(
@@ -61,10 +61,8 @@ mod server_tests {
         .expect("Should create tab");
 
         // Buscar item do menu
-        let menu_items = crate::server::repositories::menu_item_repository::find_by_tenant(
-            &pool,
-            tenant_id,
-            None,
+        let menu_items = menudigital::server::repositories::menu_item_repository::find_by_tenant(
+            &pool, tenant_id, None,
         )
         .await
         .expect("Should find menu items");
@@ -103,17 +101,15 @@ mod server_tests {
             .await
             .expect("Should connect to database");
 
-        let waiter_login = login(
-            "pedro@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Should login");
+        let waiter_login: LoginResponse =
+            login("pedro@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Should login");
 
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         let tab = TabRepository::create(
             &pool,
@@ -159,17 +155,15 @@ mod server_tests {
             .await
             .expect("Should connect to database");
 
-        let waiter_login = login(
-            "pedro@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Should login");
+        let waiter_login: LoginResponse =
+            login("pedro@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Should login");
 
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         // Criar tab e pedido
         let tab = TabRepository::create(
@@ -191,10 +185,8 @@ mod server_tests {
         .await
         .expect("Should create tab");
 
-        let menu_items = crate::server::repositories::menu_item_repository::find_by_tenant(
-            &pool,
-            tenant_id,
-            None,
+        let menu_items = menudigital::server::repositories::menu_item_repository::find_by_tenant(
+            &pool, tenant_id, None,
         )
         .await
         .expect("Should find menu items");
@@ -243,17 +235,15 @@ mod server_tests {
             .await
             .expect("Should connect to database");
 
-        let waiter_login = login(
-            "pedro@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Should login");
+        let waiter_login: LoginResponse =
+            login("pedro@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Should login");
 
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         // Criar tab e pedido
         let tab = TabRepository::create(
@@ -275,10 +265,8 @@ mod server_tests {
         .await
         .expect("Should create tab");
 
-        let menu_items = crate::server::repositories::menu_item_repository::find_by_tenant(
-            &pool,
-            tenant_id,
-            None,
+        let menu_items = menudigital::server::repositories::menu_item_repository::find_by_tenant(
+            &pool, tenant_id, None,
         )
         .await
         .expect("Should find menu items");

@@ -12,7 +12,7 @@
 mod server_tests {
     use sqlx::PgPool;
     use sqlx::postgres::PgPoolOptions;
-    
+
     /// Get database URL for tests
     fn get_database_url() -> String {
         std::env::var("TEST_DATABASE_URL")
@@ -249,6 +249,9 @@ mod server_tests {
         .expect("Should query foreign keys");
 
         // Should have foreign key constraints
-        assert!(!constraints.is_empty(), "Should have foreign key constraints");
+        assert!(
+            !constraints.is_empty(),
+            "Should have foreign key constraints"
+        );
     }
 }

@@ -17,13 +17,17 @@
 #[cfg(feature = "server")]
 mod server_tests {
     use crate::common::server_helpers::create_test_pool;
-    use crate::server::functions::auth::login;
-    use crate::server::repositories::tab_repository::{CreateTabParams, TabRepository};
-    use crate::server::services::tab_service::TabService;
-    use crate::server::services::order_service::OrderService;
-    use crate::server::models::tab::{TransferItemsRequest, TransferItemEntry, SplitItemRequest, SplitItemEntry};
-    use crate::shared::models::tab::TabType;
-    use crate::shared::models::order::{CreateOrderRequest, CreateOrderItemRequest};
+    use menudigital::server::functions::auth::LoginResponse;
+    use menudigital::server::functions::auth::login;
+    use menudigital::server::models::tab::{
+        SplitItemEntry, SplitItemRequest, TransferItemEntry, TransferItemsRequest,
+    };
+    use menudigital::server::repositories::tab_repository::{CreateTabParams, TabRepository};
+    use menudigital::server::services::order_service::OrderService;
+    use menudigital::server::services::tab_service::TabService;
+    use menudigital::shared::models::order::{CreateOrderItemRequest, CreateOrderRequest};
+    use menudigital::shared::models::tab::TabType;
+    use dioxus::prelude::*;
     use sqlx::PgPool;
     use uuid::Uuid;
 
@@ -37,17 +41,15 @@ mod server_tests {
             .expect("Should connect to database");
 
         // Login
-        let waiter_login = login(
-            "pedro@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Should login");
+        let waiter_login: LoginResponse =
+            login("pedro@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Should login");
 
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         // Criar sessão (simulada - usar mesma session_id para ambas tabs)
         let session_id = Some(Uuid::new_v4());
@@ -93,10 +95,8 @@ mod server_tests {
         .expect("Should create tab 2");
 
         // Criar pedido na Tab 1
-        let menu_items = crate::server::repositories::menu_item_repository::find_by_tenant(
-            &pool,
-            tenant_id,
-            None,
+        let menu_items = menudigital::server::repositories::menu_item_repository::find_by_tenant(
+            &pool, tenant_id, None,
         )
         .await
         .expect("Should find menu items");
@@ -142,12 +142,21 @@ mod server_tests {
         .await;
 
         // Should succeed - same session
-        assert!(transfer_result.is_ok(), "Transfer should succeed for same session");
+        assert!(
+            transfer_result.is_ok(),
+            "Transfer should succeed for same session"
+        );
 
         let (updated_tab1, updated_tab2, transfers) = transfer_result.unwrap();
         assert_eq!(transfers.len(), 1);
-        assert!(updated_tab1.subtotal < tab1.subtotal, "Source tab should have reduced total");
-        assert!(updated_tab2.subtotal > tab2.subtotal, "Target tab should have increased total");
+        assert!(
+            updated_tab1.subtotal < tab1.subtotal,
+            "Source tab should have reduced total"
+        );
+        assert!(
+            updated_tab2.subtotal > tab2.subtotal,
+            "Target tab should have increased total"
+        );
     }
 
     /// Teste: Transfer items entre sessões diferentes deve falhar
@@ -159,17 +168,15 @@ mod server_tests {
             .await
             .expect("Should connect to database");
 
-        let waiter_login = login(
-            "pedro@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Should login");
+        let waiter_login: LoginResponse =
+            login("pedro@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Should login");
 
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         // Tab 1: Sessão 1
         let tab1 = TabRepository::create(
@@ -212,10 +219,8 @@ mod server_tests {
         .expect("Should create tab 2");
 
         // Criar pedido na Tab 1
-        let menu_items = crate::server::repositories::menu_item_repository::find_by_tenant(
-            &pool,
-            tenant_id,
-            None,
+        let menu_items = menudigital::server::repositories::menu_item_repository::find_by_tenant(
+            &pool, tenant_id, None,
         )
         .await
         .expect("Should find menu items");
@@ -275,7 +280,9 @@ mod server_tests {
             );
         } else {
             // Validação não existe ainda - marcar como TODO
-            eprintln!("⚠️  WARNING: Transfer between different sessions should fail but didn't. Need to add validation.");
+            eprintln!(
+                "⚠️  WARNING: Transfer between different sessions should fail but didn't. Need to add validation."
+            );
         }
     }
 
@@ -288,17 +295,17 @@ mod server_tests {
             .await
             .expect("Should connect to database");
 
-        let waiter_login = login(
+        let waiter_login: LoginResponse = login(
             "patrick@pubirlandes.com".to_string(),
             "Test@123".to_string(),
         )
         .await
         .expect("Should login");
 
-        let tenant_id = Uuid::parse_str("22222222-2222-2222-2222-222222222222")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("bbbb2222-2222-2222-2222-222222222222")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("22222222-2222-2222-2222-222222222222").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("bbbb2222-2222-2222-2222-222222222222").expect("Valid unit ID");
 
         // Tab 1: Standalone
         let tab1 = TabRepository::create(
@@ -341,10 +348,8 @@ mod server_tests {
         .expect("Should create tab 2");
 
         // Criar pedido na Tab 1
-        let menu_items = crate::server::repositories::menu_item_repository::find_by_tenant(
-            &pool,
-            tenant_id,
-            None,
+        let menu_items = menudigital::server::repositories::menu_item_repository::find_by_tenant(
+            &pool, tenant_id, None,
         )
         .await
         .expect("Should find menu items");
@@ -390,7 +395,10 @@ mod server_tests {
         .await;
 
         // Should succeed - both standalone (no session restriction)
-        assert!(transfer_result.is_ok(), "Transfer should succeed between standalone tabs");
+        assert!(
+            transfer_result.is_ok(),
+            "Transfer should succeed between standalone tabs"
+        );
     }
 
     /// Teste: Transfer de session tab para standalone tab deve falhar
@@ -402,17 +410,15 @@ mod server_tests {
             .await
             .expect("Should connect to database");
 
-        let waiter_login = login(
-            "pedro@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Should login");
+        let waiter_login: LoginResponse =
+            login("pedro@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Should login");
 
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         // Tab 1: Session tab
         let tab1 = TabRepository::create(
@@ -455,10 +461,8 @@ mod server_tests {
         .expect("Should create standalone tab");
 
         // Criar pedido na session tab
-        let menu_items = crate::server::repositories::menu_item_repository::find_by_tenant(
-            &pool,
-            tenant_id,
-            None,
+        let menu_items = menudigital::server::repositories::menu_item_repository::find_by_tenant(
+            &pool, tenant_id, None,
         )
         .await
         .expect("Should find menu items");
@@ -514,7 +518,9 @@ mod server_tests {
                 "Expected error about mixing session and standalone tabs"
             );
         } else {
-            eprintln!("⚠️  WARNING: Transfer between session and standalone tabs should fail. Need to add validation.");
+            eprintln!(
+                "⚠️  WARNING: Transfer between session and standalone tabs should fail. Need to add validation."
+            );
         }
     }
 
@@ -527,17 +533,15 @@ mod server_tests {
             .await
             .expect("Should connect to database");
 
-        let waiter_login = login(
-            "pedro@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Should login");
+        let waiter_login: LoginResponse =
+            login("pedro@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Should login");
 
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         let session_id = Some(Uuid::new_v4());
 
@@ -582,10 +586,8 @@ mod server_tests {
         .expect("Should create tab 2");
 
         // Pedir 4 itens na Tab 1
-        let menu_items = crate::server::repositories::menu_item_repository::find_by_tenant(
-            &pool,
-            tenant_id,
-            None,
+        let menu_items = menudigital::server::repositories::menu_item_repository::find_by_tenant(
+            &pool, tenant_id, None,
         )
         .await
         .expect("Should find menu items");
@@ -649,17 +651,15 @@ mod server_tests {
             .await
             .expect("Should connect to database");
 
-        let waiter_login = login(
-            "pedro@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Should login");
+        let waiter_login: LoginResponse =
+            login("pedro@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Should login");
 
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         let session_id = Some(Uuid::new_v4());
 
@@ -702,10 +702,8 @@ mod server_tests {
         .expect("Should create tab 2");
 
         // Pedir apenas 2 itens
-        let menu_items = crate::server::repositories::menu_item_repository::find_by_tenant(
-            &pool,
-            tenant_id,
-            None,
+        let menu_items = menudigital::server::repositories::menu_item_repository::find_by_tenant(
+            &pool, tenant_id, None,
         )
         .await
         .expect("Should find menu items");
@@ -756,7 +754,10 @@ mod server_tests {
         .await;
 
         // Should FAIL
-        assert!(split_result.is_err(), "Split should fail when quantity exceeds available");
+        assert!(
+            split_result.is_err(),
+            "Split should fail when quantity exceeds available"
+        );
     }
 
     /// Teste: Split entre sessões diferentes deve falhar
@@ -768,17 +769,15 @@ mod server_tests {
             .await
             .expect("Should connect to database");
 
-        let waiter_login = login(
-            "pedro@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Should login");
+        let waiter_login: LoginResponse =
+            login("pedro@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Should login");
 
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         // Tab 1: Sessão 1
         let tab1 = TabRepository::create(
@@ -821,10 +820,8 @@ mod server_tests {
         .expect("Should create tab 2");
 
         // Criar pedido na Tab 1
-        let menu_items = crate::server::repositories::menu_item_repository::find_by_tenant(
-            &pool,
-            tenant_id,
-            None,
+        let menu_items = menudigital::server::repositories::menu_item_repository::find_by_tenant(
+            &pool, tenant_id, None,
         )
         .await
         .expect("Should find menu items");
@@ -885,7 +882,9 @@ mod server_tests {
                 "Expected error about different sessions"
             );
         } else {
-            eprintln!("⚠️  WARNING: Split between different sessions should fail. Need to add validation.");
+            eprintln!(
+                "⚠️  WARNING: Split between different sessions should fail. Need to add validation."
+            );
         }
     }
 
@@ -896,17 +895,15 @@ mod server_tests {
             .await
             .expect("Should connect to database");
 
-        let waiter_login = login(
-            "pedro@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Should login");
+        let waiter_login: LoginResponse =
+            login("pedro@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Should login");
 
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         // Criar tab
         let tab = TabRepository::create(
@@ -929,10 +926,8 @@ mod server_tests {
         .expect("Should create tab");
 
         // Criar pedido na tab
-        let menu_items = crate::server::repositories::menu_item_repository::find_by_tenant(
-            &pool,
-            tenant_id,
-            None,
+        let menu_items = menudigital::server::repositories::menu_item_repository::find_by_tenant(
+            &pool, tenant_id, None,
         )
         .await
         .expect("Should find menu items");
@@ -964,8 +959,8 @@ mod server_tests {
             &pool,
             tab.id,
             tenant_id,
-            crate::server::models::tab::UpdateTabStatusRequest {
-                status: crate::shared::models::tab::TabStatus::Cancelled.to_string(),
+            menudigital::server::models::tab::UpdateTabStatusRequest {
+                status: menudigital::shared::models::tab::TabStatus::Cancelled.to_string(),
             },
         )
         .await;
@@ -983,7 +978,9 @@ mod server_tests {
             );
         } else {
             // Validação não existe - marcar como TODO
-            eprintln!("⚠️  WARNING: Tab with orders should not be cancellable. Need to add validation.");
+            eprintln!(
+                "⚠️  WARNING: Tab with orders should not be cancellable. Need to add validation."
+            );
         }
     }
 
@@ -994,10 +991,10 @@ mod server_tests {
             .await
             .expect("Should connect to database");
 
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         // Criar tab sem pedidos
         let tab = TabRepository::create(
@@ -1024,8 +1021,8 @@ mod server_tests {
             &pool,
             tab.id,
             tenant_id,
-            crate::server::models::tab::UpdateTabStatusRequest {
-                status: crate::shared::models::tab::TabStatus::Cancelled.to_string(),
+            menudigital::server::models::tab::UpdateTabStatusRequest {
+                status: menudigital::shared::models::tab::TabStatus::Cancelled.to_string(),
             },
         )
         .await;
@@ -1044,17 +1041,15 @@ mod server_tests {
             .await
             .expect("Should connect to database");
 
-        let waiter_login = login(
-            "pedro@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Should login");
+        let waiter_login: LoginResponse =
+            login("pedro@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Should login");
 
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         // Criar tab
         let tab = TabRepository::create(
@@ -1081,10 +1076,8 @@ mod server_tests {
         assert_eq!(tab.total, rust_decimal::Decimal::ZERO);
 
         // Adicionar pedido com 2 itens
-        let menu_items = crate::server::repositories::menu_item_repository::find_by_tenant(
-            &pool,
-            tenant_id,
-            None,
+        let menu_items = menudigital::server::repositories::menu_item_repository::find_by_tenant(
+            &pool, tenant_id, None,
         )
         .await
         .expect("Should find menu items");

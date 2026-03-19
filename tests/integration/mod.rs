@@ -9,11 +9,7 @@
 #[cfg(feature = "server")]
 pub mod auth_tests;
 #[cfg(feature = "server")]
-pub mod restaurant_flow_tests;
-#[cfg(feature = "server")]
 pub mod bar_pub_flow_tests;
-#[cfg(feature = "server")]
-pub mod kds_flow_tests;
 #[cfg(feature = "server")]
 pub mod database_tests;
 #[cfg(feature = "server")]
@@ -21,8 +17,12 @@ pub mod endpoints_tests;
 #[cfg(feature = "server")]
 pub mod health_tests;
 #[cfg(feature = "server")]
-pub mod repository_tests;
+pub mod kds_flow_tests;
 #[cfg(feature = "server")]
 pub mod order_service_tests;
+#[cfg(feature = "server")]
+pub mod repository_tests;
+#[cfg(feature = "server")]
+pub mod restaurant_flow_tests;
 #[cfg(feature = "server")]
 pub mod tab_order_integration_tests;

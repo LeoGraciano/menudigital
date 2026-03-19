@@ -594,8 +594,8 @@ mod multi_tenant_tests {
 
 mod area_repository_tests {
     use super::*;
-    use crate::server::repositories::area_repository;
-    use crate::server::models::area::AreaFilters;
+    use menudigital::server::models::area::AreaFilters;
+    use menudigital::server::repositories::area_repository;
 
     #[tokio::test]
     async fn test_area_create_and_find() {
@@ -717,8 +717,8 @@ mod area_repository_tests {
 
 mod qr_code_repository_tests {
     use super::*;
-    use crate::server::repositories::qr_code_repository;
-    use crate::server::models::qr_code::QrCodeFilters;
+    use menudigital::server::models::qr_code::QrCodeFilters;
+    use menudigital::server::repositories::qr_code_repository;
 
     #[tokio::test]
     async fn test_qr_code_create_and_find() {

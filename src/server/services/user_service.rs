@@ -393,7 +393,13 @@ mod tests {
 
         #[test]
         fn test_validate_role_valid_roles() {
-            let valid_roles = ["staff_admin", "tenant_admin", "tenant_staff", "manager", "employee"];
+            let valid_roles = [
+                "staff_admin",
+                "tenant_admin",
+                "tenant_staff",
+                "manager",
+                "employee",
+            ];
             for role in valid_roles {
                 let result = validate_role(role);
                 assert!(result.is_ok(), "Role {} should be valid", role);

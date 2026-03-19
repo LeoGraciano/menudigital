@@ -161,16 +161,34 @@ mod tests {
 
         #[test]
         fn test_from_str_static() {
-            assert_eq!(TableStatus::from_str("available"), Some(TableStatus::Available));
-            assert_eq!(TableStatus::from_str("occupied"), Some(TableStatus::Occupied));
-            assert_eq!(TableStatus::from_str("reserved"), Some(TableStatus::Reserved));
-            assert_eq!(TableStatus::from_str("inactive"), Some(TableStatus::Inactive));
+            assert_eq!(
+                TableStatus::from_str("available"),
+                Some(TableStatus::Available)
+            );
+            assert_eq!(
+                TableStatus::from_str("occupied"),
+                Some(TableStatus::Occupied)
+            );
+            assert_eq!(
+                TableStatus::from_str("reserved"),
+                Some(TableStatus::Reserved)
+            );
+            assert_eq!(
+                TableStatus::from_str("inactive"),
+                Some(TableStatus::Inactive)
+            );
         }
 
         #[test]
         fn test_from_str_trait() {
-            assert_eq!("available".parse::<TableStatus>().unwrap(), TableStatus::Available);
-            assert_eq!("occupied".parse::<TableStatus>().unwrap(), TableStatus::Occupied);
+            assert_eq!(
+                "available".parse::<TableStatus>().unwrap(),
+                TableStatus::Available
+            );
+            assert_eq!(
+                "occupied".parse::<TableStatus>().unwrap(),
+                TableStatus::Occupied
+            );
             assert!("invalid".parse::<TableStatus>().is_err());
         }
 

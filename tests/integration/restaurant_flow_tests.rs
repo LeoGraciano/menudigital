@@ -13,11 +13,13 @@
 #[cfg(feature = "server")]
 mod server_tests {
     use crate::common::server_helpers::create_test_pool;
-use crate::server::functions::auth::login;
-    use crate::server::repositories::table_repository;
-    use crate::server::repositories::table_session_repository;
-    use crate::server::repositories::tab_repository;
-    use crate::server::repositories::order_repository;
+    use menudigital::server::functions::auth::LoginResponse;
+    use menudigital::server::functions::auth::login;
+    use menudigital::server::repositories::order_repository;
+    use menudigital::server::repositories::tab_repository;
+    use menudigital::server::repositories::table_repository;
+    use menudigital::server::repositories::table_session_repository;
+    use dioxus::prelude::*;
     use sqlx::PgPool;
     use uuid::Uuid;
 
@@ -29,27 +31,25 @@ use crate::server::functions::auth::login;
             .expect("Should connect to database");
 
         // 1. Login como garçom
-        let login_result = login(
-            "pedro@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Garçom should login");
+        let login_result: LoginResponse =
+            login("pedro@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Garçom should login");
 
         let access_token = login_result.access_token;
         let user_id = login_result.user.id;
 
         // 2. Buscar uma mesa disponível (usando fixtures)
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         let tables = table_repository::find_by_unit(
             &pool,
             tenant_id,
             unit_id,
-            &crate::server::models::table::TableFilters::default(),
+            &menudigital::server::models::table::TableFilters::default(),
         )
         .await
         .expect("Should find tables");
@@ -60,10 +60,10 @@ use crate::server::functions::auth::login;
             .expect("Should have at least one available table");
 
         // 3. Abrir sessão na mesa
-        let table_response = crate::server::functions::tables::open_table_session(
+        let table_response = menudigital::server::functions::tables::open_table_session(
             access_token.clone(),
             available_table.id.to_string(),
-            crate::shared::models::table::OpenSessionRequest {
+            menudigital::shared::models::table::OpenSessionRequest {
                 customer_name: Some("Família Silva".to_string()),
                 customer_count: 4,
             },
@@ -78,7 +78,7 @@ use crate::server::functions::auth::login;
             .expect("Session should exist");
 
         // 5. Verificar que Tab foi criada automaticamente
-        let tabs = tab_repository::find_by_session(&pool, session.id)
+        let tabs = menudigital::server::repositories::tab_repository::TabRepository::find_open_by_session(&pool, session.id)
             .await
             .expect("Should find tabs for session");
 
@@ -87,7 +87,7 @@ use crate::server::functions::auth::login;
         assert_eq!(tab.status, "open", "Tab should be open");
 
         // 6. Buscar um item do menu para pedir
-        use crate::server::repositories::menu_item_repository;
+        use menudigital::server::repositories::menu_item_repository;
         let menu_items = menu_item_repository::find_by_tenant(&pool, tenant_id, None)
             .await
             .expect("Should find menu items");
@@ -97,12 +97,12 @@ use crate::server::functions::auth::login;
             .expect("Should have at least one menu item");
 
         // 7. Criar pedido
-        let order = crate::server::functions::orders::create_order(
+        let order = menudigital::server::functions::orders::create_order(
             access_token.clone(),
             tab.id.to_string(),
-            crate::shared::models::order::CreateOrderRequest {
+            menudigital::shared::models::order::CreateOrderRequest {
                 tab_id: tab.id.to_string(),
-                items: vec![crate::shared::models::order::CreateOrderItemRequest {
+                items: vec![menudigital::shared::models::order::CreateOrderItemRequest {
                     menu_item_id: menu_item.id.to_string(),
                     quantity: 2,
                     notes: Some("Bem passado".to_string()),
@@ -113,26 +113,22 @@ use crate::server::functions::auth::login;
         .await
         .expect("Should create order");
 
-        assert_eq!(order.status, crate::shared::models::order::OrderStatus::Pending);
+        assert_eq!(
+            order.status,
+            menudigital::shared::models::order::OrderStatus::Pending
+        );
 
         // 8. Confirmar pedido (simula confirmação automática)
-        use crate::server::repositories::order_repository::OrderRepository;
+        use menudigital::server::repositories::order_repository::OrderRepository;
         let order_uuid = Uuid::parse_str(&order.id).expect("Valid order ID");
-        let _confirmed_order = OrderRepository::update_status(
-            &pool,
-            order_uuid,
-            "confirmed",
-        )
-        .await
-        .expect("Should confirm order");
+        let _confirmed_order = OrderRepository::update_status(&pool, order_uuid, "confirmed")
+            .await
+            .expect("Should confirm order");
 
         // 9. Iniciar preparo no KDS
-        crate::server::functions::kds::kds_start_prep(
-            access_token.clone(),
-            order.id.to_string(),
-        )
-        .await
-        .expect("Should start preparation");
+        menudigital::server::functions::kds::kds_start_prep(access_token.clone(), order.id.to_string())
+            .await
+            .expect("Should start preparation");
 
         // Verificar status atualizado
         let preparing_order = OrderRepository::find_by_id(&pool, order_uuid)
@@ -142,12 +138,9 @@ use crate::server::functions::auth::login;
         assert_eq!(preparing_order.status, "preparing");
 
         // 10. Marcar como pronto
-        crate::server::functions::kds::kds_mark_ready(
-            access_token.clone(),
-            order.id.to_string(),
-        )
-        .await
-        .expect("Should mark order ready");
+        menudigital::server::functions::kds::kds_mark_ready(access_token.clone(), order.id.to_string())
+            .await
+            .expect("Should mark order ready");
 
         let ready_order = OrderRepository::find_by_id(&pool, order_uuid)
             .await
@@ -156,7 +149,7 @@ use crate::server::functions::auth::login;
         assert_eq!(ready_order.status, "ready");
 
         // 11. Marcar como entregue
-        crate::server::functions::kds::kds_mark_delivered(
+        menudigital::server::functions::kds::kds_mark_delivered(
             access_token.clone(),
             order.id.to_string(),
         )
@@ -170,7 +163,7 @@ use crate::server::functions::auth::login;
         assert_eq!(delivered_order.status, "delivered");
 
         // 12. Verificar que Tab aparece no caixa
-        let cashier_tabs = crate::server::functions::cashier::get_cashier_tabs(
+        let cashier_tabs = menudigital::server::functions::cashier::get_cashier_tabs(
             access_token.clone(),
             unit_id.to_string(),
         )
@@ -186,11 +179,11 @@ use crate::server::functions::auth::login;
         assert_eq!(tab_in_cashier.status, "open");
 
         // 13. Processar pagamento
-        let payment_result = crate::server::functions::cashier::process_payment(
+        let payment_result = menudigital::server::functions::cashier::process_payment(
             access_token.clone(),
             tab.id.to_string(),
-            crate::shared::models::cashier::CreatePaymentInput {
-                method: crate::shared::models::cashier::PaymentMethod::Cash,
+            menudigital::shared::models::cashier::CreatePaymentInput {
+                method: menudigital::shared::models::cashier::PaymentMethod::Cash,
                 amount: tab_in_cashier.total,
                 installments: None,
                 notes: None,
@@ -202,7 +195,7 @@ use crate::server::functions::auth::login;
         assert!(payment_result.success, "Payment should succeed");
 
         // 14. Verificar que Tab foi fechada
-        let closed_tab = tab_repository::find_by_id(&pool, tab.id)
+        let closed_tab = menudigital::server::repositories::tab_repository::TabRepository::find_by_id(&pool, tab.id)
             .await
             .expect("Should find tab")
             .expect("Tab should exist");
@@ -236,25 +229,23 @@ use crate::server::functions::auth::login;
             .expect("Should connect to database");
 
         // 1. Login
-        let login_result = login(
-            "pedro@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Should login");
+        let login_result: LoginResponse =
+            login("pedro@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Should login");
 
         let access_token = login_result.access_token;
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         // 2. Buscar mesa
         let tables = table_repository::find_by_unit(
             &pool,
             tenant_id,
             unit_id,
-            &crate::server::models::table::TableFilters::default(),
+            &menudigital::server::models::table::TableFilters::default(),
         )
         .await
         .expect("Should find tables");
@@ -265,10 +256,10 @@ use crate::server::functions::auth::login;
             .expect("Should have available table");
 
         // 3. Abrir sessão
-        let _table_response = crate::server::functions::tables::open_table_session(
+        let _table_response = menudigital::server::functions::tables::open_table_session(
             access_token.clone(),
             table.id.to_string(),
-            crate::shared::models::table::OpenSessionRequest {
+            menudigital::shared::models::table::OpenSessionRequest {
                 customer_name: Some("Grupo de Amigos".to_string()),
                 customer_count: 3,
             },
@@ -283,8 +274,8 @@ use crate::server::functions::auth::login;
             .expect("Session should exist");
 
         // 5. Criar múltiplas tabs (simula garçom criando tabs separadas)
-        use crate::server::repositories::tab_repository::{CreateTabParams, TabRepository};
-        use crate::shared::models::tab::TabType;
+        use menudigital::server::repositories::tab_repository::{CreateTabParams, TabRepository};
+        use menudigital::shared::models::tab::TabType;
 
         let tab1 = TabRepository::create(
             &pool,
@@ -325,10 +316,8 @@ use crate::server::functions::auth::login;
         .expect("Should create tab 2");
 
         // 6. Criar pedidos em cada tab
-        let menu_items = crate::server::repositories::menu_item_repository::find_by_tenant(
-            &pool,
-            tenant_id,
-            None,
+        let menu_items = menudigital::server::repositories::menu_item_repository::find_by_tenant(
+            &pool, tenant_id, None,
         )
         .await
         .expect("Should find menu items");
@@ -336,12 +325,12 @@ use crate::server::functions::auth::login;
         let item1 = menu_items.get(0).expect("Should have item");
         let item2 = menu_items.get(1).expect("Should have item");
 
-        let order1 = crate::server::functions::orders::create_order(
+        let order1 = menudigital::server::functions::orders::create_order(
             access_token.clone(),
             tab1.id.to_string(),
-            crate::shared::models::order::CreateOrderRequest {
+            menudigital::shared::models::order::CreateOrderRequest {
                 tab_id: tab1.id.to_string(),
-                items: vec![crate::shared::models::order::CreateOrderItemRequest {
+                items: vec![menudigital::shared::models::order::CreateOrderItemRequest {
                     menu_item_id: item1.id.to_string(),
                     quantity: 1,
                     notes: None,
@@ -352,12 +341,12 @@ use crate::server::functions::auth::login;
         .await
         .expect("Should create order 1");
 
-        let order2 = crate::server::functions::orders::create_order(
+        let order2 = menudigital::server::functions::orders::create_order(
             access_token.clone(),
             tab2.id.to_string(),
-            crate::shared::models::order::CreateOrderRequest {
+            menudigital::shared::models::order::CreateOrderRequest {
                 tab_id: tab2.id.to_string(),
-                items: vec![crate::shared::models::order::CreateOrderItemRequest {
+                items: vec![menudigital::shared::models::order::CreateOrderItemRequest {
                     menu_item_id: item2.id.to_string(),
                     quantity: 1,
                     notes: None,
@@ -369,18 +358,18 @@ use crate::server::functions::auth::login;
         .expect("Should create order 2");
 
         // 7. Verificar que cada tab tem seu pedido
-        let tabs = tab_repository::find_by_session(&pool, session.id)
+        let tabs = menudigital::server::repositories::tab_repository::TabRepository::find_open_by_session(&pool, session.id)
             .await
             .expect("Should find tabs");
 
         assert_eq!(tabs.len(), 2, "Should have 2 tabs");
 
         // 8. Fechar primeira tab
-        let payment1 = crate::server::functions::cashier::process_payment(
+        let payment1 = menudigital::server::functions::cashier::process_payment(
             access_token.clone(),
             tab1.id.to_string(),
-            crate::shared::models::cashier::CreatePaymentInput {
-                method: crate::shared::models::cashier::PaymentMethod::Cash,
+            menudigital::shared::models::cashier::CreatePaymentInput {
+                method: menudigital::shared::models::cashier::PaymentMethod::Cash,
                 amount: tabs[0].subtotal,
                 installments: None,
                 notes: None,
@@ -397,14 +386,17 @@ use crate::server::functions::auth::login;
             .expect("Should find session")
             .expect("Session should exist");
 
-        assert_eq!(open_session.status, "active", "Session should still be active");
+        assert_eq!(
+            open_session.status, "active",
+            "Session should still be active"
+        );
 
         // 10. Fechar segunda tab
-        let payment2 = crate::server::functions::cashier::process_payment(
+        let payment2 = menudigital::server::functions::cashier::process_payment(
             access_token.clone(),
             tab2.id.to_string(),
-            crate::shared::models::cashier::CreatePaymentInput {
-                method: crate::shared::models::cashier::PaymentMethod::Cash,
+            menudigital::shared::models::cashier::CreatePaymentInput {
+                method: menudigital::shared::models::cashier::PaymentMethod::Cash,
                 amount: tabs[1].subtotal,
                 installments: None,
                 notes: None,

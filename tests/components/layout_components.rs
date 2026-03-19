@@ -19,7 +19,7 @@ fn test_header_structure() {
     };
 
     let rendered = render_element(header);
-    
+
     assert!(rendered.contains("header"), "Should render header");
     assert!(rendered.contains("Menu Digital"), "Should render title");
 }

@@ -16,10 +16,13 @@ fn test_button_renders() {
     };
 
     let rendered = render_element(button);
-    
+
     assert!(rendered.contains("button"), "Should render button element");
     assert!(rendered.contains("Click me"), "Should render button text");
-    assert!(rendered.contains("btn-primary"), "Should have primary class");
+    assert!(
+        rendered.contains("btn-primary"),
+        "Should have primary class"
+    );
 }
 
 /// Test that Input component renders correctly
@@ -34,7 +37,7 @@ fn test_input_renders() {
     };
 
     let rendered = render_element(input);
-    
+
     assert!(rendered.contains("input"), "Should render input element");
     assert!(rendered.contains("text"), "Should have text type");
     assert!(rendered.contains("Enter text"), "Should have placeholder");
@@ -51,10 +54,13 @@ fn test_toast_structure() {
     };
 
     let rendered = render_element(toast);
-    
+
     assert!(rendered.contains("div"), "Should render div");
     assert!(rendered.contains("toast"), "Should have toast class");
-    assert!(rendered.contains("Success message"), "Should render message");
+    assert!(
+        rendered.contains("Success message"),
+        "Should render message"
+    );
 }
 
 /// Test Badge component renders
@@ -68,7 +74,7 @@ fn test_badge_renders() {
     };
 
     let rendered = render_element(badge);
-    
+
     assert!(rendered.contains("span"), "Should render span");
     assert!(rendered.contains("badge"), "Should have badge class");
     assert!(rendered.contains("Status"), "Should render badge text");
@@ -85,10 +91,13 @@ fn test_card_renders() {
     };
 
     let rendered = render_element(card);
-    
+
     assert!(rendered.contains("div"), "Should render div");
     assert!(rendered.contains("card"), "Should have card class");
-    assert!(rendered.contains("Card content"), "Should render card content");
+    assert!(
+        rendered.contains("Card content"),
+        "Should render card content"
+    );
 }
 
 /// Test Card with hover effect
@@ -102,7 +111,7 @@ fn test_card_hover() {
     };
 
     let rendered = render_element(card);
-    
+
     assert!(rendered.contains("card-hover"), "Should have hover class");
     assert!(rendered.contains("Hoverable card"), "Should render content");
 }
@@ -126,9 +135,15 @@ fn test_button_variants() {
 
     let rendered_primary = render_element(primary);
     let rendered_secondary = render_element(secondary);
-    
-    assert!(rendered_primary.contains("btn-primary"), "Should have primary class");
-    assert!(rendered_secondary.contains("btn-secondary"), "Should have secondary class");
+
+    assert!(
+        rendered_primary.contains("btn-primary"),
+        "Should have primary class"
+    );
+    assert!(
+        rendered_secondary.contains("btn-secondary"),
+        "Should have secondary class"
+    );
 }
 
 /// Test form structure
@@ -152,7 +167,7 @@ fn test_form_structure() {
     };
 
     let rendered = render_element(form);
-    
+
     assert!(rendered.contains("form"), "Should render form");
     assert!(rendered.contains("email"), "Should have email input");
     assert!(rendered.contains("password"), "Should have password input");
@@ -170,7 +185,7 @@ fn test_link_renders() {
     };
 
     let rendered = render_element(link);
-    
+
     assert!(rendered.contains("a"), "Should render anchor");
     assert!(rendered.contains("/dashboard"), "Should have href");
     assert!(rendered.contains("Dashboard"), "Should render link text");
@@ -188,7 +203,7 @@ fn test_list_renders() {
     };
 
     let rendered = render_element(list);
-    
+
     assert!(rendered.contains("ul"), "Should render ul");
     assert!(rendered.contains("li"), "Should render li");
     assert!(rendered.contains("Item 1"), "Should render list items");
@@ -205,9 +220,12 @@ fn test_div_with_classes() {
     };
 
     let rendered = render_element(div);
-    
+
     assert!(rendered.contains("div"), "Should render div");
-    assert!(rendered.contains("container"), "Should have container class");
+    assert!(
+        rendered.contains("container"),
+        "Should have container class"
+    );
     assert!(rendered.contains("mx-auto"), "Should have mx-auto class");
 }
 
@@ -230,9 +248,15 @@ fn test_badge_variants() {
 
     let rendered_success = render_element(success);
     let rendered_danger = render_element(danger);
-    
-    assert!(rendered_success.contains("badge-success"), "Should have success class");
-    assert!(rendered_danger.contains("badge-danger"), "Should have danger class");
+
+    assert!(
+        rendered_success.contains("badge-success"),
+        "Should have success class"
+    );
+    assert!(
+        rendered_danger.contains("badge-danger"),
+        "Should have danger class"
+    );
 }
 
 /// Test StatusBadge component structure
@@ -246,7 +270,7 @@ fn test_status_badge_structure() {
     };
 
     let rendered = render_element(status_badge);
-    
+
     assert!(rendered.contains("span"), "Should render span");
     assert!(rendered.contains("badge"), "Should have badge class");
 }
@@ -270,7 +294,7 @@ fn test_card_structure() {
     };
 
     let rendered = render_element(card);
-    
+
     assert!(rendered.contains("card"), "Should have card class");
     assert!(rendered.contains("Header"), "Should render header");
     assert!(rendered.contains("Content"), "Should render content");
@@ -289,9 +313,12 @@ fn test_disabled_button() {
     };
 
     let rendered = render_element(button);
-    
+
     assert!(rendered.contains("button"), "Should render button");
-    assert!(rendered.contains("disabled"), "Should have disabled attribute");
+    assert!(
+        rendered.contains("disabled"),
+        "Should have disabled attribute"
+    );
 }
 
 /// Test button with loading state
@@ -305,7 +332,7 @@ fn test_loading_button() {
     };
 
     let rendered = render_element(button);
-    
+
     assert!(rendered.contains("button"), "Should render button");
     assert!(rendered.contains("Loading"), "Should render loading text");
 }
@@ -321,7 +348,7 @@ fn test_select_renders() {
     };
 
     let rendered = render_element(select);
-    
+
     assert!(rendered.contains("select"), "Should render select");
     assert!(rendered.contains("option"), "Should render options");
     assert!(rendered.contains("Option 1"), "Should render option text");
@@ -338,7 +365,7 @@ fn test_textarea_renders() {
     };
 
     let rendered = render_element(textarea);
-    
+
     assert!(rendered.contains("textarea"), "Should render textarea");
     assert!(rendered.contains("Enter text"), "Should have placeholder");
 }
@@ -354,7 +381,7 @@ fn test_label_renders() {
     };
 
     let rendered = render_element(label);
-    
+
     assert!(rendered.contains("label"), "Should render label");
     assert!(rendered.contains("Label text"), "Should render label text");
 }
@@ -369,7 +396,7 @@ fn test_headings() {
     let rendered_h1 = render_element(h1);
     let rendered_h2 = render_element(h2);
     let rendered_h3 = render_element(h3);
-    
+
     assert!(rendered_h1.contains("h1"), "Should render h1");
     assert!(rendered_h2.contains("h2"), "Should render h2");
     assert!(rendered_h3.contains("h3"), "Should render h3");
@@ -385,9 +412,12 @@ fn test_paragraph_renders() {
     };
 
     let rendered = render_element(p);
-    
+
     assert!(rendered.contains("p"), "Should render paragraph");
-    assert!(rendered.contains("paragraph"), "Should render paragraph content");
+    assert!(
+        rendered.contains("paragraph"),
+        "Should render paragraph content"
+    );
 }
 
 /// Test span element
@@ -401,7 +431,7 @@ fn test_span_renders() {
     };
 
     let rendered = render_element(span);
-    
+
     assert!(rendered.contains("span"), "Should render span");
     assert!(rendered.contains("text-sm"), "Should have class");
     assert!(rendered.contains("Inline text"), "Should render text");

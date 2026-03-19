@@ -12,7 +12,8 @@
 #[cfg(feature = "server")]
 mod server_tests {
     use crate::common::server_helpers::create_test_pool;
-use crate::server::functions::auth::login;
+    use menudigital::server::functions::auth::LoginResponse;
+    use menudigital::server::functions::auth::login;
     use sqlx::PgPool;
     use uuid::Uuid;
 
@@ -24,22 +25,20 @@ use crate::server::functions::auth::login;
             .expect("Should connect to database");
 
         // 1. Login como garçom
-        let waiter_login = login(
-            "pedro@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Waiter should login");
+        let waiter_login: LoginResponse =
+            login("pedro@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Waiter should login");
 
         let waiter_token = waiter_login.access_token;
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         // 2. Criar Tab e Order (simula garçom fazendo pedido)
-        use crate::server::repositories::tab_repository::{CreateTabParams, TabRepository};
-        use crate::shared::models::tab::TabType;
+        use menudigital::server::repositories::tab_repository::{CreateTabParams, TabRepository};
+        use menudigital::shared::models::tab::TabType;
 
         let tab = TabRepository::create(
             &pool,
@@ -61,10 +60,8 @@ use crate::server::functions::auth::login;
         .expect("Should create tab");
 
         // 3. Buscar item do menu (cozinha)
-        let menu_items = crate::server::repositories::menu_item_repository::find_by_tenant(
-            &pool,
-            tenant_id,
-            None,
+        let menu_items = menudigital::server::repositories::menu_item_repository::find_by_tenant(
+            &pool, tenant_id, None,
         )
         .await
         .expect("Should find menu items");
@@ -76,12 +73,12 @@ use crate::server::functions::auth::login;
             .expect("Should have menu item");
 
         // 4. Criar pedido
-        let order = crate::server::functions::orders::create_order(
+        let order = menudigital::server::functions::orders::create_order(
             waiter_token.clone(),
             tab.id.to_string(),
-            crate::shared::models::order::CreateOrderRequest {
+            menudigital::shared::models::order::CreateOrderRequest {
                 tab_id: tab.id.to_string(),
-                items: vec![crate::shared::models::order::CreateOrderItemRequest {
+                items: vec![menudigital::shared::models::order::CreateOrderItemRequest {
                     menu_item_id: kitchen_item.id.to_string(),
                     quantity: 1,
                     notes: Some("Bem passado".to_string()),
@@ -93,28 +90,22 @@ use crate::server::functions::auth::login;
         .expect("Should create order");
 
         // 5. Confirmar pedido (simula confirmação automática)
-        use crate::server::repositories::order_repository::OrderRepository;
+        use menudigital::server::repositories::order_repository::OrderRepository;
         let order_uuid = Uuid::parse_str(&order.id).expect("Valid order ID");
-        let _confirmed_order = OrderRepository::update_status(
-            &pool,
-            order_uuid,
-            "confirmed",
-        )
-        .await
-        .expect("Should confirm order");
+        let _confirmed_order = OrderRepository::update_status(&pool, order_uuid, "confirmed")
+            .await
+            .expect("Should confirm order");
 
         // 6. Login como cozinheiro (KDS)
-        let kitchen_login = login(
-            "cozinha@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Kitchen user should login");
+        let kitchen_login: LoginResponse =
+            login("cozinha@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Kitchen user should login");
 
         let kitchen_token = kitchen_login.access_token;
 
         // 7. Verificar que pedido aparece no KDS
-        let kds_orders = crate::server::functions::kds::get_kds_orders(
+        let kds_orders = menudigital::server::functions::kds::get_kds_orders(
             kitchen_token.clone(),
             unit_id.to_string(),
             Some("kitchen".to_string()),
@@ -130,16 +121,13 @@ use crate::server::functions::auth::login;
 
         assert_eq!(
             order_in_kds.status,
-            crate::shared::models::order::OrderStatus::Confirmed
+            menudigital::shared::models::order::OrderStatus::Confirmed
         );
 
         // 8. Iniciar preparo
-        crate::server::functions::kds::kds_start_prep(
-            kitchen_token.clone(),
-            order.id.to_string(),
-        )
-        .await
-        .expect("Should start preparation");
+        menudigital::server::functions::kds::kds_start_prep(kitchen_token.clone(), order.id.to_string())
+            .await
+            .expect("Should start preparation");
 
         // Verificar status
         let preparing_order = OrderRepository::find_by_id(&pool, order_uuid)
@@ -149,7 +137,7 @@ use crate::server::functions::auth::login;
         assert_eq!(preparing_order.status, "preparing");
 
         // 9. Verificar que status atualizou no KDS
-        let kds_orders_updated = crate::server::functions::kds::get_kds_orders(
+        let kds_orders_updated = menudigital::server::functions::kds::get_kds_orders(
             kitchen_token.clone(),
             unit_id.to_string(),
             Some("kitchen".to_string()),
@@ -165,16 +153,13 @@ use crate::server::functions::auth::login;
 
         assert_eq!(
             updated_order.status,
-            crate::shared::models::order::OrderStatus::Preparing
+            menudigital::shared::models::order::OrderStatus::Preparing
         );
 
         // 10. Marcar como pronto
-        crate::server::functions::kds::kds_mark_ready(
-            kitchen_token.clone(),
-            order.id.to_string(),
-        )
-        .await
-        .expect("Should mark order ready");
+        menudigital::server::functions::kds::kds_mark_ready(kitchen_token.clone(), order.id.to_string())
+            .await
+            .expect("Should mark order ready");
 
         let ready_order = OrderRepository::find_by_id(&pool, order_uuid)
             .await
@@ -183,7 +168,7 @@ use crate::server::functions::auth::login;
         assert_eq!(ready_order.status, "ready");
 
         // 11. Verificar que pedido saiu da lista de preparando
-        let kds_ready = crate::server::functions::kds::get_kds_orders(
+        let kds_ready = menudigital::server::functions::kds::get_kds_orders(
             kitchen_token.clone(),
             unit_id.to_string(),
             Some("kitchen".to_string()),
@@ -200,12 +185,12 @@ use crate::server::functions::auth::login;
         if let Some(ready) = ready_order_in_kds {
             assert_eq!(
                 ready.status,
-                crate::shared::models::order::OrderStatus::Ready
+                menudigital::shared::models::order::OrderStatus::Ready
             );
         }
 
         // 12. Marcar como entregue (garçom/cumim)
-        crate::server::functions::kds::kds_mark_delivered(
+        menudigital::server::functions::kds::kds_mark_delivered(
             waiter_token.clone(),
             order.id.to_string(),
         )
@@ -219,7 +204,7 @@ use crate::server::functions::auth::login;
         assert_eq!(delivered_order.status, "delivered");
 
         // 13. Verificar que pedido não aparece mais no KDS ativo
-        let kds_final = crate::server::functions::kds::get_kds_orders(
+        let kds_final = menudigital::server::functions::kds::get_kds_orders(
             kitchen_token.clone(),
             unit_id.to_string(),
             Some("kitchen".to_string()),
@@ -237,7 +222,7 @@ use crate::server::functions::auth::login;
         if let Some(delivered) = delivered_in_kds {
             assert_eq!(
                 delivered.status,
-                crate::shared::models::order::OrderStatus::Delivered
+                menudigital::shared::models::order::OrderStatus::Delivered
             );
         }
     }
@@ -251,21 +236,19 @@ use crate::server::functions::auth::login;
 
         // Similar ao teste de cozinha, mas para bar
         // 1. Login
-        let waiter_login = login(
-            "pedro@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Should login");
+        let waiter_login: LoginResponse =
+            login("pedro@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Should login");
 
-        let tenant_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")
-            .expect("Valid tenant ID");
-        let unit_id = Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111")
-            .expect("Valid unit ID");
+        let tenant_id =
+            Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("Valid tenant ID");
+        let unit_id =
+            Uuid::parse_str("aaaa1111-1111-1111-1111-111111111111").expect("Valid unit ID");
 
         // 2. Criar Tab
-        use crate::server::repositories::tab_repository::{CreateTabParams, TabRepository};
-        use crate::shared::models::tab::TabType;
+        use menudigital::server::repositories::tab_repository::{CreateTabParams, TabRepository};
+        use menudigital::shared::models::tab::TabType;
 
         let tab = TabRepository::create(
             &pool,
@@ -287,10 +270,8 @@ use crate::server::functions::auth::login;
         .expect("Should create tab");
 
         // 3. Buscar item do bar
-        let menu_items = crate::server::repositories::menu_item_repository::find_by_tenant(
-            &pool,
-            tenant_id,
-            None,
+        let menu_items = menudigital::server::repositories::menu_item_repository::find_by_tenant(
+            &pool, tenant_id, None,
         )
         .await
         .expect("Should find menu items");
@@ -302,12 +283,12 @@ use crate::server::functions::auth::login;
             .expect("Should have menu item");
 
         // 4. Criar pedido
-        let order = crate::server::functions::orders::create_order(
+        let order = menudigital::server::functions::orders::create_order(
             waiter_login.access_token.clone(),
             tab.id.to_string(),
-            crate::shared::models::order::CreateOrderRequest {
+            menudigital::shared::models::order::CreateOrderRequest {
                 tab_id: tab.id.to_string(),
-                items: vec![crate::shared::models::order::CreateOrderItemRequest {
+                items: vec![menudigital::shared::models::order::CreateOrderItemRequest {
                     menu_item_id: bar_item.id.to_string(),
                     quantity: 2,
                     notes: Some("Sem gelo".to_string()),
@@ -319,26 +300,20 @@ use crate::server::functions::auth::login;
         .expect("Should create order");
 
         // 5. Confirmar
-        use crate::server::repositories::order_repository::OrderRepository;
+        use menudigital::server::repositories::order_repository::OrderRepository;
         let order_uuid = Uuid::parse_str(&order.id).expect("Valid order ID");
-        let _confirmed = OrderRepository::update_status(
-            &pool,
-            order_uuid,
-            "confirmed",
-        )
-        .await
-        .expect("Should confirm");
+        let _confirmed = OrderRepository::update_status(&pool, order_uuid, "confirmed")
+            .await
+            .expect("Should confirm");
 
         // 6. Login como bartender
-        let bar_login = login(
-            "bar@bomsabor.com".to_string(),
-            "Test@123".to_string(),
-        )
-        .await
-        .expect("Bar user should login");
+        let bar_login: LoginResponse =
+            login("bar@bomsabor.com".to_string(), "Test@123".to_string())
+                .await
+                .expect("Bar user should login");
 
         // 7. Ver pedido no KDS do bar
-        let kds_orders = crate::server::functions::kds::get_kds_orders(
+        let kds_orders = menudigital::server::functions::kds::get_kds_orders(
             bar_login.access_token.clone(),
             unit_id.to_string(),
             Some("bar".to_string()),
@@ -354,25 +329,25 @@ use crate::server::functions::auth::login;
 
         assert_eq!(
             order_in_bar.destination,
-            crate::shared::models::order::OrderDestination::Bar
+            menudigital::shared::models::order::OrderDestination::Bar
         );
 
         // 8. Preparar e entregar
-        crate::server::functions::kds::kds_start_prep(
+        menudigital::server::functions::kds::kds_start_prep(
             bar_login.access_token.clone(),
             order.id.to_string(),
         )
         .await
         .expect("Should start preparation");
 
-        crate::server::functions::kds::kds_mark_ready(
+        menudigital::server::functions::kds::kds_mark_ready(
             bar_login.access_token.clone(),
             order.id.to_string(),
         )
         .await
         .expect("Should mark ready");
 
-        crate::server::functions::kds::kds_mark_delivered(
+        menudigital::server::functions::kds::kds_mark_delivered(
             waiter_login.access_token.clone(),
             order.id.to_string(),
         )
