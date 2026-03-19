@@ -109,7 +109,7 @@ pub async fn get_tab_orders(
         .ok_or_else(|| ServerFnError::new("Comanda não encontrada"))?;
 
     // Validate tenant isolation
-    if tab.tenant_id != auth.tenant_id {
+    if tab.tenant_id != auth.require_tenant()? {
         return Err(ServerFnError::new("Comanda não encontrada"));
     }
 
@@ -208,7 +208,7 @@ pub async fn get_active_orders(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get unit and validate tenant isolation
-    let unit = unit_repository::find_by_id(pool, auth.tenant_id, unit_uuid)
+    let unit = unit_repository::find_by_id(pool, auth.require_tenant()?, unit_uuid)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
@@ -325,7 +325,7 @@ pub async fn get_order(
         .ok_or_else(|| ServerFnError::new("Pedido não encontrado"))?;
 
     // Validate tenant isolation
-    if order.tenant_id != auth.tenant_id {
+    if order.tenant_id != auth.require_tenant()? {
         return Err(ServerFnError::new("Pedido não encontrado"));
     }
 
@@ -418,7 +418,7 @@ pub async fn create_order(
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar comanda: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Comanda não encontrada"))?;
 
-    if tab.tenant_id != auth.tenant_id {
+    if tab.tenant_id != auth.require_tenant()? {
         return Err(ServerFnError::new("Comanda não encontrada"));
     }
 
@@ -624,7 +624,7 @@ pub async fn update_order_status(
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar pedido: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Pedido não encontrado"))?;
 
-    if current.tenant_id != auth.tenant_id {
+    if current.tenant_id != auth.require_tenant()? {
         return Err(ServerFnError::new("Pedido não encontrado"));
     }
 
@@ -732,7 +732,7 @@ pub async fn get_tab_orders_summary(
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar comanda: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Comanda não encontrada"))?;
 
-    if tab.tenant_id != auth.tenant_id {
+    if tab.tenant_id != auth.require_tenant()? {
         return Err(ServerFnError::new("Comanda não encontrada"));
     }
 

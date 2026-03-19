@@ -568,7 +568,8 @@ pub async fn revoke_session(access_token: String, session_id: String) -> Result<
 #[derive(Debug, Clone)]
 pub struct AuthContext {
     pub user_id: uuid::Uuid,
-    pub tenant_id: uuid::Uuid,
+    /// None for platform_admin users (no tenant scope)
+    pub tenant_id: Option<uuid::Uuid>,
     pub unit_id: Option<uuid::Uuid>,
     pub role: String,
     pub personas: Vec<String>,
@@ -588,6 +589,19 @@ impl AuthContext {
     /// Check if user is an admin (tenant_admin or platform_admin)
     pub fn is_admin(&self) -> bool {
         matches!(self.role.as_str(), "platform_admin" | "tenant_admin")
+    }
+
+    /// Check if user is a platform admin (no tenant scope)
+    pub fn is_platform_admin(&self) -> bool {
+        self.role == "platform_admin"
+    }
+
+    /// Require a tenant_id — fails for platform_admin calling tenant-scoped functions
+    pub fn require_tenant(
+        &self,
+    ) -> Result<uuid::Uuid, dioxus::prelude::ServerFnError> {
+        self.tenant_id
+            .ok_or_else(|| dioxus::prelude::ServerFnError::new("Operação requer contexto de tenant"))
     }
 }
 
@@ -636,8 +650,8 @@ pub async fn validate_auth(access_token: &str) -> Result<AuthContext, ServerFnEr
             return Err(ServerFnError::new("Sessão expirada ou revogada"));
         }
         Err(e) => {
-            tracing::warn!("Error checking session: {}", e);
-            // Continue - session tracking is optional enhancement
+            tracing::error!("Falha ao verificar sessão ativa: {}", e);
+            return Err(ServerFnError::new("Serviço de autenticação indisponível"));
         }
     }
 
@@ -653,14 +667,10 @@ pub async fn validate_auth(access_token: &str) -> Result<AuthContext, ServerFnEr
         .await
         .unwrap_or_default();
 
-    // Parse tenant_id (required for most operations)
-    let tenant_id = user
-        .tenant_id
-        .ok_or_else(|| ServerFnError::new("Usuário sem tenant associado"))?;
-
+    // platform_admin users have no tenant scope (tenant_id = None is valid)
     Ok(AuthContext {
         user_id: user.id,
-        tenant_id,
+        tenant_id: user.tenant_id,
         unit_id: user.unit_id,
         role: user.role,
         personas: persona_names,

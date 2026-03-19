@@ -157,7 +157,7 @@ pub async fn get_admin_categories(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get unit with tenant validation
-    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.tenant_id)
+    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
@@ -243,7 +243,7 @@ pub async fn create_category(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get unit with tenant validation
-    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.tenant_id)
+    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
@@ -334,7 +334,7 @@ pub async fn update_category(
     let current =
         sqlx::query_as::<_, Category>("SELECT * FROM categories WHERE id = $1 AND tenant_id = $2")
             .bind(category_uuid)
-            .bind(auth.tenant_id)
+            .bind(auth.require_tenant()?)
             .fetch_optional(pool)
             .await
             .map_err(|e| ServerFnError::new(format!("Erro ao buscar categoria: {}", e)))?
@@ -444,7 +444,7 @@ pub async fn delete_category(
         "SELECT EXISTS(SELECT 1 FROM categories WHERE id = $1 AND tenant_id = $2)",
     )
     .bind(category_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_one(pool)
     .await
     .unwrap_or(false);
@@ -527,7 +527,7 @@ pub async fn toggle_category_status(
         "#,
     )
     .bind(category_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_one(pool)
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao alterar status: {}", e)))?;
@@ -566,7 +566,7 @@ pub async fn get_admin_menu_items(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get unit with tenant validation
-    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.tenant_id)
+    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
@@ -667,7 +667,7 @@ pub async fn create_menu_item(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get unit with tenant validation
-    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.tenant_id)
+    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
@@ -768,7 +768,7 @@ pub async fn update_menu_item(
     let current =
         sqlx::query_as::<_, MenuItem>("SELECT * FROM menu_items WHERE id = $1 AND tenant_id = $2")
             .bind(item_uuid)
-            .bind(auth.tenant_id)
+            .bind(auth.require_tenant()?)
             .fetch_optional(pool)
             .await
             .map_err(|e| ServerFnError::new(format!("Erro ao buscar item: {}", e)))?
@@ -887,7 +887,7 @@ pub async fn delete_menu_item(access_token: String, item_id: String) -> Result<(
         "SELECT EXISTS(SELECT 1 FROM menu_items WHERE id = $1 AND tenant_id = $2)",
     )
     .bind(item_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_one(pool)
     .await
     .unwrap_or(false);
@@ -911,7 +911,7 @@ pub async fn delete_menu_item(access_token: String, item_id: String) -> Result<(
             "UPDATE menu_items SET is_available = false, updated_at = NOW() WHERE id = $1 AND tenant_id = $2",
         )
         .bind(item_uuid)
-        .bind(auth.tenant_id)
+        .bind(auth.require_tenant()?)
         .execute(pool)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao desativar item: {}", e)))?;
@@ -919,7 +919,7 @@ pub async fn delete_menu_item(access_token: String, item_id: String) -> Result<(
         // Hard delete
         sqlx::query("DELETE FROM menu_items WHERE id = $1 AND tenant_id = $2")
             .bind(item_uuid)
-            .bind(auth.tenant_id)
+            .bind(auth.require_tenant()?)
             .execute(pool)
             .await
             .map_err(|e| ServerFnError::new(format!("Erro ao excluir item: {}", e)))?;
@@ -960,7 +960,7 @@ pub async fn toggle_menu_item_availability(
         "#,
     )
     .bind(item_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_one(pool)
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao alterar disponibilidade: {}", e)))?;
@@ -1000,7 +1000,7 @@ pub async fn toggle_menu_item_featured(
         "#,
     )
     .bind(item_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_one(pool)
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao alterar destaque: {}", e)))?;
@@ -1098,7 +1098,7 @@ pub async fn get_admin_users(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get unit with tenant validation
-    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.tenant_id)
+    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
@@ -1179,7 +1179,7 @@ pub async fn get_admin_personas(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get unit with tenant validation
-    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.tenant_id)
+    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
@@ -1231,7 +1231,7 @@ pub async fn create_user(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get unit with tenant validation
-    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.tenant_id)
+    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
@@ -1358,7 +1358,7 @@ pub async fn update_user(
     // Get current user with tenant validation
     let current = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1 AND tenant_id = $2")
         .bind(user_uuid)
-        .bind(auth.tenant_id)
+        .bind(auth.require_tenant()?)
         .fetch_optional(pool)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar usuário: {}", e)))?
@@ -1472,7 +1472,7 @@ pub async fn toggle_user_status(
         "#,
     )
     .bind(user_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_one(pool)
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao alterar status: {}", e)))?;
@@ -1510,7 +1510,7 @@ pub async fn reset_user_password(
         "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND tenant_id = $2)",
     )
     .bind(user_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_one(pool)
     .await
     .unwrap_or(false);
@@ -1561,7 +1561,7 @@ pub async fn delete_user(access_token: String, user_id: String) -> Result<(), Se
         "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND tenant_id = $2)",
     )
     .bind(user_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_one(pool)
     .await
     .unwrap_or(false);
@@ -1687,7 +1687,7 @@ pub async fn get_unit_settings(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Verify unit belongs to tenant
-    let _unit = unit_repository::find_by_id(pool, unit_uuid, auth.tenant_id)
+    let _unit = unit_repository::find_by_id(pool, unit_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
@@ -1785,7 +1785,7 @@ pub async fn update_unit_settings(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Verify unit belongs to tenant
-    let _unit = unit_repository::find_by_id(pool, unit_uuid, auth.tenant_id)
+    let _unit = unit_repository::find_by_id(pool, unit_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;

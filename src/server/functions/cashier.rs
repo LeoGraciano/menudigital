@@ -56,13 +56,13 @@ pub async fn get_cashier_tabs(
 
     // Get unit and validate it belongs to user's tenant
     let unit =
-        crate::server::repositories::unit_repository::find_by_id(pool, auth.tenant_id, unit_uuid)
+        crate::server::repositories::unit_repository::find_by_id(pool, auth.require_tenant()?, unit_uuid)
             .await
             .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
             .ok_or_else(|| ServerFnError::new("Unidade não encontrada ou acesso negado"))?;
 
     // tenant_id from authenticated user (validated)
-    let _tenant_id = auth.tenant_id;
+    let _tenant_id = auth.require_tenant()?;
 
     // Get cashier mode from unit settings (default to confirmation)
     let cashier_mode = unit
@@ -253,7 +253,7 @@ pub async fn get_cashier_tab_details(
         "SELECT * FROM tabs WHERE id = $1 AND tenant_id = $2",
     )
     .bind(tab_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_optional(pool)
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao buscar comanda: {}", e)))?
@@ -398,7 +398,7 @@ pub async fn confirm_external_payment(
         "SELECT * FROM tabs WHERE id = $1 AND tenant_id = $2 FOR UPDATE",
     )
     .bind(tab_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao buscar comanda: {}", e)))?
@@ -533,7 +533,7 @@ pub async fn reopen_tab(
         "SELECT * FROM tabs WHERE id = $1 AND tenant_id = $2 FOR UPDATE",
     )
     .bind(tab_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao buscar comanda: {}", e)))?
@@ -644,7 +644,7 @@ pub async fn request_payment(access_token: String, tab_id: String) -> Result<(),
         "SELECT * FROM tabs WHERE id = $1 AND tenant_id = $2",
     )
     .bind(tab_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_optional(pool)
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao buscar comanda: {}", e)))?
@@ -709,7 +709,7 @@ pub async fn update_tab_fees(
         "SELECT * FROM tabs WHERE id = $1 AND tenant_id = $2",
     )
     .bind(tab_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_optional(pool)
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao buscar comanda: {}", e)))?
@@ -869,7 +869,7 @@ pub async fn process_payment(
         "SELECT * FROM tabs WHERE id = $1 AND tenant_id = $2 FOR UPDATE",
     )
     .bind(tab_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao buscar comanda: {}", e)))?
@@ -1085,7 +1085,7 @@ pub async fn get_tab_payments(
         "SELECT * FROM tabs WHERE id = $1 AND tenant_id = $2",
     )
     .bind(tab_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_optional(pool)
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao buscar comanda: {}", e)))?
@@ -1198,7 +1198,7 @@ pub async fn cancel_payment(
         "SELECT * FROM payments WHERE id = $1 AND tenant_id = $2 FOR UPDATE",
     )
     .bind(payment_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao buscar pagamento: {}", e)))?
@@ -1346,7 +1346,7 @@ pub async fn close_tab_unpaid(
         "SELECT * FROM tabs WHERE id = $1 AND tenant_id = $2 FOR UPDATE",
     )
     .bind(tab_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao buscar comanda: {}", e)))?
@@ -1463,7 +1463,7 @@ pub async fn get_tenant_units(access_token: String) -> Result<Vec<UnitOption>, S
         ORDER BY name
         "#,
     )
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_all(pool)
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidades: {}", e)))?;
@@ -1537,7 +1537,7 @@ pub async fn generate_tab_receipt(
         "#,
     )
     .bind(tab_uuid)
-    .bind(auth.tenant_id)
+    .bind(auth.require_tenant()?)
     .fetch_optional(pool)
     .await
     .map_err(|e| ServerFnError::new(format!("Erro ao buscar comanda: {}", e)))?
@@ -1550,7 +1550,7 @@ pub async fn generate_tab_receipt(
     }
 
     let tenant = sqlx::query_as::<_, TenantInfo>("SELECT name FROM tenants WHERE id = $1")
-        .bind(auth.tenant_id)
+        .bind(auth.require_tenant()?)
         .fetch_one(pool)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar tenant: {}", e)))?;

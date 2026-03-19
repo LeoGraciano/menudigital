@@ -44,7 +44,7 @@ pub async fn get_tables(
     let filters = TableFilters::default();
 
     // Get unit and validate tenant isolation
-    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.tenant_id)
+    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
@@ -146,7 +146,7 @@ pub async fn get_table(
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    let table = table_repository::find_by_id_and_tenant(pool, table_uuid, auth.tenant_id)
+    let table = table_repository::find_by_id_and_tenant(pool, table_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar mesa: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Mesa não encontrada"))?;
@@ -235,7 +235,7 @@ pub async fn open_table_session(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get table with tenant validation
-    let table = table_repository::find_by_id_and_tenant(pool, table_uuid, auth.tenant_id)
+    let table = table_repository::find_by_id_and_tenant(pool, table_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar mesa: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Mesa não encontrada"))?;
@@ -330,7 +330,7 @@ pub async fn close_table_session(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get table with tenant validation
-    let table = table_repository::find_by_id_and_tenant(pool, table_uuid, auth.tenant_id)
+    let table = table_repository::find_by_id_and_tenant(pool, table_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar mesa: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Mesa não encontrada"))?;
@@ -415,7 +415,7 @@ pub async fn free_table(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get table with tenant validation
-    let table = table_repository::find_by_id_and_tenant(pool, table_uuid, auth.tenant_id)
+    let table = table_repository::find_by_id_and_tenant(pool, table_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar mesa: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Mesa não encontrada"))?;
@@ -479,7 +479,7 @@ pub async fn get_table_tab(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get table with tenant validation
-    let table = table_repository::find_by_id_and_tenant(pool, table_uuid, auth.tenant_id)
+    let table = table_repository::find_by_id_and_tenant(pool, table_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar mesa: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Mesa não encontrada"))?;

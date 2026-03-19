@@ -197,7 +197,7 @@ pub async fn get_kds_orders(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get unit with tenant validation
-    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.tenant_id)
+    let unit = unit_repository::find_by_id(pool, unit_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
@@ -314,7 +314,7 @@ pub async fn kds_start_prep(access_token: String, order_id: String) -> Result<()
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get current order with tenant validation
-    let order = OrderRepository::find_by_id_and_tenant(pool, order_uuid, auth.tenant_id)
+    let order = OrderRepository::find_by_id_and_tenant(pool, order_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Pedido não encontrado"))?;
@@ -359,7 +359,7 @@ pub async fn kds_mark_ready(access_token: String, order_id: String) -> Result<()
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    let order = OrderRepository::find_by_id_and_tenant(pool, order_uuid, auth.tenant_id)
+    let order = OrderRepository::find_by_id_and_tenant(pool, order_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Pedido não encontrado"))?;
@@ -404,7 +404,7 @@ pub async fn kds_mark_delivered(
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    let order = OrderRepository::find_by_id_and_tenant(pool, order_uuid, auth.tenant_id)
+    let order = OrderRepository::find_by_id_and_tenant(pool, order_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Pedido não encontrado"))?;
@@ -450,7 +450,7 @@ pub async fn kds_back_to_prep(
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    let order = OrderRepository::find_by_id_and_tenant(pool, order_uuid, auth.tenant_id)
+    let order = OrderRepository::find_by_id_and_tenant(pool, order_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Pedido não encontrado"))?;
@@ -509,7 +509,7 @@ pub async fn kds_mark_item_ready(
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Get order with tenant validation
-    let order = OrderRepository::find_by_id_and_tenant(pool, order_uuid, auth.tenant_id)
+    let order = OrderRepository::find_by_id_and_tenant(pool, order_uuid, auth.require_tenant()?)
         .await
         .map_err(|e| ServerFnError::new(format!("Erro: {}", e)))?
         .ok_or_else(|| ServerFnError::new("Pedido não encontrado"))?;
