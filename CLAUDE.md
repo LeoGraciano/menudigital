@@ -133,8 +133,39 @@ Server-only code is gated with `#[cfg(not(target_arch = "wasm32"))]` in Cargo.to
 
 ## MCP Servers Available
 
-- `postgres`: Direct database access for queries
-- `rust-docs`: Documentation for dioxus, axum, sqlx crates
+- `postgres`: Direct database access for queries against `menudigital_dev`
+- `rust-docs`: Rust crate documentation via docs.rs
+
+### Querying library docs with `rust-docs`
+
+Use the `rust-docs` MCP tools to consult documentation for any crate used in this project:
+
+| Tool | Purpose |
+|------|---------|
+| `getCrateInfo` | Overview and version info of a crate |
+| `searchInCrate` | Search for items (structs, traits, fns) within a crate |
+| `getItemDefinition` | Full signature + docs for a specific item |
+| `getItemExamples` | Code examples for a specific item |
+| `listFeatures` | List cargo features for a crate |
+
+**Key crates to query:**
+
+| Crate | Version | Usage |
+|-------|---------|-------|
+| `dioxus` | 0.7 | Core UI framework (components, hooks, signals, server fns) |
+| `dioxus-router` | 0.7 | Typed routing |
+| `sqlx` | 0.8 | Database queries (PostgreSQL) |
+| `tokio` | 1 | Async runtime (server only) |
+| `serde` | 1 | Serialization |
+| `uuid` | 1 | UUID generation |
+| `chrono` | 0.4 | Date/time |
+| `rust_decimal` | 1.36 | Decimal numbers (prices) |
+| `thiserror` | 2 | Error types |
+| `jsonwebtoken` | 10 | JWT auth |
+| `argon2` | 0.5 | Password hashing |
+| `validator` | 0.20 | Input validation |
+| `tracing` | 0.1 | Logging/instrumentation |
+| `tower` | 0.5 | Middleware |
 
 ## Documentation References
 

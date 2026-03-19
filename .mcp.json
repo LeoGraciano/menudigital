@@ -1,13 +1,5 @@
 {
   "mcpServers": {
-    "shadcn": {
-      "command": "npx",
-      "args": ["shadcn@latest", "mcp"]
-    },
-    "next-devtools": {
-      "command": "npx",
-      "args": ["-y", "next-devtools-mcp@latest"]
-    },
     "postgres": {
       "command": "uvx",
       "args": ["postgres-mcp", "--access-mode=unrestricted"],
@@ -17,7 +9,8 @@
     },
     "rust-docs": {
       "command": "npx",
-      "args": ["-y", "docs-rs-mcp"]
+      "args": ["-y", "docs-rs-mcp"],
+      "description": "Rust crate documentation via docs.rs. Key crates: dioxus (0.7), sqlx (0.8), tokio (1), axum, serde, tracing, uuid, chrono, rust_decimal, thiserror, anyhow, jsonwebtoken, argon2, validator, tower"
     }
   }
 }
