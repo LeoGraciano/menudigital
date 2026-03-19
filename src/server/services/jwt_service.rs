@@ -331,16 +331,16 @@ mod tests {
         }
 
         #[test]
-        fn test_staff_admin_no_tenant() {
+        fn test_platform_admin_no_tenant() {
             let config = test_config();
             let user_id = Uuid::new_v4();
 
-            let token = generate_access_token(&config, user_id, None, "staff_admin").unwrap();
+            let token = generate_access_token(&config, user_id, None, "platform_admin").unwrap();
             let claims = verify_access_token(&config, &token).unwrap();
 
             assert_eq!(claims.sub, user_id);
             assert_eq!(claims.tenant_id, None);
-            assert_eq!(claims.role, "staff_admin");
+            assert_eq!(claims.role, "platform_admin");
         }
 
         #[test]
@@ -450,14 +450,14 @@ mod tests {
         use super::*;
 
         #[test]
-        fn test_staff_admin_no_tenant_is_denied() {
-            // staff_admin sem tenant_id deve ser negado — não há mais bypass de tenant
+        fn test_platform_admin_no_tenant_is_denied() {
+            // platform_admin sem tenant_id deve ser negado — não há mais bypass de tenant
             let tenant_id = Uuid::new_v4();
             let claims = Claims {
                 sub: Uuid::new_v4(),
                 tenant_id: None,
                 unit_id: None,
-                role: "staff_admin".to_string(),
+                role: "platform_admin".to_string(),
                 token_type: "access".to_string(),
                 exp: 0,
                 iat: 0,
@@ -504,15 +504,15 @@ mod tests {
         use super::*;
 
         #[test]
-        fn test_staff_admin_no_tenant_is_denied_unit_access() {
-            // staff_admin sem tenant_id deve ser negado para acesso a units — sem bypass
+        fn test_platform_admin_no_tenant_is_denied_unit_access() {
+            // platform_admin sem tenant_id deve ser negado para acesso a units — sem bypass
             let tenant_id = Uuid::new_v4();
             let unit_id = Uuid::new_v4();
             let claims = Claims {
                 sub: Uuid::new_v4(),
                 tenant_id: None,
                 unit_id: None,
-                role: "staff_admin".to_string(),
+                role: "platform_admin".to_string(),
                 token_type: "access".to_string(),
                 exp: 0,
                 iat: 0,

@@ -24,7 +24,7 @@ VALUES (
     'admin@menudigital.com',
     '$argon2id$v=19$m=19456,t=2,p=1$XSmM+0bdacXFftegbh9jEg$6InDbHbohoQ9i7ukmG/LPxYATWDWKF5YUus4nAgBQ2U',
     '(11) 99999-0000',
-    'staff_admin',
+    'platform_admin',
     true
 )
 ON CONFLICT (id) DO UPDATE SET
@@ -97,7 +97,7 @@ VALUES (
     'staff@menudigital.com',
     '$argon2id$v=19$m=19456,t=2,p=1$XSmM+0bdacXFftegbh9jEg$6InDbHbohoQ9i7ukmG/LPxYATWDWKF5YUus4nAgBQ2U',
     '(11) 99999-0001',
-    'staff_admin',
+    'platform_admin',
     true
 )
 ON CONFLICT (id) DO UPDATE SET

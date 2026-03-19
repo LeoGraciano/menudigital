@@ -142,7 +142,7 @@ impl Config {
 
         // Roles que precisam de token curto por seguranca
         match role {
-            "staff_admin" | "tenant_admin" | "tenant_staff" | "manager" => {
+            "platform_admin" | "tenant_admin" | "tenant_staff" | "manager" => {
                 JwtExpirationConfig::default_admin()
             }
             // Employee sem persona especifica usa token de turno
@@ -243,7 +243,7 @@ mod tests {
         fn test_admin_roles_get_short_token() {
             let config = test_config();
 
-            for role in ["staff_admin", "tenant_admin", "tenant_staff", "manager"] {
+            for role in ["platform_admin", "tenant_admin", "tenant_staff", "manager"] {
                 let exp = config.get_jwt_expiration_for_role(role, &[]);
                 assert_eq!(
                     exp.access_expires_in, 900,

@@ -9,7 +9,7 @@
 
 O usuário `joao@bomsabor.com` (tenant_admin) tem `unit_id = NULL` no banco de dados. Ao acessar `/cashier`, a página tentava usar esse `unit_id` nulo para buscar comandas, resultando no erro "Unidade não encontrada".
 
-**Solução implementada:** Criado `UnitSwitcher` que permite admins (StaffAdmin, TenantAdmin, TenantStaff) selecionar qual unidade visualizar.
+**Solução implementada:** Criado `UnitSwitcher` que permite admins (PlatformAdmin, TenantAdmin, TenantStaff) selecionar qual unidade visualizar.
 
 ---
 
@@ -147,7 +147,7 @@ Os seguintes usuários existem nas fixtures para testes:
 
 | Email | Role | unit_id | Pode acessar cashier? |
 |-------|------|---------|----------------------|
-| `admin@menudigital.com` | staff_admin | NULL | Sim (com UnitSwitcher) |
+| `admin@menudigital.com` | platform_admin | NULL | Sim (com UnitSwitcher) |
 | `joao@bomsabor.com` | tenant_admin | NULL | Sim (com UnitSwitcher) |
 | `maria@bomsabor.com` | manager | Definido | Sim (sua unit) |
 | `pedro@bomsabor.com` | employee | Definido | Sim (sua unit) |

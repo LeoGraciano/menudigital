@@ -306,7 +306,7 @@ pub async fn list_pending_invites(pool: &PgPool, tenant_id: Uuid) -> AppResult<V
     user_invite_repository::find_pending_by_tenant(pool, tenant_id).await
 }
 
-/// List platform invites (staff_admin only)
+/// List platform invites (platform_admin only)
 pub async fn list_platform_invites(pool: &PgPool) -> AppResult<Vec<UserInvite>> {
     user_invite_repository::find_platform_invites(pool).await
 }

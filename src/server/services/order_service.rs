@@ -264,7 +264,7 @@ impl OrderService {
                 // Waiter, manager, admin can confirm
                 if !matches!(
                     user_role,
-                    "staff_admin" | "tenant_admin" | "manager" | "waiter"
+                    "platform_admin" | "tenant_admin" | "manager" | "waiter"
                 ) {
                     return Err(AppError::Forbidden(
                         "Only waiters or managers can confirm orders".to_string(),
@@ -275,7 +275,7 @@ impl OrderService {
                 // Kitchen staff can update to preparing/ready
                 if !matches!(
                     user_role,
-                    "staff_admin" | "tenant_admin" | "manager" | "kitchen"
+                    "platform_admin" | "tenant_admin" | "manager" | "kitchen"
                 ) {
                     return Err(AppError::Forbidden(
                         "Only kitchen staff can update preparation status".to_string(),
@@ -286,7 +286,7 @@ impl OrderService {
                 // Waiter, manager can mark as delivered
                 if !matches!(
                     user_role,
-                    "staff_admin" | "tenant_admin" | "manager" | "waiter"
+                    "platform_admin" | "tenant_admin" | "manager" | "waiter"
                 ) {
                     return Err(AppError::Forbidden(
                         "Only waiters or managers can mark orders as delivered".to_string(),
@@ -297,7 +297,7 @@ impl OrderService {
                 // Only manager+ can cancel/reject
                 if !matches!(
                     user_role,
-                    "staff_admin" | "tenant_admin" | "manager"
+                    "platform_admin" | "tenant_admin" | "manager"
                 ) {
                     return Err(AppError::Forbidden(
                         "Only managers can cancel or reject orders".to_string(),
@@ -324,7 +324,7 @@ impl OrderService {
         // Only manager+ can cancel
         if !matches!(
             user_role,
-            "staff_admin" | "tenant_admin" | "manager"
+            "platform_admin" | "tenant_admin" | "manager"
         ) {
             return Err(AppError::Forbidden(
                 "Only managers can cancel orders".to_string(),
@@ -436,7 +436,7 @@ impl OrderService {
         // Only manager+ can cancel items
         if !matches!(
             user_role,
-            "staff_admin" | "tenant_admin" | "manager"
+            "platform_admin" | "tenant_admin" | "manager"
         ) {
             return Err(AppError::Forbidden(
                 "Only managers can cancel order items".to_string(),

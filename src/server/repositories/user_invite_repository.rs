@@ -123,7 +123,7 @@ pub async fn find_pending_by_tenant(pool: &PgPool, tenant_id: Uuid) -> AppResult
     Ok(invites)
 }
 
-/// Find invites for platform (staff_admin invites)
+/// Find invites for platform (platform_admin invites)
 pub async fn find_platform_invites(pool: &PgPool) -> AppResult<Vec<UserInvite>> {
     let invites = sqlx::query_as::<_, UserInvite>(
         r#"

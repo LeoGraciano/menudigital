@@ -1063,7 +1063,7 @@ pub struct UpdateUserInput {
 
 fn role_display_name(role: &str) -> &'static str {
     match role {
-        "staff_admin" => "Admin Plataforma",
+        "platform_admin" => "Admin Plataforma",
         "tenant_admin" => "Administrador",
         "tenant_staff" => "Staff",
         "manager" => "Gerente",

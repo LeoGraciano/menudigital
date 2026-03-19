@@ -193,8 +193,8 @@ mod server_tests {
         .expect("Should fetch users with tenants");
 
         for (email, tenant_id, role) in &result {
-            // staff_admin is the only platform role without a tenant
-            if role != "staff_admin" {
+            // platform_admin is the only platform role without a tenant
+            if role != "platform_admin" {
                 assert!(
                     tenant_id.is_some(),
                     "Non-platform user {} (role: {}) should have tenant_id",

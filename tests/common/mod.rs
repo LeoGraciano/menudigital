@@ -15,12 +15,12 @@ pub struct TestUser {
 }
 
 impl TestUser {
-    /// Platform Admin (staff_admin) - manages tenants, no tenant bypass
+    /// Platform Admin (platform_admin) - manages tenants, no tenant bypass
     pub fn platform_admin() -> Self {
         Self {
             email: "admin@menudigital.com".to_string(),
             password: "Test@123".to_string(),
-            role: "StaffAdmin".to_string(),
+            role: "PlatformAdmin".to_string(),
             tenant_id: None,
             unit_id: None,
             expected_access: vec![
@@ -133,7 +133,7 @@ impl TestUser {
     pub fn can_switch_units(&self) -> bool {
         matches!(
             self.role.as_str(),
-            "StaffAdmin" | "TenantAdmin" | "TenantStaff"
+            "PlatformAdmin" | "TenantAdmin" | "TenantStaff"
         )
     }
 

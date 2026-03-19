@@ -27,7 +27,7 @@ Cria uma nova unidade para o tenant do usuario autenticado.
 POST /api/v1/units
 ```
 
-**Permissao:** `tenant_admin` ou `staff_admin`
+**Permissao:** `tenant_admin` ou `platform_admin`
 
 **Request Body:**
 ```json
@@ -291,7 +291,7 @@ Cria uma unidade para um tenant especifico.
 POST /api/v1/admin/tenants/{tenant_id}/units
 ```
 
-**Permissao:** `staff_admin`
+**Permissao:** `platform_admin`
 
 **Path Parameters:**
 | Parametro | Tipo | Descricao |
@@ -310,7 +310,7 @@ Lista unidades de um tenant especifico.
 GET /api/v1/admin/tenants/{tenant_id}/units
 ```
 
-**Permissao:** `staff_admin`
+**Permissao:** `platform_admin`
 
 **Query Parameters:** (mesmos do GET /units)
 
@@ -324,7 +324,7 @@ Busca uma unidade independente do tenant.
 GET /api/v1/admin/units/{id}
 ```
 
-**Permissao:** `staff_admin`
+**Permissao:** `platform_admin`
 
 ---
 

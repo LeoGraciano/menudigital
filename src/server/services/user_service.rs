@@ -266,7 +266,7 @@ pub async fn get_user_permissions(pool: &PgPool, user_id: Uuid) -> AppResult<Vec
 fn validate_role(role: &str) -> AppResult<UserRole> {
     UserRole::from_str(role).ok_or_else(|| {
         AppError::Validation(format!(
-            "Invalid role: {}. Must be one of: staff_admin, tenant_admin, tenant_staff, manager, employee",
+            "Invalid role: {}. Must be one of: platform_admin, tenant_admin, tenant_staff, manager, employee",
             role
         ))
     })
@@ -394,7 +394,7 @@ mod tests {
         #[test]
         fn test_validate_role_valid_roles() {
             let valid_roles = [
-                "staff_admin",
+                "platform_admin",
                 "tenant_admin",
                 "tenant_staff",
                 "manager",

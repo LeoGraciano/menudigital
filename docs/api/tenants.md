@@ -3,7 +3,7 @@
 ## Visao Geral
 
 A API de Tenants gerencia os estabelecimentos (restaurantes, bares, pubs) na plataforma multi-tenant.
-Apenas usuarios com role `staff_admin` podem gerenciar tenants diretamente.
+Apenas usuarios com role `platform_admin` podem gerenciar tenants diretamente.
 
 **Base URL:** `/api/v1/admin/tenants`
 
@@ -28,7 +28,7 @@ Cria um novo tenant (estabelecimento) na plataforma.
 POST /api/v1/admin/tenants
 ```
 
-**Permissao:** `staff_admin`
+**Permissao:** `platform_admin`
 
 **Request Body:**
 ```json
@@ -73,7 +73,7 @@ POST /api/v1/admin/tenants
 **Erros:**
 - `400 Bad Request`: Dados invalidos ou business_type invalido
 - `401 Unauthorized`: Token ausente ou invalido
-- `403 Forbidden`: Usuario nao tem permissao (nao e staff_admin)
+- `403 Forbidden`: Usuario nao tem permissao (nao e platform_admin)
 - `409 Conflict`: Slug ou CNPJ ja em uso
 
 ---
@@ -86,7 +86,7 @@ Retorna lista paginada de todos os tenants.
 GET /api/v1/admin/tenants
 ```
 
-**Permissao:** `staff_admin`
+**Permissao:** `platform_admin`
 
 **Query Parameters:**
 | Parametro | Tipo | Default | Descricao |
@@ -128,7 +128,7 @@ Retorna detalhes de um tenant especifico.
 GET /api/v1/admin/tenants/{id}
 ```
 
-**Permissao:** `staff_admin`
+**Permissao:** `platform_admin`
 
 **Path Parameters:**
 | Parametro | Tipo | Descricao |
@@ -165,7 +165,7 @@ Retorna detalhes de um tenant pelo slug.
 GET /api/v1/admin/tenants/slug/{slug}
 ```
 
-**Permissao:** `staff_admin`
+**Permissao:** `platform_admin`
 
 **Path Parameters:**
 | Parametro | Tipo | Descricao |
@@ -199,7 +199,7 @@ Atualiza dados basicos de um tenant.
 PUT /api/v1/admin/tenants/{id}
 ```
 
-**Permissao:** `staff_admin`
+**Permissao:** `platform_admin`
 
 **Request Body:**
 ```json
@@ -243,7 +243,7 @@ Atualiza configuracoes personalizaveis do tenant (roles, temas, etc).
 PUT /api/v1/admin/tenants/{id}/settings
 ```
 
-**Permissao:** `staff_admin` ou `tenant_admin` (apenas proprio tenant)
+**Permissao:** `platform_admin` ou `tenant_admin` (apenas proprio tenant)
 
 **Request Body:**
 ```json
@@ -319,7 +319,7 @@ Atualiza o status do tenant (suspender, reativar, cancelar).
 PATCH /api/v1/admin/tenants/{id}/status
 ```
 
-**Permissao:** `staff_admin`
+**Permissao:** `platform_admin`
 
 **Request Body:**
 ```json
@@ -366,7 +366,7 @@ Atualiza plano de assinatura, tipo de cobranca e modo de pagamento.
 PATCH /api/v1/admin/tenants/{id}/subscription
 ```
 
-**Permissao:** `staff_admin`
+**Permissao:** `platform_admin`
 
 **Request Body:**
 ```json

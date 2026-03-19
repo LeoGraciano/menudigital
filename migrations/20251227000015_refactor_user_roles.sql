@@ -1,7 +1,7 @@
 -- Refatorar sistema de roles e adicionar personas
 --
 -- Estrutura de roles:
--- Platform level: staff_admin
+-- Platform level: platform_admin
 -- Tenant level: tenant_admin, manager, employee
 -- Employees have personas: waiter, kitchen, bar, cashier, reception, expeditor
 
@@ -24,7 +24,7 @@ CREATE TABLE user_invites (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE,
     email VARCHAR(255) NOT NULL,
-    role VARCHAR(50) NOT NULL CHECK (role IN ('staff_admin', 'tenant_admin', 'manager', 'employee')),
+    role VARCHAR(50) NOT NULL CHECK (role IN ('platform_admin', 'tenant_admin', 'manager', 'employee')),
     unit_id UUID REFERENCES units(id) ON DELETE SET NULL,
     persona_ids UUID[] DEFAULT '{}',
     invited_by UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -49,7 +49,7 @@ ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 
 -- Adicionar novo constraint com roles atualizadas
 ALTER TABLE users ADD CONSTRAINT users_role_check
-    CHECK (role IN ('staff_admin', 'tenant_admin', 'manager', 'employee'));
+    CHECK (role IN ('platform_admin', 'tenant_admin', 'manager', 'employee'));
 
 -- Adicionar coluna created_by
 ALTER TABLE users ADD COLUMN created_by UUID REFERENCES users(id) ON DELETE SET NULL;
@@ -70,9 +70,9 @@ CREATE INDEX idx_users_created_by ON users(created_by);
 
 -- 6. Migrar roles antigas para novas
 -- waiter, kitchen, cashier, reception -> employee
--- super_admin -> staff_admin (super_admin foi removido do sistema)
+-- super_admin -> platform_admin (super_admin foi removido do sistema)
 UPDATE users SET role = 'employee' WHERE role IN ('waiter', 'kitchen', 'cashier', 'reception');
-UPDATE users SET role = 'staff_admin' WHERE role = 'super_admin';
+UPDATE users SET role = 'platform_admin' WHERE role = 'super_admin';
 
 -- Nota: Personas padrao devem ser criadas pelo TenantService quando um tenant e criado,
 -- nao pela migration. Isso permite IDs fixos em fixtures de teste.

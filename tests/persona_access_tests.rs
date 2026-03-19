@@ -99,7 +99,7 @@ fn test_employee_with_unit_direct_access() {
     );
 }
 
-/// Test that platform admin (staff_admin) has no tenant scope
+/// Test that platform admin (platform_admin) has no tenant scope
 #[test]
 fn test_platform_admin_has_no_tenant() {
     let user = TestUser::platform_admin();
