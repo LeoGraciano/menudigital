@@ -1,10 +1,15 @@
-//! This crate contains all shared UI for the workspace.
+//! Menu Digital UI Package
+//!
+//! Frontend components, pages, stores, and hooks.
 
-mod hero;
-pub use hero::Hero;
+#![allow(non_snake_case)]
+#![allow(dead_code)]
 
-mod navbar;
-pub use navbar::Navbar;
+pub mod components;
+pub mod hooks;
+pub mod pages;
+pub mod router;
+pub mod stores;
 
-mod echo;
-pub use echo::Echo;
+// Re-export the application router Route for use in web/desktop/mobile
+pub use router::Route;

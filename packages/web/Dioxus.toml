@@ -1,0 +1,20 @@
+[application]
+name = "menudigital"
+default_platform = "fullstack"
+asset_dir = "assets"
+out_dir = "dist"
+
+[web.app]
+title = "Menu Digital"
+
+[web.watcher]
+reload_html = true
+watch_path = ["src", "assets"]
+
+[web.resource]
+style = []
+script = []
+
+[web.resource.dev]
+style = []
+script = []
