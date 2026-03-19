@@ -140,7 +140,7 @@ menudigital/
 ### 2.5 Hierarquia Multi-Tenant
 
 ```
-Platform (Super Admin)
+Platform (Staff Admin)
     |
     +-- Tenant (Estabelecimento)
             |

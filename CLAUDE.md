@@ -122,7 +122,7 @@ Server-only code is gated with `#[cfg(not(target_arch = "wasm32"))]` in Cargo.to
 
 | Role | Email | Password |
 |------|-------|----------|
-| Super Admin | admin@menudigital.com | Test@123 |
+| Staff Admin | admin@menudigital.com | Test@123 |
 | Restaurant | joao@bomsabor.com | Test@123 |
 | Pub | patrick@pubirlandes.com | Test@123 |
 

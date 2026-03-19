@@ -568,7 +568,7 @@ WHERE tenant_id = $1           -- Do JWT
 
 ```
                     ┌─────────────────┐
-                    │  Super Admin    │  Acesso total (plataforma)
+                    │  Staff Admin    │  Plataforma (sem bypass de tenant)
                     └────────┬────────┘
                              │
                     ┌────────▼────────┐
@@ -578,8 +578,8 @@ WHERE tenant_id = $1           -- Do JWT
           ┌──────────────────┼──────────────────┐
           │                  │                  │
 ┌─────────▼─────────┐ ┌──────▼──────┐ ┌─────────▼─────────┐
-│     Manager       │ │   Cashier   │ │      Staff        │
-│   (Gerente)       │ │   (Caixa)   │ │    (Garcom)       │
+│     Manager       │ │  Employee   │ │   Tenant Staff    │
+│   (Gerente)       │ │(Funcionario)│ │  (Suporte Admin)  │
 └───────────────────┘ └─────────────┘ └───────────────────┘
 ```
 
