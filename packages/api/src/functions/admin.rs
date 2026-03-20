@@ -1847,3 +1847,498 @@ pub async fn update_unit_settings(
     // Return updated settings
     get_unit_settings(input.unit_id).await
 }
+
+// ============================================================================
+// Area Types
+// ============================================================================
+
+/// Area data for admin listing
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AdminArea {
+    pub id: String,
+    pub name_pt: String,
+    pub name_en: Option<String>,
+    pub description_pt: Option<String>,
+    pub max_capacity: Option<i32>,
+    pub display_order: i32,
+    pub is_active: bool,
+    pub created_at: String,
+}
+
+/// Request to create an area
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateAreaInput {
+    pub unit_id: String,
+    pub name_pt: String,
+    pub name_en: Option<String>,
+    pub description_pt: Option<String>,
+    pub max_capacity: Option<i32>,
+    pub display_order: Option<i32>,
+}
+
+/// Request to update an area
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateAreaInput {
+    pub id: String,
+    pub name_pt: Option<String>,
+    pub name_en: Option<String>,
+    pub description_pt: Option<String>,
+    pub max_capacity: Option<i32>,
+    pub display_order: Option<i32>,
+}
+
+// ============================================================================
+// Area Server Functions
+// ============================================================================
+
+/// List areas for a unit
+#[server]
+pub async fn get_admin_areas(unit_id: String) -> Result<Vec<AdminArea>, ServerFnError> {
+    use uuid::Uuid;
+
+    use crate::db::get_pool;
+    use crate::models::area::AreaFilters;
+    use crate::repositories::{area_repository, unit_repository};
+
+    let auth = extract_auth().await?;
+    let tenant_id = auth.require_tenant()?;
+    let unit_uuid =
+        Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    unit_repository::find_by_id(pool, unit_uuid, tenant_id)
+        .await
+        .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
+        .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
+
+    let areas =
+        area_repository::find_by_unit(pool, tenant_id, unit_uuid, &AreaFilters::default())
+            .await
+            .map_err(|e| ServerFnError::new(format!("Erro ao buscar áreas: {}", e)))?;
+
+    Ok(areas
+        .into_iter()
+        .map(|a| AdminArea {
+            id: a.id.to_string(),
+            name_pt: a.name_pt,
+            name_en: a.name_en,
+            description_pt: a.description_pt,
+            max_capacity: a.max_capacity,
+            display_order: a.display_order.unwrap_or(0),
+            is_active: a.is_active,
+            created_at: a.created_at.map(|d| d.to_rfc3339()).unwrap_or_default(),
+        })
+        .collect())
+}
+
+/// Create a new area
+#[server]
+pub async fn create_area(input: CreateAreaInput) -> Result<AdminArea, ServerFnError> {
+    use uuid::Uuid;
+
+    use crate::db::get_pool;
+    use crate::repositories::{area_repository, unit_repository};
+
+    let auth = extract_auth().await?;
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+    let tenant_id = auth.require_tenant()?;
+    let unit_uuid = Uuid::parse_str(&input.unit_id)
+        .map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    unit_repository::find_by_id(pool, unit_uuid, tenant_id)
+        .await
+        .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
+        .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
+
+    if input.name_pt.trim().is_empty() {
+        return Err(ServerFnError::new("Nome é obrigatório"));
+    }
+
+    let area = area_repository::create(
+        pool,
+        tenant_id,
+        unit_uuid,
+        input.name_pt.trim(),
+        input.name_en.as_deref(),
+        input.description_pt.as_deref(),
+        None,
+        input.max_capacity,
+        None,
+        input.display_order,
+    )
+    .await
+    .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    Ok(AdminArea {
+        id: area.id.to_string(),
+        name_pt: area.name_pt,
+        name_en: area.name_en,
+        description_pt: area.description_pt,
+        max_capacity: area.max_capacity,
+        display_order: area.display_order.unwrap_or(0),
+        is_active: area.is_active,
+        created_at: area.created_at.map(|d| d.to_rfc3339()).unwrap_or_default(),
+    })
+}
+
+/// Update an area
+#[server]
+pub async fn update_area(input: UpdateAreaInput) -> Result<AdminArea, ServerFnError> {
+    use uuid::Uuid;
+
+    use crate::db::get_pool;
+    use crate::repositories::{area_repository, unit_repository};
+
+    let auth = extract_auth().await?;
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+    let tenant_id = auth.require_tenant()?;
+    let area_uuid =
+        Uuid::parse_str(&input.id).map_err(|_| ServerFnError::new("ID de área inválido"))?;
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    // Validate area belongs to tenant
+    area_repository::find_by_id_and_tenant(pool, area_uuid, tenant_id)
+        .await
+        .map_err(|e| ServerFnError::new(format!("Erro ao buscar área: {}", e)))?
+        .ok_or_else(|| ServerFnError::new("Área não encontrada"))?;
+
+    let area = area_repository::update(
+        pool,
+        area_uuid,
+        tenant_id,
+        input.name_pt.as_deref(),
+        input.name_en.as_deref(),
+        input.description_pt.as_deref(),
+        None,
+        input.max_capacity,
+        None,
+        input.display_order,
+    )
+    .await
+    .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    Ok(AdminArea {
+        id: area.id.to_string(),
+        name_pt: area.name_pt,
+        name_en: area.name_en,
+        description_pt: area.description_pt,
+        max_capacity: area.max_capacity,
+        display_order: area.display_order.unwrap_or(0),
+        is_active: area.is_active,
+        created_at: area.created_at.map(|d| d.to_rfc3339()).unwrap_or_default(),
+    })
+}
+
+/// Toggle area active status
+#[server]
+pub async fn toggle_area_status(area_id: String, active: bool) -> Result<AdminArea, ServerFnError> {
+    use uuid::Uuid;
+
+    use crate::db::get_pool;
+    use crate::repositories::area_repository;
+
+    let auth = extract_auth().await?;
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+    let tenant_id = auth.require_tenant()?;
+    let area_uuid =
+        Uuid::parse_str(&area_id).map_err(|_| ServerFnError::new("ID de área inválido"))?;
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    let area = area_repository::set_active(pool, area_uuid, tenant_id, active)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    Ok(AdminArea {
+        id: area.id.to_string(),
+        name_pt: area.name_pt,
+        name_en: area.name_en,
+        description_pt: area.description_pt,
+        max_capacity: area.max_capacity,
+        display_order: area.display_order.unwrap_or(0),
+        is_active: area.is_active,
+        created_at: area.created_at.map(|d| d.to_rfc3339()).unwrap_or_default(),
+    })
+}
+
+/// Delete an area
+#[server]
+pub async fn delete_area(area_id: String) -> Result<(), ServerFnError> {
+    use uuid::Uuid;
+
+    use crate::db::get_pool;
+    use crate::repositories::area_repository;
+
+    let auth = extract_auth().await?;
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+    let tenant_id = auth.require_tenant()?;
+    let area_uuid =
+        Uuid::parse_str(&area_id).map_err(|_| ServerFnError::new("ID de área inválido"))?;
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    area_repository::delete(pool, area_uuid, tenant_id)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))
+}
+
+// ============================================================================
+// Table (Admin) Types
+// ============================================================================
+
+/// Table data for admin listing
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AdminTable {
+    pub id: String,
+    pub number: String,
+    pub display_name: Option<String>,
+    pub capacity: Option<i32>,
+    pub location: Option<String>,
+    pub qr_code_hash: String,
+    pub status: String,
+    pub is_active: bool,
+    pub created_at: String,
+}
+
+/// Request to create a table
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateTableInput {
+    pub unit_id: String,
+    pub number: String,
+    pub display_name: Option<String>,
+    pub capacity: Option<i32>,
+    pub location: Option<String>,
+}
+
+/// Request to update a table
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateTableInput {
+    pub id: String,
+    pub display_name: Option<String>,
+    pub capacity: Option<i32>,
+    pub location: Option<String>,
+}
+
+// ============================================================================
+// Table Admin Server Functions
+// ============================================================================
+
+#[cfg(feature = "server")]
+fn generate_table_qr_hash(unit_id: uuid::Uuid, number: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let unique_id = uuid::Uuid::new_v4().to_string();
+    let timestamp = chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0);
+    let input = format!("table:{}:{}:{}:{}", unit_id, number, unique_id, timestamp);
+    let mut hasher = Sha256::new();
+    hasher.update(input.as_bytes());
+    hex::encode(&hasher.finalize()[..16])
+}
+
+/// List tables for admin
+#[server]
+pub async fn get_admin_tables(unit_id: String) -> Result<Vec<AdminTable>, ServerFnError> {
+    use uuid::Uuid;
+
+    use crate::db::get_pool;
+    use crate::models::table::TableFilters;
+    use crate::repositories::{table_repository, unit_repository};
+
+    let auth = extract_auth().await?;
+    let tenant_id = auth.require_tenant()?;
+    let unit_uuid =
+        Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    unit_repository::find_by_id(pool, unit_uuid, tenant_id)
+        .await
+        .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
+        .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
+
+    let tables =
+        table_repository::find_by_unit(pool, tenant_id, unit_uuid, &TableFilters::default())
+            .await
+            .map_err(|e| ServerFnError::new(format!("Erro ao buscar mesas: {}", e)))?;
+
+    Ok(tables
+        .into_iter()
+        .map(|t| AdminTable {
+            id: t.id.to_string(),
+            number: t.number,
+            display_name: t.display_name,
+            capacity: t.capacity,
+            location: t.location,
+            qr_code_hash: t.qr_code_hash,
+            status: t.status,
+            is_active: t.is_active,
+            created_at: t.created_at.to_rfc3339(),
+        })
+        .collect())
+}
+
+/// Create a table (auto-generates QR hash)
+#[server]
+pub async fn create_table(input: CreateTableInput) -> Result<AdminTable, ServerFnError> {
+    use uuid::Uuid;
+
+    use crate::db::get_pool;
+    use crate::repositories::{table_repository, unit_repository};
+
+    let auth = extract_auth().await?;
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+    let tenant_id = auth.require_tenant()?;
+    let unit_uuid = Uuid::parse_str(&input.unit_id)
+        .map_err(|_| ServerFnError::new("ID de unidade inválido"))?;
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    unit_repository::find_by_id(pool, unit_uuid, tenant_id)
+        .await
+        .map_err(|e| ServerFnError::new(format!("Erro ao buscar unidade: {}", e)))?
+        .ok_or_else(|| ServerFnError::new("Unidade não encontrada"))?;
+
+    if input.number.trim().is_empty() {
+        return Err(ServerFnError::new("Número da mesa é obrigatório"));
+    }
+
+    let qr_hash = generate_table_qr_hash(unit_uuid, input.number.trim());
+
+    let table = table_repository::create(
+        pool,
+        tenant_id,
+        unit_uuid,
+        input.number.trim(),
+        input.display_name.as_deref(),
+        input.capacity,
+        input.location.as_deref(),
+        &qr_hash,
+    )
+    .await
+    .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    Ok(AdminTable {
+        id: table.id.to_string(),
+        number: table.number,
+        display_name: table.display_name,
+        capacity: table.capacity,
+        location: table.location,
+        qr_code_hash: table.qr_code_hash,
+        status: table.status,
+        is_active: table.is_active,
+        created_at: table.created_at.to_rfc3339(),
+    })
+}
+
+/// Update a table
+#[server]
+pub async fn update_table(input: UpdateTableInput) -> Result<AdminTable, ServerFnError> {
+    use uuid::Uuid;
+
+    use crate::db::get_pool;
+    use crate::repositories::{table_repository, unit_repository};
+
+    let auth = extract_auth().await?;
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+    let tenant_id = auth.require_tenant()?;
+    let table_uuid =
+        Uuid::parse_str(&input.id).map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    table_repository::find_by_id_and_tenant(pool, table_uuid, tenant_id)
+        .await
+        .map_err(|e| ServerFnError::new(format!("Erro ao buscar mesa: {}", e)))?
+        .ok_or_else(|| ServerFnError::new("Mesa não encontrada"))?;
+
+    let table = table_repository::update(
+        pool,
+        table_uuid,
+        tenant_id,
+        None, // number not editable after creation
+        input.display_name.as_deref(),
+        input.capacity,
+        input.location.as_deref(),
+    )
+    .await
+    .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    Ok(AdminTable {
+        id: table.id.to_string(),
+        number: table.number,
+        display_name: table.display_name,
+        capacity: table.capacity,
+        location: table.location,
+        qr_code_hash: table.qr_code_hash,
+        status: table.status,
+        is_active: table.is_active,
+        created_at: table.created_at.to_rfc3339(),
+    })
+}
+
+/// Toggle table active status
+#[server]
+pub async fn toggle_table_status(
+    table_id: String,
+    active: bool,
+) -> Result<AdminTable, ServerFnError> {
+    use uuid::Uuid;
+
+    use crate::db::get_pool;
+    use crate::repositories::table_repository;
+
+    let auth = extract_auth().await?;
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+    let tenant_id = auth.require_tenant()?;
+    let table_uuid =
+        Uuid::parse_str(&table_id).map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    let table = table_repository::set_active(pool, table_uuid, tenant_id, active)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    Ok(AdminTable {
+        id: table.id.to_string(),
+        number: table.number,
+        display_name: table.display_name,
+        capacity: table.capacity,
+        location: table.location,
+        qr_code_hash: table.qr_code_hash,
+        status: table.status,
+        is_active: table.is_active,
+        created_at: table.created_at.to_rfc3339(),
+    })
+}
+
+/// Delete a table (only if no session history)
+#[server]
+pub async fn delete_table(table_id: String) -> Result<(), ServerFnError> {
+    use uuid::Uuid;
+
+    use crate::db::get_pool;
+    use crate::repositories::table_repository;
+
+    let auth = extract_auth().await?;
+    if !auth.is_admin() {
+        return Err(ServerFnError::new("Permissão insuficiente"));
+    }
+    let tenant_id = auth.require_tenant()?;
+    let table_uuid =
+        Uuid::parse_str(&table_id).map_err(|_| ServerFnError::new("ID de mesa inválido"))?;
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    table_repository::delete(pool, table_uuid, tenant_id)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))
+}
+

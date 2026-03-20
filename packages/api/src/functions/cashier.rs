@@ -1661,6 +1661,7 @@ pub async fn generate_tab_receipt(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rust_decimal::RoundingStrategy;
     use rust_decimal_macros::dec;
 
     mod unit_option {

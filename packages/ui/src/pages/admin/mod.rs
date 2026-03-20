@@ -8,14 +8,16 @@ use rust_decimal::Decimal;
 
 use crate::hooks::use_auth_guard_with_role;
 use api::functions::admin::{
-    AdminCategory, AdminMenuItem, AdminUser, CreateCategoryInput, CreateMenuItemInput,
-    CreateUserInput, DayHoursConfig, OperatingHoursConfig, UpdateCategoryInput,
-    UpdateMenuItemInput, UpdateUnitSettingsInput, UpdateUserInput, create_category,
-    create_menu_item, create_user, delete_category, delete_menu_item, delete_user,
-    get_admin_categories, get_admin_menu_items, get_admin_personas, get_admin_users,
-    get_unit_settings, reset_user_password, toggle_category_status, toggle_menu_item_availability,
-    toggle_menu_item_featured, toggle_user_status, update_category, update_menu_item,
-    update_unit_settings, update_user,
+    AdminArea, AdminCategory, AdminMenuItem, AdminTable, AdminUser, CreateAreaInput,
+    CreateCategoryInput, CreateMenuItemInput, CreateTableInput, CreateUserInput, DayHoursConfig,
+    OperatingHoursConfig, UpdateAreaInput, UpdateCategoryInput, UpdateMenuItemInput,
+    UpdateTableInput, UpdateUnitSettingsInput, UpdateUserInput, create_area, create_category,
+    create_menu_item, create_table, create_user, delete_area, delete_category, delete_menu_item,
+    delete_table, delete_user, get_admin_areas, get_admin_categories, get_admin_menu_items,
+    get_admin_personas, get_admin_tables, get_admin_users, get_unit_settings, reset_user_password,
+    toggle_area_status, toggle_category_status, toggle_menu_item_availability,
+    toggle_menu_item_featured, toggle_table_status, toggle_user_status, update_area,
+    update_category, update_menu_item, update_table, update_unit_settings, update_user,
 };
 use crate::stores::use_auth;
 
@@ -2078,6 +2080,784 @@ pub fn AdminSettings() -> Element {
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Admin Areas Page
+// ============================================================================
+
+#[component]
+pub fn AdminAreas() -> Element {
+    // Require manager or above to access admin pages
+    use_auth_guard_with_role("manager");
+
+    let auth = use_auth();
+    let mut show_form = use_signal(|| false);
+    let mut editing_area = use_signal(|| None::<AdminArea>);
+    let mut is_saving = use_signal(|| false);
+
+    let unit_id = auth.user().and_then(|u| u.unit_id.clone());
+    let unit_id_for_resource = unit_id.clone();
+    let unit_id_for_save = unit_id.clone();
+
+    // Form fields
+    let mut name_pt = use_signal(String::new);
+    let mut name_en = use_signal(|| None::<String>);
+    let mut description_pt = use_signal(|| None::<String>);
+    let mut max_capacity = use_signal(|| None::<i32>);
+    let mut display_order = use_signal(|| 0i32);
+
+    // Fetch areas
+    let mut areas_resource = use_resource(move || {
+        let uid = unit_id_for_resource.clone();
+        async move {
+            if let Some(id) = uid {
+                get_admin_areas(id).await
+            } else {
+                Err(dioxus::prelude::ServerFnError::new(
+                    "Unidade não encontrada ou não autenticado",
+                ))
+            }
+        }
+    });
+
+    let areas = match areas_resource.read().as_ref() {
+        Some(Ok(a)) => a.clone(),
+        _ => vec![],
+    };
+
+    // Reset form
+    let mut reset_form = move || {
+        name_pt.set(String::new());
+        name_en.set(None);
+        description_pt.set(None);
+        max_capacity.set(None);
+        display_order.set(0);
+        editing_area.set(None);
+        show_form.set(false);
+    };
+
+    // Open edit form
+    let mut open_edit = move |area: AdminArea| {
+        name_pt.set(area.name_pt.clone());
+        name_en.set(area.name_en.clone());
+        description_pt.set(area.description_pt.clone());
+        max_capacity.set(area.max_capacity);
+        display_order.set(area.display_order);
+        editing_area.set(Some(area));
+        show_form.set(true);
+    };
+
+    // Handle save
+    let handle_save = move |_| {
+        let uid = unit_id_for_save.clone();
+        let name = name_pt.read().clone();
+        let name_en_val = name_en.read().clone();
+        let desc = description_pt.read().clone();
+        let cap = *max_capacity.read();
+        let order = *display_order.read();
+        let editing = editing_area.read().clone();
+
+        spawn(async move {
+            is_saving.set(true);
+            let result = if let Some(area) = editing {
+                update_area(UpdateAreaInput {
+                    id: area.id,
+                    name_pt: Some(name),
+                    name_en: name_en_val,
+                    description_pt: desc,
+                    max_capacity: cap,
+                    display_order: Some(order),
+                })
+                .await
+            } else if let Some(id) = uid {
+                create_area(CreateAreaInput {
+                    unit_id: id,
+                    name_pt: name,
+                    name_en: name_en_val,
+                    description_pt: desc,
+                    max_capacity: cap,
+                    display_order: Some(order),
+                })
+                .await
+            } else {
+                Err(dioxus::prelude::ServerFnError::new("Unidade não encontrada"))
+            };
+
+            is_saving.set(false);
+
+            if result.is_ok() {
+                name_pt.set(String::new());
+                name_en.set(None);
+                description_pt.set(None);
+                max_capacity.set(None);
+                display_order.set(0);
+                editing_area.set(None);
+                show_form.set(false);
+                areas_resource.restart();
+            }
+        });
+    };
+
+    // Handle delete
+    let handle_delete = move |area_id: String| {
+        spawn(async move {
+            if delete_area(area_id).await.is_ok() {
+                areas_resource.restart();
+            }
+        });
+    };
+
+    // Handle toggle status
+    let handle_toggle = move |area_id: String, current_active: bool| {
+        spawn(async move {
+            if toggle_area_status(area_id, !current_active).await.is_ok() {
+                areas_resource.restart();
+            }
+        });
+    };
+
+    rsx! {
+        div { class: "min-h-screen bg-secondary-50",
+            // Header
+            div { class: "bg-white border-b border-secondary-200 px-6 py-4",
+                div { class: "flex items-center justify-between",
+                    div {
+                        h1 { class: "text-2xl font-bold text-secondary-900", "Áreas" }
+                        p { class: "text-sm text-secondary-500", "Gerencie as áreas do estabelecimento" }
+                    }
+                    button {
+                        class: "px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 flex items-center gap-2",
+                        onclick: move |_| {
+                            reset_form();
+                            show_form.set(true);
+                        },
+                        svg { class: "w-5 h-5", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                            path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M12 4v16m8-8H4" }
+                        }
+                        "Nova Área"
+                    }
+                }
+            }
+
+            div { class: "p-6",
+                // Areas list
+                if areas.is_empty() {
+                    div { class: "bg-white rounded-xl p-12 text-center",
+                        div { class: "w-16 h-16 bg-secondary-100 rounded-full flex items-center justify-center mx-auto mb-4",
+                            svg { class: "w-8 h-8 text-secondary-400", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-2 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" }
+                            }
+                        }
+                        h3 { class: "text-lg font-medium text-secondary-900 mb-2", "Nenhuma área" }
+                        p { class: "text-secondary-500 mb-4", "Comece criando sua primeira área" }
+                        button {
+                            class: "px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700",
+                            onclick: move |_| show_form.set(true),
+                            "Criar Área"
+                        }
+                    }
+                } else {
+                    div { class: "bg-white rounded-xl shadow-sm overflow-hidden",
+                        table { class: "w-full",
+                            thead { class: "bg-secondary-50 border-b border-secondary-200",
+                                tr {
+                                    th { class: "text-left px-6 py-3 text-xs font-medium text-secondary-500 uppercase", "Nome" }
+                                    th { class: "text-left px-6 py-3 text-xs font-medium text-secondary-500 uppercase", "Capacidade" }
+                                    th { class: "text-left px-6 py-3 text-xs font-medium text-secondary-500 uppercase", "Ordem" }
+                                    th { class: "text-left px-6 py-3 text-xs font-medium text-secondary-500 uppercase", "Status" }
+                                    th { class: "text-right px-6 py-3 text-xs font-medium text-secondary-500 uppercase", "Ações" }
+                                }
+                            }
+                            tbody { class: "divide-y divide-secondary-200",
+                                for area in areas.iter() {
+                                    {
+                                        let area_for_edit = area.clone();
+                                        let area_id_toggle = area.id.clone();
+                                        let area_id_delete = area.id.clone();
+                                        let area_active = area.is_active;
+                                        rsx! {
+                                            tr { class: "hover:bg-secondary-50",
+                                                td { class: "px-6 py-4",
+                                                    div {
+                                                        div { class: "font-medium text-secondary-900", "{area.name_pt}" }
+                                                        if let Some(ref desc) = area.description_pt {
+                                                            div { class: "text-sm text-secondary-500 truncate max-w-xs", "{desc}" }
+                                                        }
+                                                    }
+                                                }
+                                                td { class: "px-6 py-4 text-secondary-600",
+                                                    if let Some(cap) = area.max_capacity {
+                                                        "{cap} pessoas"
+                                                    } else {
+                                                        "—"
+                                                    }
+                                                }
+                                                td { class: "px-6 py-4 text-secondary-600", "{area.display_order}" }
+                                                td { class: "px-6 py-4",
+                                                    button {
+                                                        class: if area.is_active {
+                                                            "px-2 py-1 text-xs font-medium rounded-full bg-green-100 text-green-800"
+                                                        } else {
+                                                            "px-2 py-1 text-xs font-medium rounded-full bg-red-100 text-red-800"
+                                                        },
+                                                        onclick: move |_| handle_toggle(area_id_toggle.clone(), area_active),
+                                                        if area.is_active { "Ativo" } else { "Inativo" }
+                                                    }
+                                                }
+                                                td { class: "px-6 py-4 text-right",
+                                                    div { class: "flex items-center justify-end gap-2",
+                                                        button {
+                                                            class: "p-2 text-secondary-400 hover:text-secondary-600 hover:bg-secondary-100 rounded-lg",
+                                                            onclick: move |_| open_edit(area_for_edit.clone()),
+                                                            svg { class: "w-4 h-4", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                                                path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" }
+                                                            }
+                                                        }
+                                                        button {
+                                                            class: "p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg",
+                                                            onclick: move |_| handle_delete(area_id_delete.clone()),
+                                                            svg { class: "w-4 h-4", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                                                path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Loading / Error state
+                match areas_resource.read().as_ref() {
+                    None => rsx! {
+                        div { class: "flex justify-center py-12",
+                            div { class: "animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600" }
+                        }
+                    },
+                    Some(Err(e)) => rsx! {
+                        div { class: "bg-red-50 border border-red-200 rounded-xl p-6 text-center",
+                            p { class: "text-red-600", "Erro: {e}" }
+                        }
+                    },
+                    _ => rsx! {}
+                }
+            }
+
+            // Form Modal
+            if *show_form.read() {
+                div {
+                    class: "fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50",
+                    onclick: move |_| reset_form(),
+
+                    div {
+                        class: "bg-white rounded-2xl shadow-2xl w-full max-w-lg",
+                        onclick: move |e| e.stop_propagation(),
+
+                        // Modal header
+                        div { class: "flex items-center justify-between px-6 py-4 border-b border-secondary-100",
+                            h2 { class: "text-xl font-bold text-secondary-900",
+                                if editing_area.read().is_some() { "Editar Área" } else { "Nova Área" }
+                            }
+                            button {
+                                class: "p-2 text-secondary-400 hover:text-secondary-600 rounded-lg hover:bg-secondary-100",
+                                onclick: move |_| reset_form(),
+                                svg { class: "w-5 h-5", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                    path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M6 18L18 6M6 6l12 12" }
+                                }
+                            }
+                        }
+
+                        // Modal body
+                        div { class: "p-6 space-y-4",
+                            // Name PT
+                            div {
+                                label { class: "block text-sm font-medium text-secondary-700 mb-1", "Nome *" }
+                                input {
+                                    class: "w-full px-4 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500",
+                                    r#type: "text",
+                                    placeholder: "Nome da área",
+                                    value: "{name_pt}",
+                                    oninput: move |e| name_pt.set(e.value())
+                                }
+                            }
+
+                            // Name EN
+                            div {
+                                label { class: "block text-sm font-medium text-secondary-700 mb-1", "Nome (Inglês)" }
+                                input {
+                                    class: "w-full px-4 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500",
+                                    r#type: "text",
+                                    placeholder: "Area name",
+                                    value: "{name_en.read().clone().unwrap_or_default()}",
+                                    oninput: move |e| {
+                                        let val = e.value();
+                                        name_en.set(if val.is_empty() { None } else { Some(val) });
+                                    }
+                                }
+                            }
+
+                            // Description
+                            div {
+                                label { class: "block text-sm font-medium text-secondary-700 mb-1", "Descrição" }
+                                textarea {
+                                    class: "w-full px-4 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500",
+                                    rows: "3",
+                                    placeholder: "Descrição da área",
+                                    value: "{description_pt.read().clone().unwrap_or_default()}",
+                                    oninput: move |e| {
+                                        let val = e.value();
+                                        description_pt.set(if val.is_empty() { None } else { Some(val) });
+                                    }
+                                }
+                            }
+
+                            // Max Capacity
+                            div {
+                                label { class: "block text-sm font-medium text-secondary-700 mb-1", "Capacidade Máxima" }
+                                input {
+                                    class: "w-full px-4 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500",
+                                    r#type: "number",
+                                    placeholder: "Ex: 50",
+                                    value: "{max_capacity().map(|v| v.to_string()).unwrap_or_default()}",
+                                    oninput: move |e| {
+                                        let val = e.value();
+                                        max_capacity.set(if val.is_empty() { None } else { val.parse::<i32>().ok() });
+                                    }
+                                }
+                            }
+
+                            // Display order
+                            div {
+                                label { class: "block text-sm font-medium text-secondary-700 mb-1", "Ordem de exibição" }
+                                input {
+                                    class: "w-full px-4 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500",
+                                    r#type: "number",
+                                    value: "{display_order}",
+                                    oninput: move |e| {
+                                        if let Ok(val) = e.value().parse::<i32>() {
+                                            display_order.set(val);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Modal footer
+                        div { class: "flex items-center justify-end gap-3 px-6 py-4 border-t border-secondary-100",
+                            button {
+                                class: "px-4 py-2 text-secondary-700 bg-secondary-100 rounded-lg hover:bg-secondary-200",
+                                onclick: move |_| reset_form(),
+                                "Cancelar"
+                            }
+                            button {
+                                class: "px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50",
+                                disabled: *is_saving.read(),
+                                onclick: handle_save,
+                                if *is_saving.read() { "Salvando..." } else { "Salvar" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Admin Tables Page
+// ============================================================================
+
+#[component]
+pub fn AdminTables() -> Element {
+    // Require manager or above to access admin pages
+    use_auth_guard_with_role("manager");
+
+    let auth = use_auth();
+    let mut show_form = use_signal(|| false);
+    let mut editing_table = use_signal(|| None::<AdminTable>);
+    let mut is_saving = use_signal(|| false);
+
+    let unit_id = auth.user().and_then(|u| u.unit_id.clone());
+    let unit_id_for_resource = unit_id.clone();
+    let unit_id_for_save = unit_id.clone();
+
+    // Form fields
+    let mut number = use_signal(String::new);
+    let mut display_name = use_signal(|| None::<String>);
+    let mut capacity = use_signal(|| None::<i32>);
+    let mut location = use_signal(|| None::<String>);
+
+    // Fetch tables
+    let mut tables_resource = use_resource(move || {
+        let uid = unit_id_for_resource.clone();
+        async move {
+            if let Some(id) = uid {
+                get_admin_tables(id).await
+            } else {
+                Err(dioxus::prelude::ServerFnError::new(
+                    "Unidade não encontrada ou não autenticado",
+                ))
+            }
+        }
+    });
+
+    let tables = match tables_resource.read().as_ref() {
+        Some(Ok(t)) => t.clone(),
+        _ => vec![],
+    };
+
+    // Reset form
+    let mut reset_form = move || {
+        number.set(String::new());
+        display_name.set(None);
+        capacity.set(None);
+        location.set(None);
+        editing_table.set(None);
+        show_form.set(false);
+    };
+
+    // Open edit form
+    let mut open_edit = move |table: AdminTable| {
+        number.set(table.number.clone());
+        display_name.set(table.display_name.clone());
+        capacity.set(table.capacity);
+        location.set(table.location.clone());
+        editing_table.set(Some(table));
+        show_form.set(true);
+    };
+
+    // Handle save
+    let handle_save = move |_| {
+        let uid = unit_id_for_save.clone();
+        let num = number.read().clone();
+        let dname = display_name.read().clone();
+        let cap = *capacity.read();
+        let loc = location.read().clone();
+        let editing = editing_table.read().clone();
+
+        spawn(async move {
+            is_saving.set(true);
+            let result = if let Some(table) = editing {
+                update_table(UpdateTableInput {
+                    id: table.id,
+                    display_name: dname,
+                    capacity: cap,
+                    location: loc,
+                })
+                .await
+            } else if let Some(id) = uid {
+                create_table(CreateTableInput {
+                    unit_id: id,
+                    number: num,
+                    display_name: dname,
+                    capacity: cap,
+                    location: loc,
+                })
+                .await
+            } else {
+                Err(dioxus::prelude::ServerFnError::new("Unidade não encontrada"))
+            };
+
+            is_saving.set(false);
+
+            if result.is_ok() {
+                number.set(String::new());
+                display_name.set(None);
+                capacity.set(None);
+                location.set(None);
+                editing_table.set(None);
+                show_form.set(false);
+                tables_resource.restart();
+            }
+        });
+    };
+
+    // Handle delete
+    let handle_delete = move |table_id: String| {
+        spawn(async move {
+            if delete_table(table_id).await.is_ok() {
+                tables_resource.restart();
+            }
+        });
+    };
+
+    // Handle toggle status
+    let handle_toggle = move |table_id: String, current_active: bool| {
+        spawn(async move {
+            if toggle_table_status(table_id, !current_active).await.is_ok() {
+                tables_resource.restart();
+            }
+        });
+    };
+
+    rsx! {
+        div { class: "min-h-screen bg-secondary-50",
+            // Header
+            div { class: "bg-white border-b border-secondary-200 px-6 py-4",
+                div { class: "flex items-center justify-between",
+                    div {
+                        h1 { class: "text-2xl font-bold text-secondary-900", "Mesas (Admin)" }
+                        p { class: "text-sm text-secondary-500", "Gerencie as mesas do estabelecimento" }
+                    }
+                    button {
+                        class: "px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 flex items-center gap-2",
+                        onclick: move |_| {
+                            reset_form();
+                            show_form.set(true);
+                        },
+                        svg { class: "w-5 h-5", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                            path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M12 4v16m8-8H4" }
+                        }
+                        "Nova Mesa"
+                    }
+                }
+            }
+
+            div { class: "p-6",
+                // Tables list
+                if tables.is_empty() {
+                    div { class: "bg-white rounded-xl p-12 text-center",
+                        div { class: "w-16 h-16 bg-secondary-100 rounded-full flex items-center justify-center mx-auto mb-4",
+                            svg { class: "w-8 h-8 text-secondary-400", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" }
+                            }
+                        }
+                        h3 { class: "text-lg font-medium text-secondary-900 mb-2", "Nenhuma mesa" }
+                        p { class: "text-secondary-500 mb-4", "Comece criando sua primeira mesa" }
+                        button {
+                            class: "px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700",
+                            onclick: move |_| show_form.set(true),
+                            "Criar Mesa"
+                        }
+                    }
+                } else {
+                    div { class: "bg-white rounded-xl shadow-sm overflow-hidden",
+                        table { class: "w-full",
+                            thead { class: "bg-secondary-50 border-b border-secondary-200",
+                                tr {
+                                    th { class: "text-left px-6 py-3 text-xs font-medium text-secondary-500 uppercase", "Número" }
+                                    th { class: "text-left px-6 py-3 text-xs font-medium text-secondary-500 uppercase", "Nome" }
+                                    th { class: "text-left px-6 py-3 text-xs font-medium text-secondary-500 uppercase", "Capacidade" }
+                                    th { class: "text-left px-6 py-3 text-xs font-medium text-secondary-500 uppercase", "Localização" }
+                                    th { class: "text-left px-6 py-3 text-xs font-medium text-secondary-500 uppercase", "Status" }
+                                    th { class: "text-left px-6 py-3 text-xs font-medium text-secondary-500 uppercase", "QR Hash" }
+                                    th { class: "text-right px-6 py-3 text-xs font-medium text-secondary-500 uppercase", "Ações" }
+                                }
+                            }
+                            tbody { class: "divide-y divide-secondary-200",
+                                for table in tables.iter() {
+                                    {
+                                        let table_for_edit = table.clone();
+                                        let table_id_toggle = table.id.clone();
+                                        let table_id_delete = table.id.clone();
+                                        let table_active = table.is_active;
+                                        let qr_truncated = if table.qr_code_hash.len() > 12 {
+                                            format!("{}...", &table.qr_code_hash[..12])
+                                        } else {
+                                            table.qr_code_hash.clone()
+                                        };
+                                        rsx! {
+                                            tr { class: "hover:bg-secondary-50",
+                                                td { class: "px-6 py-4 font-medium text-secondary-900", "{table.number}" }
+                                                td { class: "px-6 py-4 text-secondary-600",
+                                                    if let Some(ref name) = table.display_name {
+                                                        "{name}"
+                                                    } else {
+                                                        "—"
+                                                    }
+                                                }
+                                                td { class: "px-6 py-4 text-secondary-600",
+                                                    if let Some(cap) = table.capacity {
+                                                        "{cap} pessoas"
+                                                    } else {
+                                                        "—"
+                                                    }
+                                                }
+                                                td { class: "px-6 py-4 text-secondary-600",
+                                                    if let Some(ref loc) = table.location {
+                                                        "{loc}"
+                                                    } else {
+                                                        "—"
+                                                    }
+                                                }
+                                                td { class: "px-6 py-4",
+                                                    button {
+                                                        class: if table.is_active {
+                                                            "px-2 py-1 text-xs font-medium rounded-full bg-green-100 text-green-800"
+                                                        } else {
+                                                            "px-2 py-1 text-xs font-medium rounded-full bg-red-100 text-red-800"
+                                                        },
+                                                        onclick: move |_| handle_toggle(table_id_toggle.clone(), table_active),
+                                                        if table.is_active { "Ativo" } else { "Inativo" }
+                                                    }
+                                                }
+                                                td { class: "px-6 py-4",
+                                                    span { class: "font-mono text-xs text-secondary-500", "{qr_truncated}" }
+                                                }
+                                                td { class: "px-6 py-4 text-right",
+                                                    div { class: "flex items-center justify-end gap-2",
+                                                        button {
+                                                            class: "p-2 text-secondary-400 hover:text-secondary-600 hover:bg-secondary-100 rounded-lg",
+                                                            onclick: move |_| open_edit(table_for_edit.clone()),
+                                                            svg { class: "w-4 h-4", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                                                path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" }
+                                                            }
+                                                        }
+                                                        button {
+                                                            class: "p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg",
+                                                            onclick: move |_| handle_delete(table_id_delete.clone()),
+                                                            svg { class: "w-4 h-4", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                                                path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Loading / Error state
+                match tables_resource.read().as_ref() {
+                    None => rsx! {
+                        div { class: "flex justify-center py-12",
+                            div { class: "animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600" }
+                        }
+                    },
+                    Some(Err(e)) => rsx! {
+                        div { class: "bg-red-50 border border-red-200 rounded-xl p-6 text-center",
+                            p { class: "text-red-600", "Erro: {e}" }
+                        }
+                    },
+                    _ => rsx! {}
+                }
+            }
+
+            // Form Modal
+            if *show_form.read() {
+                div {
+                    class: "fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50",
+                    onclick: move |_| reset_form(),
+
+                    div {
+                        class: "bg-white rounded-2xl shadow-2xl w-full max-w-lg",
+                        onclick: move |e| e.stop_propagation(),
+
+                        // Modal header
+                        div { class: "flex items-center justify-between px-6 py-4 border-b border-secondary-100",
+                            h2 { class: "text-xl font-bold text-secondary-900",
+                                if editing_table.read().is_some() { "Editar Mesa" } else { "Nova Mesa" }
+                            }
+                            button {
+                                class: "p-2 text-secondary-400 hover:text-secondary-600 rounded-lg hover:bg-secondary-100",
+                                onclick: move |_| reset_form(),
+                                svg { class: "w-5 h-5", fill: "none", stroke: "currentColor", view_box: "0 0 24 24",
+                                    path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M6 18L18 6M6 6l12 12" }
+                                }
+                            }
+                        }
+
+                        // Modal body
+                        div { class: "p-6 space-y-4",
+                            // Number (only for create)
+                            if editing_table.read().is_none() {
+                                div {
+                                    label { class: "block text-sm font-medium text-secondary-700 mb-1", "Número *" }
+                                    input {
+                                        class: "w-full px-4 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500",
+                                        r#type: "text",
+                                        placeholder: "Ex: 01, 02, V1, BAR01",
+                                        value: "{number}",
+                                        oninput: move |e| number.set(e.value())
+                                    }
+                                }
+                            } else {
+                                div {
+                                    label { class: "block text-sm font-medium text-secondary-700 mb-1", "Número" }
+                                    input {
+                                        class: "w-full px-4 py-2 border border-secondary-200 rounded-lg bg-secondary-50 text-secondary-500 cursor-not-allowed",
+                                        r#type: "text",
+                                        value: "{number}",
+                                        disabled: true
+                                    }
+                                    p { class: "mt-1 text-xs text-secondary-400", "O número da mesa não pode ser alterado após a criação." }
+                                }
+                            }
+
+                            // Display name
+                            div {
+                                label { class: "block text-sm font-medium text-secondary-700 mb-1", "Nome de Exibição" }
+                                input {
+                                    class: "w-full px-4 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500",
+                                    r#type: "text",
+                                    placeholder: "Ex: Mesa da Varanda, Mesa VIP",
+                                    value: "{display_name.read().clone().unwrap_or_default()}",
+                                    oninput: move |e| {
+                                        let val = e.value();
+                                        display_name.set(if val.is_empty() { None } else { Some(val) });
+                                    }
+                                }
+                            }
+
+                            // Capacity
+                            div {
+                                label { class: "block text-sm font-medium text-secondary-700 mb-1", "Capacidade" }
+                                input {
+                                    class: "w-full px-4 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500",
+                                    r#type: "number",
+                                    placeholder: "Ex: 4",
+                                    value: "{capacity().map(|v| v.to_string()).unwrap_or_default()}",
+                                    oninput: move |e| {
+                                        let val = e.value();
+                                        capacity.set(if val.is_empty() { None } else { val.parse::<i32>().ok() });
+                                    }
+                                }
+                            }
+
+                            // Location
+                            div {
+                                label { class: "block text-sm font-medium text-secondary-700 mb-1", "Localização" }
+                                input {
+                                    class: "w-full px-4 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500",
+                                    r#type: "text",
+                                    placeholder: "Ex: Área Externa, Salão Principal",
+                                    value: "{location.read().clone().unwrap_or_default()}",
+                                    oninput: move |e| {
+                                        let val = e.value();
+                                        location.set(if val.is_empty() { None } else { Some(val) });
+                                    }
+                                }
+                            }
+                        }
+
+                        // Modal footer
+                        div { class: "flex items-center justify-end gap-3 px-6 py-4 border-t border-secondary-100",
+                            button {
+                                class: "px-4 py-2 text-secondary-700 bg-secondary-100 rounded-lg hover:bg-secondary-200",
+                                onclick: move |_| reset_form(),
+                                "Cancelar"
+                            }
+                            button {
+                                class: "px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50",
+                                disabled: *is_saving.read(),
+                                onclick: handle_save,
+                                if *is_saving.read() { "Salvando..." } else { "Salvar" }
                             }
                         }
                     }

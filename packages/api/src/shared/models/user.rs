@@ -208,7 +208,7 @@ mod tests {
         assert!(roles.contains(&UserRole::TenantStaff));
         assert!(roles.contains(&UserRole::Manager));
         assert!(roles.contains(&UserRole::Employee));
-        assert!(!roles.contains(&UserRole::SuperAdmin));
+        assert!(!roles.contains(&UserRole::PlatformAdmin));
         assert!(!roles.contains(&UserRole::TenantAdmin));
     }
 
