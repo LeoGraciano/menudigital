@@ -43,5 +43,5 @@ sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "uuid"] }
 uuid = { version = "1", features = ["v4", "v7"] }
 
 [features]
-default = []
+default = ["server"]
 server = ["dioxus/server"]
