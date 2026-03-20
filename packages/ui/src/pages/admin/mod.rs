@@ -8,16 +8,22 @@ use rust_decimal::Decimal;
 
 use crate::hooks::use_auth_guard_with_role;
 use api::functions::admin::{
-    AdminArea, AdminCategory, AdminMenuItem, AdminTable, AdminUser, CreateAreaInput,
-    CreateCategoryInput, CreateMenuItemInput, CreateTableInput, CreateUserInput, DayHoursConfig,
-    OperatingHoursConfig, UpdateAreaInput, UpdateCategoryInput, UpdateMenuItemInput,
-    UpdateTableInput, UpdateUnitSettingsInput, UpdateUserInput, create_area, create_category,
-    create_menu_item, create_table, create_user, delete_area, delete_category, delete_menu_item,
-    delete_table, delete_user, get_admin_areas, get_admin_categories, get_admin_menu_items,
-    get_admin_personas, get_admin_tables, get_admin_users, get_unit_settings, reset_user_password,
-    toggle_area_status, toggle_category_status, toggle_menu_item_availability,
-    toggle_menu_item_featured, toggle_table_status, toggle_user_status, update_area,
-    update_category, update_menu_item, update_table, update_unit_settings, update_user,
+    AdminArea, AdminCategory, AdminMenuItem, AdminTable, AdminTag, AdminUser,
+    CreateAreaInput, CreateCategoryInput, CreateInviteInput, CreateMenuItemInput, CreateTableInput,
+    CreateTagInput, CreateUserInput, DayHoursConfig, OperatingHoursConfig, UpdateAreaInput,
+    UpdateCategoryInput, UpdateMenuItemInput, UpdateTableInput, UpdateTagInput,
+    UpdateUnitSettingsInput, UpdateUserInput, cancel_invite, create_area, create_category,
+    create_menu_item, create_table, create_tag, create_user, delete_area, delete_category,
+    delete_menu_item, delete_table, delete_tag, delete_user, get_admin_areas, get_admin_categories,
+    get_admin_invites, get_admin_menu_items, get_admin_personas, get_admin_tables, get_admin_tags,
+    get_admin_users, get_unit_settings, reset_user_password, send_invite, toggle_area_status,
+    toggle_category_status, toggle_menu_item_availability, toggle_menu_item_featured,
+    toggle_table_status, toggle_tag_status, toggle_user_status, update_area, update_category,
+    update_menu_item, update_table, update_tag, update_unit_settings, update_user,
+};
+use api::functions::qr_codes::{
+    CreateQrCodeBatchInput, QrCodeIdsInput, activate_qr_codes, create_qr_code_batch,
+    deactivate_qr_codes, delete_qr_code, get_admin_qr_codes, get_qr_code_stats,
 };
 use crate::stores::use_auth;
 
@@ -2858,6 +2864,935 @@ pub fn AdminTables() -> Element {
                                 disabled: *is_saving.read(),
                                 onclick: handle_save,
                                 if *is_saving.read() { "Salvando..." } else { "Salvar" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Admin QR Codes Page
+// ============================================================================
+
+#[component]
+pub fn AdminQrCodes() -> Element {
+    use_auth_guard_with_role("manager");
+
+    let auth = use_auth();
+    let mut show_batch_form = use_signal(|| false);
+    let mut is_saving = use_signal(|| false);
+    let mut selected_ids = use_signal(|| Vec::<String>::new());
+    let mut status_filter = use_signal(|| None::<String>);
+    let mut error_msg = use_signal(|| None::<String>);
+
+    let unit_id = auth.user().and_then(|u| u.unit_id.clone());
+
+    if unit_id.is_none() {
+        return rsx! {
+            div { class: "p-8 text-center",
+                p { class: "text-secondary-500", "Unidade não encontrada. Entre em contato com o administrador." }
+            }
+        };
+    }
+
+    let unit_id_for_resource = unit_id.clone();
+    let unit_id_for_stats = unit_id.clone();
+    let unit_id_for_save = unit_id.clone();
+
+    // Batch form fields
+    let mut prefix = use_signal(String::new);
+    let mut start_number = use_signal(|| 1i32);
+    let mut end_number = use_signal(|| 10i32);
+    let mut qr_type = use_signal(|| "fixed".to_string());
+    let mut category = use_signal(String::new);
+    let mut batch_label = use_signal(String::new);
+
+    // Fetch QR codes
+    let filter_val = status_filter.read().clone();
+    let mut qr_resource = use_resource(move || {
+        let uid = unit_id_for_resource.clone();
+        let filter = filter_val.clone();
+        async move {
+            if let Some(id) = uid {
+                get_admin_qr_codes(id, filter).await
+            } else {
+                Err(dioxus::prelude::ServerFnError::new("Unidade não encontrada"))
+            }
+        }
+    });
+
+    // Fetch stats
+    let mut stats_resource = use_resource(move || {
+        let uid = unit_id_for_stats.clone();
+        async move {
+            if let Some(id) = uid {
+                get_qr_code_stats(id).await.ok()
+            } else {
+                None
+            }
+        }
+    });
+
+    let qr_codes = match qr_resource.read().as_ref() {
+        Some(Ok(list)) => list.clone(),
+        _ => vec![],
+    };
+
+    let stats = match stats_resource.read().as_ref() {
+        Some(Some(s)) => Some(s.clone()),
+        _ => None,
+    };
+
+    let mut reset_form = move || {
+        prefix.set(String::new());
+        start_number.set(1);
+        end_number.set(10);
+        qr_type.set("fixed".to_string());
+        category.set(String::new());
+        batch_label.set(String::new());
+        show_batch_form.set(false);
+    };
+
+    // Toggle selection
+    let mut toggle_select = move |id: String| {
+        let mut sel = selected_ids.write();
+        if let Some(pos) = sel.iter().position(|x| x == &id) {
+            sel.remove(pos);
+        } else {
+            sel.push(id);
+        }
+    };
+
+    // Handle batch create
+    let handle_create_batch = {
+        let unit_id_c = unit_id_for_save.clone();
+        move |_| {
+            let uid = unit_id_c.clone();
+            if uid.is_none() {
+                return;
+            }
+            let input = CreateQrCodeBatchInput {
+                unit_id: uid.unwrap(),
+                prefix: prefix.read().trim().to_string(),
+                start_number: *start_number.read(),
+                end_number: *end_number.read(),
+                qr_type: qr_type.read().clone(),
+                category: {
+                    let v = category.read().trim().to_string();
+                    if v.is_empty() { None } else { Some(v) }
+                },
+                batch_label: {
+                    let v = batch_label.read().trim().to_string();
+                    if v.is_empty() { None } else { Some(v) }
+                },
+            };
+            is_saving.set(true);
+            error_msg.set(None);
+            spawn(async move {
+                match create_qr_code_batch(input).await {
+                    Ok(_) => {
+                        show_batch_form.set(false);
+                        qr_resource.restart();
+                        stats_resource.restart();
+                    }
+                    Err(e) => {
+                        error_msg.set(Some(e.to_string()));
+                    }
+                }
+                is_saving.set(false);
+            });
+        }
+    };
+
+    // Activate selected
+    let handle_activate = {
+        let unit_id_a = unit_id.clone();
+        move |_| {
+            let uid = unit_id_a.clone();
+            let ids = selected_ids.read().clone();
+            if uid.is_none() || ids.is_empty() {
+                return;
+            }
+            let input = QrCodeIdsInput { unit_id: uid.unwrap(), qr_code_ids: ids };
+            spawn(async move {
+                if activate_qr_codes(input).await.is_ok() {
+                    selected_ids.set(vec![]);
+                    qr_resource.restart();
+                    stats_resource.restart();
+                }
+            });
+        }
+    };
+
+    // Deactivate selected
+    let handle_deactivate = {
+        let unit_id_d = unit_id.clone();
+        move |_| {
+            let uid = unit_id_d.clone();
+            let ids = selected_ids.read().clone();
+            if uid.is_none() || ids.is_empty() {
+                return;
+            }
+            let input = QrCodeIdsInput { unit_id: uid.unwrap(), qr_code_ids: ids };
+            spawn(async move {
+                if deactivate_qr_codes(input).await.is_ok() {
+                    selected_ids.set(vec![]);
+                    qr_resource.restart();
+                    stats_resource.restart();
+                }
+            });
+        }
+    };
+
+    rsx! {
+        div { class: "p-6 max-w-6xl mx-auto",
+            // Header
+            div { class: "flex items-center justify-between mb-6",
+                div {
+                    h1 { class: "text-2xl font-bold text-secondary-900", "QR Codes" }
+                    p { class: "text-secondary-500 text-sm mt-1", "Gerencie pulseiras e identificadores físicos" }
+                }
+                button {
+                    class: "px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700",
+                    onclick: move |_| show_batch_form.set(true),
+                    "+ Novo Lote"
+                }
+            }
+
+            // Stats bar
+            if let Some(s) = stats {
+                div { class: "grid grid-cols-3 sm:grid-cols-6 gap-3 mb-6",
+                    div { class: "bg-white rounded-lg p-3 border border-secondary-100 text-center",
+                        p { class: "text-xs text-secondary-500", "Total" }
+                        p { class: "text-lg font-bold text-secondary-900", "{s.total}" }
+                    }
+                    div { class: "bg-white rounded-lg p-3 border border-secondary-100 text-center",
+                        p { class: "text-xs text-secondary-500", "Inativos" }
+                        p { class: "text-lg font-bold text-secondary-400", "{s.inactive}" }
+                    }
+                    div { class: "bg-white rounded-lg p-3 border border-green-100 text-center",
+                        p { class: "text-xs text-green-600", "Prontos" }
+                        p { class: "text-lg font-bold text-green-700", "{s.ready}" }
+                    }
+                    div { class: "bg-white rounded-lg p-3 border border-blue-100 text-center",
+                        p { class: "text-xs text-blue-600", "Em Uso" }
+                        p { class: "text-lg font-bold text-blue-700", "{s.in_use}" }
+                    }
+                    div { class: "bg-white rounded-lg p-3 border border-yellow-100 text-center",
+                        p { class: "text-xs text-yellow-600", "Perdidos" }
+                        p { class: "text-lg font-bold text-yellow-700", "{s.lost}" }
+                    }
+                    {
+                        let damaged_total = s.damaged + s.retired;
+                        rsx! {
+                            div { class: "bg-white rounded-lg p-3 border border-red-100 text-center",
+                                p { class: "text-xs text-red-500", "Danif./Apos." }
+                                p { class: "text-lg font-bold text-red-600", "{damaged_total}" }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Filter bar + bulk actions
+            div { class: "flex flex-wrap items-center gap-3 mb-4",
+                select {
+                    class: "border border-secondary-200 rounded-lg px-3 py-2 text-sm",
+                    onchange: move |e| {
+                        let v = e.value();
+                        status_filter.set(if v.is_empty() { None } else { Some(v) });
+                        qr_resource.restart();
+                    },
+                    option { value: "", "Todos os status" }
+                    option { value: "inactive", "Inativo" }
+                    option { value: "ready", "Pronto" }
+                    option { value: "in_use", "Em Uso" }
+                    option { value: "lost", "Perdido" }
+                    option { value: "damaged", "Danificado" }
+                    option { value: "retired", "Aposentado" }
+                }
+                if !selected_ids.read().is_empty() {
+                    span { class: "text-sm text-secondary-600",
+                        "{selected_ids.read().len()} selecionados"
+                    }
+                    button {
+                        class: "px-3 py-1.5 bg-green-600 text-white rounded text-sm hover:bg-green-700",
+                        onclick: handle_activate,
+                        "Ativar"
+                    }
+                    button {
+                        class: "px-3 py-1.5 bg-secondary-400 text-white rounded text-sm hover:bg-secondary-500",
+                        onclick: handle_deactivate,
+                        "Desativar"
+                    }
+                }
+            }
+
+            // Error message
+            if let Some(err) = error_msg.read().as_ref() {
+                div { class: "mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm",
+                    "{err}"
+                }
+            }
+
+            // QR Codes table
+            div { class: "bg-white rounded-xl border border-secondary-100 overflow-hidden",
+                if qr_codes.is_empty() {
+                    div { class: "p-8 text-center text-secondary-400",
+                        p { class: "text-lg", "Nenhum QR Code cadastrado" }
+                        p { class: "text-sm mt-1", "Crie um lote para começar" }
+                    }
+                } else {
+                    table { class: "w-full text-sm",
+                        thead {
+                            tr { class: "border-b border-secondary-100 text-secondary-500",
+                                th { class: "px-4 py-3 text-left w-8",
+                                    input {
+                                        r#type: "checkbox",
+                                        onchange: move |e| {
+                                            if e.checked() {
+                                                let all: Vec<String> = qr_codes.iter().map(|q| q.id.clone()).collect();
+                                                selected_ids.set(all);
+                                            } else {
+                                                selected_ids.set(vec![]);
+                                            }
+                                        }
+                                    }
+                                }
+                                th { class: "px-4 py-3 text-left", "Código" }
+                                th { class: "px-4 py-3 text-left", "Tipo" }
+                                th { class: "px-4 py-3 text-left", "Categoria" }
+                                th { class: "px-4 py-3 text-left", "Lote" }
+                                th { class: "px-4 py-3 text-left", "Status" }
+                                th { class: "px-4 py-3 text-left", "Ações" }
+                            }
+                        }
+                        tbody {
+                            for qr in qr_codes.iter() {
+                                {
+                                    let qr = qr.clone();
+                                    let qr_id = qr.id.clone();
+                                    let qr_id_check = qr_id.clone();
+                                    let qr_id_del = qr_id.clone();
+                                    let unit_for_del = unit_id.clone().unwrap_or_default();
+                                    let is_selected = selected_ids.read().contains(&qr_id_check);
+                                    let status_badge = match qr.status.as_str() {
+                                        "ready" => "bg-green-100 text-green-700",
+                                        "in_use" => "bg-blue-100 text-blue-700",
+                                        "inactive" => "bg-secondary-100 text-secondary-600",
+                                        "lost" => "bg-yellow-100 text-yellow-700",
+                                        "damaged" | "retired" => "bg-red-100 text-red-600",
+                                        _ => "bg-secondary-100 text-secondary-500",
+                                    };
+                                    rsx! {
+                                        tr {
+                                            class: if is_selected { "bg-primary-50 border-b border-secondary-50" } else { "border-b border-secondary-50 hover:bg-secondary-50" },
+                                            td { class: "px-4 py-3",
+                                                input {
+                                                    r#type: "checkbox",
+                                                    checked: is_selected,
+                                                    onchange: move |_| toggle_select(qr_id.clone()),
+                                                }
+                                            }
+                                            td { class: "px-4 py-3 font-mono font-medium", "{qr.code}" }
+                                            td { class: "px-4 py-3 text-secondary-600", "{qr.qr_type}" }
+                                            td { class: "px-4 py-3 text-secondary-500",
+                                                "{qr.category.as_deref().unwrap_or(\"-\")}"
+                                            }
+                                            td { class: "px-4 py-3 text-secondary-500",
+                                                "{qr.batch.as_deref().unwrap_or(\"-\")}"
+                                            }
+                                            td { class: "px-4 py-3",
+                                                span { class: "px-2 py-1 rounded text-xs font-medium {status_badge}",
+                                                    "{qr.status}"
+                                                }
+                                            }
+                                            td { class: "px-4 py-3",
+                                                if qr.status == "inactive" {
+                                                    button {
+                                                        class: "text-red-500 hover:text-red-700 text-xs",
+                                                        onclick: move |_| {
+                                                            let uid = unit_for_del.clone();
+                                                            let qid = qr_id_del.clone();
+                                                            spawn(async move {
+                                                                if delete_qr_code(uid, qid).await.is_ok() {
+                                                                    qr_resource.restart();
+                                                                    stats_resource.restart();
+                                                                }
+                                                            });
+                                                        },
+                                                        "Excluir"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Batch create modal
+            if *show_batch_form.read() {
+                div { class: "fixed inset-0 bg-black/50 flex items-center justify-center z-50",
+                    div { class: "bg-white rounded-xl shadow-xl w-full max-w-md mx-4",
+                        div { class: "px-6 py-4 border-b border-secondary-100",
+                            h2 { class: "text-lg font-semibold text-secondary-900", "Criar Lote de QR Codes" }
+                        }
+                        div { class: "px-6 py-4 space-y-4",
+                            div { class: "grid grid-cols-3 gap-3",
+                                div {
+                                    label { class: "block text-sm font-medium text-secondary-700 mb-1", "Prefixo" }
+                                    input {
+                                        class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm",
+                                        placeholder: "ex: PUL-",
+                                        value: "{prefix}",
+                                        oninput: move |e| prefix.set(e.value()),
+                                    }
+                                }
+                                div {
+                                    label { class: "block text-sm font-medium text-secondary-700 mb-1", "De" }
+                                    input {
+                                        class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm",
+                                        r#type: "number",
+                                        min: "1",
+                                        value: "{start_number}",
+                                        oninput: move |e| {
+                                            if let Ok(v) = e.value().parse::<i32>() {
+                                                start_number.set(v);
+                                            }
+                                        },
+                                    }
+                                }
+                                div {
+                                    label { class: "block text-sm font-medium text-secondary-700 mb-1", "Até" }
+                                    input {
+                                        class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm",
+                                        r#type: "number",
+                                        min: "1",
+                                        value: "{end_number}",
+                                        oninput: move |e| {
+                                            if let Ok(v) = e.value().parse::<i32>() {
+                                                end_number.set(v);
+                                            }
+                                        },
+                                    }
+                                }
+                            }
+                            div {
+                                label { class: "block text-sm font-medium text-secondary-700 mb-1", "Tipo" }
+                                select {
+                                    class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm",
+                                    onchange: move |e| qr_type.set(e.value()),
+                                    option { value: "fixed", "Fixed (Pulseira/Cartão)" }
+                                    option { value: "session", "Session (QR de Mesa)" }
+                                    option { value: "dynamic", "Dynamic" }
+                                }
+                            }
+                            div {
+                                label { class: "block text-sm font-medium text-secondary-700 mb-1", "Categoria (opcional)" }
+                                input {
+                                    class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm",
+                                    placeholder: "ex: pulseira",
+                                    value: "{category}",
+                                    oninput: move |e| category.set(e.value()),
+                                }
+                            }
+                            div {
+                                label { class: "block text-sm font-medium text-secondary-700 mb-1", "Lote (opcional)" }
+                                input {
+                                    class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm",
+                                    placeholder: "ex: lote-2024-01",
+                                    value: "{batch_label}",
+                                    oninput: move |e| batch_label.set(e.value()),
+                                }
+                            }
+                            p { class: "text-xs text-secondary-500",
+                                "Serão criados {end_number() - start_number() + 1} QR codes com status inativo."
+                            }
+                        }
+                        div { class: "flex items-center justify-end gap-3 px-6 py-4 border-t border-secondary-100",
+                            button {
+                                class: "px-4 py-2 text-secondary-700 bg-secondary-100 rounded-lg hover:bg-secondary-200",
+                                onclick: move |_| reset_form(),
+                                "Cancelar"
+                            }
+                            button {
+                                class: "px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50",
+                                disabled: *is_saving.read(),
+                                onclick: handle_create_batch,
+                                if *is_saving.read() { "Criando..." } else { "Criar Lote" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Admin Tags Page
+// ============================================================================
+
+#[component]
+pub fn AdminTags() -> Element {
+    use_auth_guard_with_role("manager");
+
+    let mut show_form = use_signal(|| false);
+    let mut editing_tag = use_signal(|| None::<AdminTag>);
+    let mut is_saving = use_signal(|| false);
+    let mut error_msg = use_signal(|| None::<String>);
+
+    // Form fields
+    let mut name = use_signal(String::new);
+    let mut display_name_pt = use_signal(String::new);
+    let mut display_name_en = use_signal(String::new);
+    let mut color = use_signal(|| "#6366f1".to_string());
+    let mut icon = use_signal(String::new);
+
+    let mut tags_resource = use_resource(|| async { get_admin_tags().await });
+
+    let tags = match tags_resource.read().as_ref() {
+        Some(Ok(list)) => list.clone(),
+        _ => vec![],
+    };
+
+    let mut reset_form = move || {
+        name.set(String::new());
+        display_name_pt.set(String::new());
+        display_name_en.set(String::new());
+        color.set("#6366f1".to_string());
+        icon.set(String::new());
+        editing_tag.set(None);
+        show_form.set(false);
+    };
+
+    let mut open_edit = move |tag: AdminTag| {
+        name.set(tag.name.clone());
+        display_name_pt.set(tag.display_name_pt.clone());
+        display_name_en.set(tag.display_name_en.clone().unwrap_or_default());
+        color.set(tag.color.clone().unwrap_or_else(|| "#6366f1".to_string()));
+        icon.set(tag.icon.clone().unwrap_or_default());
+        editing_tag.set(Some(tag));
+        show_form.set(true);
+    };
+
+    let handle_save = move |_| {
+        let pt = display_name_pt.read().trim().to_string();
+        if pt.is_empty() {
+            error_msg.set(Some("Nome em português é obrigatório".to_string()));
+            return;
+        }
+
+        is_saving.set(true);
+        error_msg.set(None);
+
+        let editing = editing_tag.read().clone();
+
+        let en_val = display_name_en.read().trim().to_string();
+        let color_val = color.read().trim().to_string();
+        let icon_val = icon.read().trim().to_string();
+
+        spawn(async move {
+            let result = if let Some(tag) = editing {
+                update_tag(UpdateTagInput {
+                    id: tag.id,
+                    display_name_pt: Some(pt),
+                    display_name_en: if en_val.is_empty() { None } else { Some(en_val) },
+                    color: if color_val.is_empty() { None } else { Some(color_val) },
+                    icon: if icon_val.is_empty() { None } else { Some(icon_val) },
+                })
+                .await
+                .map(|_| ())
+            } else {
+                create_tag(CreateTagInput {
+                    name: name.read().trim().to_string(),
+                    display_name_pt: pt,
+                    display_name_en: if en_val.is_empty() { None } else { Some(en_val) },
+                    color: if color_val.is_empty() { None } else { Some(color_val) },
+                    icon: if icon_val.is_empty() { None } else { Some(icon_val) },
+                })
+                .await
+                .map(|_| ())
+            };
+
+            match result {
+                Ok(_) => {
+                    show_form.set(false);
+                    editing_tag.set(None);
+                    tags_resource.restart();
+                }
+                Err(e) => {
+                    error_msg.set(Some(e.to_string()));
+                }
+            }
+            is_saving.set(false);
+        });
+    };
+
+    rsx! {
+        div { class: "p-6 max-w-4xl mx-auto",
+            div { class: "flex items-center justify-between mb-6",
+                div {
+                    h1 { class: "text-2xl font-bold text-secondary-900", "Tags" }
+                    p { class: "text-secondary-500 text-sm mt-1", "Gerencie etiquetas para categorias e itens do menu" }
+                }
+                button {
+                    class: "px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700",
+                    onclick: move |_| show_form.set(true),
+                    "+ Nova Tag"
+                }
+            }
+
+            if let Some(err) = error_msg.read().as_ref() {
+                div { class: "mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm",
+                    "{err}"
+                }
+            }
+
+            div { class: "bg-white rounded-xl border border-secondary-100 overflow-hidden",
+                if tags.is_empty() {
+                    div { class: "p-8 text-center text-secondary-400",
+                        p { class: "text-lg", "Nenhuma tag cadastrada" }
+                    }
+                } else {
+                    div { class: "divide-y divide-secondary-50",
+                        for tag in tags.iter() {
+                            {
+                                let tag = tag.clone();
+                                let tag_id = tag.id.clone();
+                                let tag_for_edit = tag.clone();
+                                let tag_for_toggle = tag.clone();
+                                let bg_color = tag.color.as_deref().unwrap_or("#6366f1");
+                                rsx! {
+                                    div { class: "flex items-center gap-4 px-6 py-4",
+                                        // Color pill
+                                        div {
+                                            class: "w-8 h-8 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0",
+                                            style: "background-color: {bg_color}",
+                                            {
+                                                let first = tag.name.chars().next().unwrap_or('T').to_uppercase().to_string();
+                                                rsx! { "{first}" }
+                                            }
+                                        }
+                                        // Info
+                                        div { class: "flex-1 min-w-0",
+                                            p { class: "font-medium text-secondary-900", "{tag.display_name_pt}" }
+                                            p { class: "text-xs text-secondary-400 font-mono", "#{tag.name}" }
+                                        }
+                                        // Status badge
+                                        span {
+                                            class: if tag.is_active {
+                                                "px-2 py-1 rounded text-xs bg-green-100 text-green-700"
+                                            } else {
+                                                "px-2 py-1 rounded text-xs bg-secondary-100 text-secondary-500"
+                                            },
+                                            if tag.is_active { "Ativo" } else { "Inativo" }
+                                        }
+                                        // Actions
+                                        div { class: "flex gap-2",
+                                            button {
+                                                class: "text-secondary-400 hover:text-primary-600 text-sm px-2",
+                                                onclick: move |_| open_edit(tag_for_edit.clone()),
+                                                "Editar"
+                                            }
+                                            button {
+                                                class: "text-secondary-400 hover:text-secondary-600 text-sm px-2",
+                                                onclick: move |_| {
+                                                    let tid = tag_for_toggle.id.clone();
+                                                    let active = !tag_for_toggle.is_active;
+                                                    spawn(async move {
+                                                        if toggle_tag_status(tid, active).await.is_ok() {
+                                                            tags_resource.restart();
+                                                        }
+                                                    });
+                                                },
+                                                if tag.is_active { "Desativar" } else { "Ativar" }
+                                            }
+                                            button {
+                                                class: "text-red-400 hover:text-red-600 text-sm px-2",
+                                                onclick: move |_| {
+                                                    let tid = tag_id.clone();
+                                                    spawn(async move {
+                                                        if delete_tag(tid).await.is_ok() {
+                                                            tags_resource.restart();
+                                                        }
+                                                    });
+                                                },
+                                                "Excluir"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Form modal
+            if *show_form.read() {
+                div { class: "fixed inset-0 bg-black/50 flex items-center justify-center z-50",
+                    div { class: "bg-white rounded-xl shadow-xl w-full max-w-md mx-4",
+                        div { class: "px-6 py-4 border-b border-secondary-100",
+                            h2 { class: "text-lg font-semibold text-secondary-900",
+                                if editing_tag.read().is_some() { "Editar Tag" } else { "Nova Tag" }
+                            }
+                        }
+                        div { class: "px-6 py-4 space-y-4",
+                            if editing_tag.read().is_none() {
+                                div {
+                                    label { class: "block text-sm font-medium text-secondary-700 mb-1", "Slug (nome técnico)" }
+                                    input {
+                                        class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm font-mono",
+                                        placeholder: "ex: vegano, sem-gluten",
+                                        value: "{name}",
+                                        oninput: move |e| name.set(e.value()),
+                                    }
+                                    p { class: "text-xs text-secondary-400 mt-1", "Lowercase, use hífens. Não pode ser alterado depois." }
+                                }
+                            }
+                            div {
+                                label { class: "block text-sm font-medium text-secondary-700 mb-1", "Nome em Português" }
+                                input {
+                                    class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm",
+                                    placeholder: "ex: Vegano",
+                                    value: "{display_name_pt}",
+                                    oninput: move |e| display_name_pt.set(e.value()),
+                                }
+                            }
+                            div {
+                                label { class: "block text-sm font-medium text-secondary-700 mb-1", "Nome em Inglês (opcional)" }
+                                input {
+                                    class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm",
+                                    placeholder: "ex: Vegan",
+                                    value: "{display_name_en}",
+                                    oninput: move |e| display_name_en.set(e.value()),
+                                }
+                            }
+                            div { class: "grid grid-cols-2 gap-3",
+                                div {
+                                    label { class: "block text-sm font-medium text-secondary-700 mb-1", "Cor" }
+                                    div { class: "flex gap-2",
+                                        input {
+                                            r#type: "color",
+                                            class: "w-10 h-10 rounded border border-secondary-200 cursor-pointer",
+                                            value: "{color}",
+                                            oninput: move |e| color.set(e.value()),
+                                        }
+                                        input {
+                                            class: "flex-1 border border-secondary-200 rounded-lg px-3 py-2 text-sm font-mono",
+                                            value: "{color}",
+                                            oninput: move |e| color.set(e.value()),
+                                        }
+                                    }
+                                }
+                                div {
+                                    label { class: "block text-sm font-medium text-secondary-700 mb-1", "Ícone (opcional)" }
+                                    input {
+                                        class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm",
+                                        placeholder: "ex: leaf",
+                                        value: "{icon}",
+                                        oninput: move |e| icon.set(e.value()),
+                                    }
+                                }
+                            }
+                        }
+                        div { class: "flex items-center justify-end gap-3 px-6 py-4 border-t border-secondary-100",
+                            button {
+                                class: "px-4 py-2 text-secondary-700 bg-secondary-100 rounded-lg hover:bg-secondary-200",
+                                onclick: move |_| reset_form(),
+                                "Cancelar"
+                            }
+                            button {
+                                class: "px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50",
+                                disabled: *is_saving.read(),
+                                onclick: handle_save,
+                                if *is_saving.read() { "Salvando..." } else { "Salvar" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Admin Invites Page
+// ============================================================================
+
+#[component]
+pub fn AdminInvites() -> Element {
+    use_auth_guard_with_role("tenant_admin");
+
+    let mut show_form = use_signal(|| false);
+    let mut is_sending = use_signal(|| false);
+    let mut error_msg = use_signal(|| None::<String>);
+
+    // Form fields
+    let mut invite_email = use_signal(String::new);
+    let mut invite_role = use_signal(|| "employee".to_string());
+
+    let mut invites_resource = use_resource(|| async { get_admin_invites().await });
+
+    let invites = match invites_resource.read().as_ref() {
+        Some(Ok(list)) => list.clone(),
+        _ => vec![],
+    };
+
+    let handle_send = move |_| {
+        let email = invite_email.read().trim().to_string();
+        if email.is_empty() {
+            error_msg.set(Some("Email é obrigatório".to_string()));
+            return;
+        }
+        is_sending.set(true);
+        error_msg.set(None);
+
+        let input = CreateInviteInput {
+            email,
+            role: invite_role.read().clone(),
+            unit_id: None,
+        };
+
+        spawn(async move {
+            match send_invite(input).await {
+                Ok(_) => {
+                    show_form.set(false);
+                    invite_email.set(String::new());
+                    invites_resource.restart();
+                }
+                Err(e) => {
+                    error_msg.set(Some(e.to_string()));
+                }
+            }
+            is_sending.set(false);
+        });
+    };
+
+    rsx! {
+        div { class: "p-6 max-w-4xl mx-auto",
+            div { class: "flex items-center justify-between mb-6",
+                div {
+                    h1 { class: "text-2xl font-bold text-secondary-900", "Convites" }
+                    p { class: "text-secondary-500 text-sm mt-1", "Convide novos usuários para o sistema" }
+                }
+                button {
+                    class: "px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700",
+                    onclick: move |_| show_form.set(true),
+                    "+ Enviar Convite"
+                }
+            }
+
+            if let Some(err) = error_msg.read().as_ref() {
+                div { class: "mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm",
+                    "{err}"
+                }
+            }
+
+            // Invite form
+            if *show_form.read() {
+                div { class: "bg-white rounded-xl border border-secondary-100 p-6 mb-6",
+                    h2 { class: "text-base font-semibold text-secondary-900 mb-4", "Novo Convite" }
+                    div { class: "grid grid-cols-1 sm:grid-cols-2 gap-4",
+                        div {
+                            label { class: "block text-sm font-medium text-secondary-700 mb-1", "Email" }
+                            input {
+                                class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm",
+                                r#type: "email",
+                                placeholder: "usuario@email.com",
+                                value: "{invite_email}",
+                                oninput: move |e| invite_email.set(e.value()),
+                            }
+                        }
+                        div {
+                            label { class: "block text-sm font-medium text-secondary-700 mb-1", "Papel" }
+                            select {
+                                class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm",
+                                onchange: move |e| invite_role.set(e.value()),
+                                option { value: "employee", "Funcionário" }
+                                option { value: "manager", "Gerente" }
+                                option { value: "tenant_staff", "Staff Admin" }
+                                option { value: "tenant_admin", "Admin" }
+                            }
+                        }
+                    }
+                    div { class: "flex gap-3 mt-4",
+                        button {
+                            class: "px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50",
+                            disabled: *is_sending.read(),
+                            onclick: handle_send,
+                            if *is_sending.read() { "Enviando..." } else { "Enviar Convite" }
+                        }
+                        button {
+                            class: "px-4 py-2 text-secondary-700 bg-secondary-100 rounded-lg hover:bg-secondary-200",
+                            onclick: move |_| show_form.set(false),
+                            "Cancelar"
+                        }
+                    }
+                }
+            }
+
+            // Invites list
+            div { class: "bg-white rounded-xl border border-secondary-100 overflow-hidden",
+                if invites.is_empty() {
+                    div { class: "p-8 text-center text-secondary-400",
+                        p { class: "text-lg", "Nenhum convite enviado" }
+                    }
+                } else {
+                    div { class: "divide-y divide-secondary-50",
+                        for inv in invites.iter() {
+                            {
+                                let inv = inv.clone();
+                                let inv_id = inv.id.clone();
+                                let status_class = if inv.accepted {
+                                    "bg-green-100 text-green-700"
+                                } else if inv.expired {
+                                    "bg-red-100 text-red-600"
+                                } else {
+                                    "bg-yellow-100 text-yellow-700"
+                                };
+                                let status_label = if inv.accepted {
+                                    "Aceito"
+                                } else if inv.expired {
+                                    "Expirado"
+                                } else {
+                                    "Pendente"
+                                };
+                                rsx! {
+                                    div { class: "flex items-center gap-4 px-6 py-4",
+                                        div { class: "flex-1 min-w-0",
+                                            p { class: "font-medium text-secondary-900", "{inv.email}" }
+                                            p { class: "text-xs text-secondary-400 mt-0.5",
+                                                "Papel: {inv.role} · Expira: {inv.expires_at}"
+                                            }
+                                        }
+                                        span { class: "px-2 py-1 rounded text-xs font-medium {status_class}",
+                                            "{status_label}"
+                                        }
+                                        if !inv.accepted && !inv.expired {
+                                            button {
+                                                class: "text-red-400 hover:text-red-600 text-sm px-3",
+                                                onclick: move |_| {
+                                                    let iid = inv_id.clone();
+                                                    spawn(async move {
+                                                        if cancel_invite(iid).await.is_ok() {
+                                                            invites_resource.restart();
+                                                        }
+                                                    });
+                                                },
+                                                "Cancelar"
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

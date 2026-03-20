@@ -7,7 +7,9 @@ use dioxus::prelude::*;
 
 // Import page components
 use crate::components::layout::MainLayout;
-use crate::pages::admin::{AdminAreas, AdminCategories, AdminMenu, AdminSettings, AdminTables, AdminUsers};
+use crate::pages::admin::{AdminAreas, AdminCategories, AdminInvites, AdminMenu, AdminQrCodes, AdminSettings, AdminTables, AdminTags, AdminUsers};
+use crate::pages::platform::PlatformDashboard;
+use crate::pages::reports::Reports;
 use crate::pages::auth::login::Login;
 use crate::pages::cashier::Cashier;
 use crate::pages::dashboard::Dashboard;
@@ -110,6 +112,26 @@ pub enum Route {
         /// Admin tables
         #[route("/admin/tables")]
         AdminTables {},
+
+        /// Admin QR codes
+        #[route("/admin/qr-codes")]
+        AdminQrCodes {},
+
+        /// Admin tags
+        #[route("/admin/tags")]
+        AdminTags {},
+
+        /// Admin invites
+        #[route("/admin/invites")]
+        AdminInvites {},
+
+        /// Reports & analytics
+        #[route("/reports")]
+        Reports {},
+
+        /// Platform admin dashboard
+        #[route("/platform")]
+        PlatformDashboard {},
     #[end_layout]
 
     // =========================================================================

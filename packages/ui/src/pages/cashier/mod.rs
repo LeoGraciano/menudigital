@@ -19,11 +19,13 @@ use crate::components::ui::use_toast;
 use crate::hooks::use_auth_guard_with_persona;
 use api::functions::cashier::{
     confirm_external_payment, get_cashier_tab_details, get_cashier_tabs, get_tab_payments,
-    process_payment, reopen_tab, request_payment, update_tab_fees,
+    merge_tabs, process_payment, reopen_tab, request_payment, split_tab, transfer_tab_items,
+    update_tab_fees, MergeTabsInput, SplitTabInput, TabSummary, TransferItemInput,
+    TransferItemsInput,
 };
 use api::shared::models::cashier::{
-    CashierMode, CashierTabResponse, CashierTabsResponse, ConfirmExternalPaymentRequest,
-    CreatePaymentInput, PaymentMethod, PaymentMethodHint,
+    CashierMode, CashierTabDetails, CashierTabResponse, CashierTabsResponse,
+    ConfirmExternalPaymentRequest, CreatePaymentInput, PaymentMethod, PaymentMethodHint,
 };
 use api::shared::models::tab::TabStatus;
 use crate::stores::{use_auth, use_unit_context};
@@ -42,6 +44,10 @@ pub fn Cashier() -> Element {
     let mut selected_tab = use_signal(|| None::<String>);
     let mut show_confirmation_modal = use_signal(|| false);
     let mut active_filter = use_signal(|| "awaiting_payment".to_string());
+    // Split / Merge / Transfer modal state
+    let mut split_tab_id = use_signal(|| None::<String>);
+    let mut merge_tab_id = use_signal(|| None::<String>);
+    let mut transfer_tab_id = use_signal(|| None::<String>);
 
     // Get effective unit ID from context
     let user_unit_id = auth.user().and_then(|u| u.unit_id.clone());
@@ -191,7 +197,19 @@ pub fn Cashier() -> Element {
                                     move |_| {
                                         resource.restart();
                                     }
-                                }
+                                },
+                                on_split: {
+                                    let tid = tab.id.clone();
+                                    move |_| split_tab_id.set(Some(tid.clone()))
+                                },
+                                on_merge: {
+                                    let tid = tab.id.clone();
+                                    move |_| merge_tab_id.set(Some(tid.clone()))
+                                },
+                                on_transfer: {
+                                    let tid = tab.id.clone();
+                                    move |_| transfer_tab_id.set(Some(tid.clone()))
+                                },
                             }
                         }
                     }
@@ -289,6 +307,44 @@ pub fn Cashier() -> Element {
                     }
                 }
             }
+
+            // Split Tab modal
+            if let Some(tab_id) = split_tab_id.read().clone() {
+                SplitTabModal {
+                    tab_id: tab_id,
+                    on_close: move |_| split_tab_id.set(None),
+                    on_success: move |_| {
+                        split_tab_id.set(None);
+                        tabs_resource.restart();
+                    }
+                }
+            }
+
+            // Merge Tabs modal
+            if let Some(tab_id) = merge_tab_id.read().clone() {
+                MergeTabsModal {
+                    tab_id: tab_id,
+                    unit_id: effective_unit_id.clone().unwrap_or_default(),
+                    on_close: move |_| merge_tab_id.set(None),
+                    on_success: move |_| {
+                        merge_tab_id.set(None);
+                        tabs_resource.restart();
+                    }
+                }
+            }
+
+            // Transfer Items modal
+            if let Some(tab_id) = transfer_tab_id.read().clone() {
+                TransferItemsModal {
+                    tab_id: tab_id,
+                    unit_id: effective_unit_id.clone().unwrap_or_default(),
+                    on_close: move |_| transfer_tab_id.set(None),
+                    on_success: move |_| {
+                        transfer_tab_id.set(None);
+                        tabs_resource.restart();
+                    }
+                }
+            }
         }
     }
 }
@@ -366,6 +422,9 @@ fn CashierTabCard(
     cashier_mode: CashierMode,
     on_select: EventHandler<()>,
     on_reopen: EventHandler<()>,
+    on_split: EventHandler<()>,
+    on_merge: EventHandler<()>,
+    on_transfer: EventHandler<()>,
 ) -> Element {
     let _auth = use_auth();
     let mut toast = use_toast();
@@ -542,17 +601,36 @@ fn CashierTabCard(
                         }
                     }
                 } else if is_open {
-                    div { class: "flex gap-2",
-                        button {
-                            class: "flex-1 py-2 bg-secondary-200 hover:bg-secondary-300 text-secondary-700 font-medium rounded-lg transition-colors",
-                            onclick: move |_| on_select.call(()),
-                            "Ver Detalhes"
+                    div { class: "space-y-2",
+                        div { class: "flex gap-2",
+                            button {
+                                class: "flex-1 py-2 bg-secondary-200 hover:bg-secondary-300 text-secondary-700 font-medium rounded-lg transition-colors",
+                                onclick: move |_| on_select.call(()),
+                                "Ver Detalhes"
+                            }
+                            button {
+                                class: "flex-1 py-2 bg-yellow-500 hover:bg-yellow-600 text-white font-medium rounded-lg transition-colors disabled:opacity-50",
+                                disabled: *is_requesting_payment.read(),
+                                onclick: handle_request_payment,
+                                if *is_requesting_payment.read() { "..." } else { "Pedir Conta" }
+                            }
                         }
-                        button {
-                            class: "flex-1 py-2 bg-yellow-500 hover:bg-yellow-600 text-white font-medium rounded-lg transition-colors disabled:opacity-50",
-                            disabled: *is_requesting_payment.read(),
-                            onclick: handle_request_payment,
-                            if *is_requesting_payment.read() { "..." } else { "Pedir Conta" }
+                        div { class: "flex gap-1",
+                            button {
+                                class: "flex-1 py-1.5 text-xs bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium rounded-lg transition-colors border border-blue-200",
+                                onclick: move |_| on_split.call(()),
+                                "Dividir"
+                            }
+                            button {
+                                class: "flex-1 py-1.5 text-xs bg-purple-50 hover:bg-purple-100 text-purple-700 font-medium rounded-lg transition-colors border border-purple-200",
+                                onclick: move |_| on_merge.call(()),
+                                "Unir"
+                            }
+                            button {
+                                class: "flex-1 py-1.5 text-xs bg-orange-50 hover:bg-orange-100 text-orange-700 font-medium rounded-lg transition-colors border border-orange-200",
+                                onclick: move |_| on_transfer.call(()),
+                                "Transferir"
+                            }
                         }
                     }
                 } else if is_paid && tab.can_reopen {
@@ -1506,6 +1584,444 @@ fn PaymentMethodButton(
             onclick: move |_| selected.set(method),
             span { class: "text-xl", "{icon}" }
             span { class: "text-xs font-medium text-secondary-700", "{label}" }
+        }
+    }
+}
+
+// ============================================================================
+// Split Tab Modal
+// ============================================================================
+
+#[component]
+fn SplitTabModal(
+    tab_id: String,
+    on_close: EventHandler<()>,
+    on_success: EventHandler<TabSummary>,
+) -> Element {
+    let mut customer_name = use_signal(String::new);
+    let mut is_saving = use_signal(|| false);
+    let mut error_msg = use_signal(|| None::<String>);
+    let mut toast = use_toast();
+
+    let handle_split = move |_| {
+        let name = customer_name.read().trim().to_string();
+        if name.is_empty() {
+            error_msg.set(Some("Informe o nome do novo cliente".to_string()));
+            return;
+        }
+        let input = SplitTabInput {
+            tab_id: tab_id.clone(),
+            customer_name: name,
+            customer_document: None,
+        };
+        is_saving.set(true);
+        error_msg.set(None);
+        spawn(async move {
+            match split_tab(input).await {
+                Ok(summary) => {
+                    toast.success(format!("Comanda dividida! Nova comanda: {}", summary.tab_number));
+                    on_success.call(summary);
+                }
+                Err(e) => error_msg.set(Some(e.to_string())),
+            }
+            is_saving.set(false);
+        });
+    };
+
+    rsx! {
+        div { class: "fixed inset-0 bg-black/50 flex items-center justify-center z-50",
+            div { class: "bg-white rounded-xl shadow-xl w-full max-w-sm mx-4",
+                div { class: "px-6 py-4 border-b border-secondary-100",
+                    h2 { class: "text-lg font-semibold", "Dividir Comanda" }
+                    p { class: "text-sm text-secondary-500 mt-1",
+                        "Cria uma nova comanda separada na mesma mesa para outro cliente."
+                    }
+                }
+                div { class: "px-6 py-4 space-y-4",
+                    if let Some(ref err) = *error_msg.read() {
+                        div { class: "p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm",
+                            "{err}"
+                        }
+                    }
+                    div {
+                        label { class: "block text-sm font-medium text-secondary-700 mb-1",
+                            "Nome do novo cliente"
+                        }
+                        input {
+                            class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm",
+                            placeholder: "ex: Maria Silva",
+                            value: "{customer_name}",
+                            oninput: move |e| customer_name.set(e.value()),
+                        }
+                    }
+                }
+                div { class: "flex gap-3 px-6 py-4 border-t border-secondary-100",
+                    button {
+                        class: "flex-1 py-2 text-secondary-700 bg-secondary-100 rounded-lg hover:bg-secondary-200",
+                        onclick: move |_| on_close.call(()),
+                        "Cancelar"
+                    }
+                    button {
+                        class: "flex-1 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50",
+                        disabled: *is_saving.read(),
+                        onclick: handle_split,
+                        if *is_saving.read() { "Dividindo..." } else { "Dividir" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Merge Tabs Modal
+// ============================================================================
+
+#[component]
+fn MergeTabsModal(
+    tab_id: String,
+    unit_id: String,
+    on_close: EventHandler<()>,
+    on_success: EventHandler<TabSummary>,
+) -> Element {
+    let mut selected_sources = use_signal(Vec::<String>::new);
+    let mut reason = use_signal(String::new);
+    let mut is_saving = use_signal(|| false);
+    let mut error_msg = use_signal(|| None::<String>);
+    let mut toast = use_toast();
+
+    let target_tab_id = tab_id.clone();
+
+    // Fetch all open tabs for this unit to let user pick which to merge
+    let unit_for_resource = unit_id.clone();
+    let tabs_resource = use_resource(move || {
+        let uid = unit_for_resource.clone();
+        async move { get_cashier_tabs(uid, Some("open".to_string())).await }
+    });
+
+    let other_tabs: Vec<CashierTabResponse> = match tabs_resource.read().as_ref() {
+        Some(Ok(r)) => r.tabs.iter().filter(|t| t.id != tab_id).cloned().collect(),
+        _ => vec![],
+    };
+
+    let handle_merge = move |_| {
+        let sources = selected_sources.read().clone();
+        if sources.is_empty() {
+            error_msg.set(Some("Selecione ao menos uma comanda para unir".to_string()));
+            return;
+        }
+        let input = MergeTabsInput {
+            target_tab_id: target_tab_id.clone(),
+            source_tab_ids: sources,
+            reason: {
+                let r = reason.read().trim().to_string();
+                if r.is_empty() { None } else { Some(r) }
+            },
+        };
+        is_saving.set(true);
+        error_msg.set(None);
+        spawn(async move {
+            match merge_tabs(input).await {
+                Ok(summary) => {
+                    toast.success("Comandas unidas com sucesso!");
+                    on_success.call(summary);
+                }
+                Err(e) => error_msg.set(Some(e.to_string())),
+            }
+            is_saving.set(false);
+        });
+    };
+
+    rsx! {
+        div { class: "fixed inset-0 bg-black/50 flex items-center justify-center z-50",
+            div { class: "bg-white rounded-xl shadow-xl w-full max-w-md mx-4",
+                div { class: "px-6 py-4 border-b border-secondary-100",
+                    h2 { class: "text-lg font-semibold", "Unir Comandas" }
+                    p { class: "text-sm text-secondary-500 mt-1",
+                        "As comandas selecionadas serão unidas a esta comanda."
+                    }
+                }
+                div { class: "px-6 py-4 space-y-4 max-h-80 overflow-y-auto",
+                    if let Some(ref err) = *error_msg.read() {
+                        div { class: "p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm",
+                            "{err}"
+                        }
+                    }
+                    if other_tabs.is_empty() {
+                        p { class: "text-secondary-400 text-sm text-center py-4",
+                            "Nenhuma outra comanda aberta encontrada."
+                        }
+                    }
+                    for t in other_tabs.iter() {
+                        {
+                            let tid = t.id.clone();
+                            let tid2 = t.id.clone();
+                            let label = t.table_name.clone()
+                                .or_else(|| t.table_number.clone().map(|n| format!("Mesa {}", n)))
+                                .unwrap_or_else(|| format!("Comanda {}", t.tab_number));
+                            let is_checked = selected_sources.read().contains(&tid);
+                            rsx! {
+                                label { class: "flex items-center gap-3 p-3 border border-secondary-200 rounded-lg cursor-pointer hover:bg-secondary-50",
+                                    input {
+                                        r#type: "checkbox",
+                                        class: "w-4 h-4 accent-purple-600",
+                                        checked: is_checked,
+                                        onchange: move |e| {
+                                            let mut list = selected_sources.write();
+                                            if e.checked() {
+                                                list.push(tid.clone());
+                                            } else {
+                                                list.retain(|x| x != &tid);
+                                            }
+                                        },
+                                    }
+                                    div {
+                                        p { class: "text-sm font-medium text-secondary-900", "{label}" }
+                                        p { class: "text-xs text-secondary-500",
+                                            if let Some(ref name) = t.customer_name {
+                                                "{name} · "
+                                            }
+                                            "R$ {t.total:.2}"
+                                        }
+                                    }
+                                    span { class: "ml-auto text-xs text-secondary-400", "#{tid2}" }
+                                }
+                            }
+                        }
+                    }
+                    div {
+                        label { class: "block text-sm font-medium text-secondary-700 mb-1", "Motivo (opcional)" }
+                        input {
+                            class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm",
+                            placeholder: "ex: clientes pediram para unir",
+                            value: "{reason}",
+                            oninput: move |e| reason.set(e.value()),
+                        }
+                    }
+                }
+                div { class: "flex gap-3 px-6 py-4 border-t border-secondary-100",
+                    button {
+                        class: "flex-1 py-2 text-secondary-700 bg-secondary-100 rounded-lg hover:bg-secondary-200",
+                        onclick: move |_| on_close.call(()),
+                        "Cancelar"
+                    }
+                    button {
+                        class: "flex-1 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50",
+                        disabled: *is_saving.read() || selected_sources.read().is_empty(),
+                        onclick: handle_merge,
+                        if *is_saving.read() { "Unindo..." } else { "Unir Comandas" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Transfer Items Modal
+// ============================================================================
+
+#[component]
+fn TransferItemsModal(
+    tab_id: String,
+    unit_id: String,
+    on_close: EventHandler<()>,
+    on_success: EventHandler<()>,
+) -> Element {
+    let mut target_tab_id = use_signal(String::new);
+    let mut selected_items = use_signal(Vec::<(String, i32)>::new); // (order_item_id, qty)
+    let mut reason = use_signal(String::new);
+    let mut is_saving = use_signal(|| false);
+    let mut error_msg = use_signal(|| None::<String>);
+    let mut toast = use_toast();
+
+    let source_tab_id = tab_id.clone();
+    let source_tab_id2 = tab_id.clone();
+
+    // Fetch source tab details (items)
+    let details_resource = use_resource(move || {
+        let tid = source_tab_id.clone();
+        async move { get_cashier_tab_details(tid).await }
+    });
+
+    // Fetch other open tabs for target selection
+    let unit_for_resource = unit_id.clone();
+    let tabs_resource = use_resource(move || {
+        let uid = unit_for_resource.clone();
+        async move { get_cashier_tabs(uid, Some("open".to_string())).await }
+    });
+
+    let source_items = match details_resource.read().as_ref() {
+        Some(Ok(CashierTabDetails { items, .. })) => items.clone(),
+        _ => vec![],
+    };
+
+    let other_tabs: Vec<CashierTabResponse> = match tabs_resource.read().as_ref() {
+        Some(Ok(r)) => r.tabs.iter().filter(|t| t.id != source_tab_id2).cloned().collect(),
+        _ => vec![],
+    };
+
+    let handle_transfer = move |_| {
+        let target = target_tab_id.read().clone();
+        if target.is_empty() {
+            error_msg.set(Some("Selecione a comanda de destino".to_string()));
+            return;
+        }
+        let items_selected = selected_items.read().clone();
+        if items_selected.is_empty() {
+            error_msg.set(Some("Selecione ao menos um item para transferir".to_string()));
+            return;
+        }
+        let input = TransferItemsInput {
+            source_tab_id: tab_id.clone(),
+            target_tab_id: target,
+            items: items_selected.into_iter().map(|(id, qty)| TransferItemInput {
+                order_item_id: id,
+                quantity: qty,
+            }).collect(),
+            reason: {
+                let r = reason.read().trim().to_string();
+                if r.is_empty() { None } else { Some(r) }
+            },
+        };
+        is_saving.set(true);
+        error_msg.set(None);
+        spawn(async move {
+            match transfer_tab_items(input).await {
+                Ok(()) => {
+                    toast.success("Itens transferidos com sucesso!");
+                    on_success.call(());
+                }
+                Err(e) => error_msg.set(Some(e.to_string())),
+            }
+            is_saving.set(false);
+        });
+    };
+
+    rsx! {
+        div { class: "fixed inset-0 bg-black/50 flex items-center justify-center z-50",
+            div { class: "bg-white rounded-xl shadow-xl w-full max-w-lg mx-4",
+                div { class: "px-6 py-4 border-b border-secondary-100",
+                    h2 { class: "text-lg font-semibold", "Transferir Itens" }
+                    p { class: "text-sm text-secondary-500 mt-1",
+                        "Selecione os itens e a comanda de destino."
+                    }
+                }
+                div { class: "px-6 py-4 space-y-4 max-h-96 overflow-y-auto",
+                    if let Some(ref err) = *error_msg.read() {
+                        div { class: "p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm",
+                            "{err}"
+                        }
+                    }
+
+                    // Target tab selector
+                    div {
+                        label { class: "block text-sm font-medium text-secondary-700 mb-1", "Comanda de destino" }
+                        select {
+                            class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm",
+                            onchange: move |e| target_tab_id.set(e.value()),
+                            option { value: "", "Selecione a comanda destino" }
+                            for t in other_tabs.iter() {
+                                {
+                                    let label = t.table_name.clone()
+                                        .or_else(|| t.table_number.clone().map(|n| format!("Mesa {}", n)))
+                                        .unwrap_or_else(|| format!("Comanda {}", t.tab_number));
+                                    let tid = t.id.clone();
+                                    rsx! {
+                                        option { value: "{tid}", "{label} — R$ {t.total:.2}" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Items list
+                    div {
+                        p { class: "text-sm font-medium text-secondary-700 mb-2", "Itens para transferir" }
+                        if source_items.is_empty() {
+                            p { class: "text-secondary-400 text-sm text-center py-2", "Carregando itens..." }
+                        }
+                        for item in source_items.iter() {
+                            {
+                                let iid = item.id.clone();
+                                let iid2 = item.id.clone();
+                                let max_qty = item.quantity;
+                                let is_selected = selected_items.read().iter().any(|(id, _)| id == &iid);
+                                let sel_qty = selected_items.read().iter()
+                                    .find(|(id, _)| id == &iid)
+                                    .map(|(_, q)| *q)
+                                    .unwrap_or(max_qty);
+                                rsx! {
+                                    div { class: "flex items-center gap-3 p-3 border border-secondary-100 rounded-lg",
+                                        input {
+                                            r#type: "checkbox",
+                                            class: "w-4 h-4 accent-orange-600",
+                                            checked: is_selected,
+                                            onchange: move |e| {
+                                                let mut list = selected_items.write();
+                                                if e.checked() {
+                                                    list.push((iid.clone(), max_qty));
+                                                } else {
+                                                    list.retain(|(id, _)| id != &iid);
+                                                }
+                                            },
+                                        }
+                                        div { class: "flex-1",
+                                            p { class: "text-sm font-medium text-secondary-900", "{item.menu_item_name}" }
+                                            p { class: "text-xs text-secondary-500", "Qtd: {item.quantity} · R$ {item.unit_price:.2}/un" }
+                                        }
+                                        if is_selected && max_qty > 1 {
+                                            div { class: "flex items-center gap-1",
+                                                p { class: "text-xs text-secondary-500", "Qtd:" }
+                                                input {
+                                                    r#type: "number",
+                                                    class: "w-14 border border-secondary-200 rounded px-2 py-1 text-xs text-center",
+                                                    min: "1",
+                                                    max: "{max_qty}",
+                                                    value: "{sel_qty}",
+                                                    oninput: move |e| {
+                                                        if let Ok(q) = e.value().parse::<i32>() {
+                                                            let q = q.max(1).min(max_qty);
+                                                            let mut list = selected_items.write();
+                                                            if let Some(entry) = list.iter_mut().find(|(id, _)| id == &iid2) {
+                                                                entry.1 = q;
+                                                            }
+                                                        }
+                                                    },
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Reason
+                    div {
+                        label { class: "block text-sm font-medium text-secondary-700 mb-1", "Motivo (opcional)" }
+                        input {
+                            class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm",
+                            placeholder: "ex: cliente mudou de mesa",
+                            value: "{reason}",
+                            oninput: move |e| reason.set(e.value()),
+                        }
+                    }
+                }
+                div { class: "flex gap-3 px-6 py-4 border-t border-secondary-100",
+                    button {
+                        class: "flex-1 py-2 text-secondary-700 bg-secondary-100 rounded-lg hover:bg-secondary-200",
+                        onclick: move |_| on_close.call(()),
+                        "Cancelar"
+                    }
+                    button {
+                        class: "flex-1 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:opacity-50",
+                        disabled: *is_saving.read(),
+                        onclick: handle_transfer,
+                        if *is_saving.read() { "Transferindo..." } else { "Transferir Itens" }
+                    }
+                }
+            }
         }
     }
 }

@@ -1922,3 +1922,175 @@ mod tests {
         }
     }
 }
+
+// ============================================================================
+// Tab Operations: Split / Merge / Transfer
+// ============================================================================
+
+/// Split input: creates a new tab in the same table session
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SplitTabInput {
+    pub tab_id: String,
+    pub customer_name: String,
+    pub customer_document: Option<String>,
+}
+
+/// Merge input: merge source tabs into the target tab
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MergeTabsInput {
+    pub target_tab_id: String,
+    pub source_tab_ids: Vec<String>,
+    pub reason: Option<String>,
+}
+
+/// Transfer items input
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TransferItemInput {
+    pub order_item_id: String,
+    pub quantity: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TransferItemsInput {
+    pub source_tab_id: String,
+    pub target_tab_id: String,
+    pub items: Vec<TransferItemInput>,
+    pub reason: Option<String>,
+}
+
+/// Simplified tab info returned from split/merge/transfer
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TabSummary {
+    pub id: String,
+    pub tab_number: String,
+    pub customer_name: Option<String>,
+    pub status: String,
+    pub subtotal: String,
+}
+
+#[cfg(feature = "server")]
+fn tab_to_summary(tab: crate::models::Tab) -> TabSummary {
+    TabSummary {
+        id: tab.id.to_string(),
+        tab_number: tab.tab_number,
+        customer_name: tab.customer_name,
+        status: tab.status,
+        subtotal: tab.subtotal.to_string(),
+    }
+}
+
+/// Split a tab into two (creates a sibling tab in the same session)
+#[server]
+pub async fn split_tab(input: SplitTabInput) -> Result<TabSummary, ServerFnError> {
+    use uuid::Uuid;
+    #[cfg(feature = "server")]
+    use crate::{
+        db::get_pool,
+        models::tab::SplitTabRequest,
+        services::tab_service::TabService,
+    };
+
+    let auth = extract_auth().await?;
+    let tenant_id = auth.require_tenant()?;
+
+    let tab_uuid = Uuid::parse_str(&input.tab_id)
+        .map_err(|_| ServerFnError::new("Invalid tab ID"))?;
+
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    let req = SplitTabRequest {
+        customer_name: input.customer_name,
+        customer_document: input.customer_document,
+    };
+
+    let (_original, new_tab) = TabService::split(pool, tab_uuid, tenant_id, req)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    Ok(tab_to_summary(new_tab))
+}
+
+/// Merge source tabs into the target tab
+#[server]
+pub async fn merge_tabs(input: MergeTabsInput) -> Result<TabSummary, ServerFnError> {
+    use uuid::Uuid;
+    #[cfg(feature = "server")]
+    use crate::{
+        db::get_pool,
+        models::tab::MergeTabsRequest,
+        services::tab_service::TabService,
+    };
+
+    let auth = extract_auth().await?;
+    let tenant_id = auth.require_tenant()?;
+    let user_id = auth.user_id;
+
+    let target_uuid = Uuid::parse_str(&input.target_tab_id)
+        .map_err(|_| ServerFnError::new("Invalid target tab ID"))?;
+
+    let source_ids: Vec<Uuid> = input
+        .source_tab_ids
+        .iter()
+        .map(|s| Uuid::parse_str(s).map_err(|_| ServerFnError::new("Invalid source tab ID")))
+        .collect::<Result<_, _>>()?;
+
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    let req = MergeTabsRequest {
+        source_tab_ids: source_ids,
+        reason: input.reason,
+    };
+
+    let (updated_target, _merged, _history) = TabService::merge(pool, target_uuid, tenant_id, user_id, req)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    Ok(tab_to_summary(updated_target))
+}
+
+/// Transfer order items from one tab to another
+#[server]
+pub async fn transfer_tab_items(input: TransferItemsInput) -> Result<(), ServerFnError> {
+    use uuid::Uuid;
+    #[cfg(feature = "server")]
+    use crate::{
+        db::get_pool,
+        models::tab::{TransferItemEntry, TransferItemsRequest},
+        services::tab_service::TabService,
+    };
+
+    let auth = extract_auth().await?;
+    let tenant_id = auth.require_tenant()?;
+    let user_id = auth.user_id;
+
+    let source_uuid = Uuid::parse_str(&input.source_tab_id)
+        .map_err(|_| ServerFnError::new("Invalid source tab ID"))?;
+    let target_uuid = Uuid::parse_str(&input.target_tab_id)
+        .map_err(|_| ServerFnError::new("Invalid target tab ID"))?;
+
+    let items: Vec<TransferItemEntry> = input
+        .items
+        .into_iter()
+        .map(|i| {
+            Ok(TransferItemEntry {
+                order_item_id: Uuid::parse_str(&i.order_item_id)
+                    .map_err(|_| ServerFnError::new("Invalid order item ID"))?,
+                quantity: i.quantity,
+            })
+        })
+        .collect::<Result<_, ServerFnError>>()?;
+
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    let req = TransferItemsRequest {
+        target_tab_id: target_uuid,
+        items,
+        reason: input.reason,
+    };
+
+    TabService::transfer_items(pool, source_uuid, tenant_id, user_id, req)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    Ok(())
+}

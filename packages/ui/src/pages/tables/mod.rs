@@ -11,7 +11,7 @@ use crate::components::tables::{TableFilter, TableMap, ViewToggle};
 use crate::components::ui::{Skeleton, use_toast};
 use crate::hooks::use_auth_guard_with_personas;
 use crate::router::Route;
-use api::functions::tables::{get_tables, get_tables_summary, open_table_session};
+use api::functions::tables::{get_tables, get_tables_summary, open_table_session, transfer_table_session};
 use api::shared::models::table::{OpenSessionRequest, TableResponse, TableStatus};
 use crate::stores::use_auth;
 use dioxus::prelude::*;
@@ -31,6 +31,10 @@ pub fn Tables() -> Element {
     let mut compact_view = use_signal(|| false);
     let mut selected_table = use_signal(|| None::<TableResponse>);
     let mut is_opening = use_signal(|| false);
+    // Transfer state
+    let mut transfer_source = use_signal(|| None::<TableResponse>);
+    let mut transfer_target_id = use_signal(String::new);
+    let mut is_transferring = use_signal(|| false);
 
     let unit_id_for_tables = unit_id.clone();
     let mut tables_future = use_resource(move || {
@@ -70,12 +74,8 @@ pub fn Tables() -> Element {
                 selected_table.set(Some(table));
             }
             TableStatus::Occupied => {
-                // Navigate to table's tab/orders
-                if let Some(ref session) = table.active_session {
-                    navigator.push(Route::NewOrder {
-                        tab_id: session.tab_id.clone(),
-                    });
-                }
+                // Show action modal (go to orders OR transfer)
+                selected_table.set(Some(table));
             }
             TableStatus::Reserved => {
                 // Show reservation info or convert to session
@@ -158,33 +158,157 @@ pub fn Tables() -> Element {
                 },
             }
 
-            // Open Session Modal
-            if let Some(table) = selected_table.read().clone() {
-                OpenSessionModal {
-                    table: table.clone(),
-                    is_loading: *is_opening.read(),
-                    on_close: move |_| selected_table.set(None),
-                    on_confirm: move |(customer_name, customer_count): (String, i32)| {
-                        let table_id = table.id.clone();
-                        spawn(async move {
-                            is_opening.set(true);
-                            let request = OpenSessionRequest {
-                                customer_name: if customer_name.is_empty() { None } else { Some(customer_name) },
-                                customer_count,
-                            };
-                            match open_table_session(table_id, request).await {
-                                Ok(_) => {
-                                    toast.success("Mesa aberta com sucesso!");
-                                    selected_table.set(None);
-                                    tables_future.restart();
-                                }
-                                Err(e) => {
-                                    toast.error(format!("Erro ao abrir mesa: {}", e));
+            // Occupied table action modal
+            if selected_table.read().as_ref().map(|t| t.status == TableStatus::Occupied).unwrap_or(false) {
+                if let Some(table) = selected_table.read().clone() {
+                    {
+                        let tab_id = table.active_session.as_ref().map(|s| s.tab_id.clone()).unwrap_or_default();
+                        let table_num = table.number;
+                        rsx! {
+                            div { class: "fixed inset-0 bg-black/50 flex items-center justify-center z-50",
+                                div { class: "bg-white rounded-xl shadow-xl w-full max-w-sm mx-4 p-6",
+                                    h2 { class: "text-lg font-semibold text-secondary-900 mb-4",
+                                        "Mesa {table_num} — Ocupada"
+                                    }
+                                    div { class: "space-y-3",
+                                        button {
+                                            class: "w-full py-3 px-4 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-left flex items-center gap-3",
+                                            onclick: move |_| {
+                                                selected_table.set(None);
+                                                navigator.push(Route::NewOrder { tab_id: tab_id.clone() });
+                                            },
+                                            span { "Ver Pedidos / Adicionar Item" }
+                                        }
+                                        button {
+                                            class: "w-full py-3 px-4 bg-secondary-100 text-secondary-700 rounded-lg hover:bg-secondary-200 text-left",
+                                            onclick: move |_| {
+                                                transfer_source.set(Some(table.clone()));
+                                                selected_table.set(None);
+                                            },
+                                            "Transferir para outra mesa"
+                                        }
+                                    }
+                                    button {
+                                        class: "w-full mt-4 py-2 text-secondary-500 hover:text-secondary-700 text-sm",
+                                        onclick: move |_| selected_table.set(None),
+                                        "Cancelar"
+                                    }
                                 }
                             }
-                            is_opening.set(false);
-                        });
-                    },
+                        }
+                    }
+                }
+            }
+
+            // Open session modal for Available/Reserved tables
+            if selected_table.read().as_ref().map(|t| t.status != TableStatus::Occupied).unwrap_or(false) {
+                if let Some(table) = selected_table.read().clone() {
+                    OpenSessionModal {
+                        table: table.clone(),
+                        is_loading: *is_opening.read(),
+                        on_close: move |_| selected_table.set(None),
+                        on_confirm: move |(customer_name, customer_count): (String, i32)| {
+                            let table_id = table.id.clone();
+                            spawn(async move {
+                                is_opening.set(true);
+                                let request = OpenSessionRequest {
+                                    customer_name: if customer_name.is_empty() { None } else { Some(customer_name) },
+                                    customer_count,
+                                };
+                                match open_table_session(table_id, request).await {
+                                    Ok(_) => {
+                                        toast.success("Mesa aberta com sucesso!");
+                                        selected_table.set(None);
+                                        tables_future.restart();
+                                    }
+                                    Err(e) => {
+                                        toast.error(format!("Erro ao abrir mesa: {}", e));
+                                    }
+                                }
+                                is_opening.set(false);
+                            });
+                        },
+                    }
+                }
+            }
+
+            // Transfer modal
+            if let Some(src_table) = transfer_source.read().clone() {
+                {
+                    let session_id = src_table.active_session.as_ref().map(|s| s.session_id.clone()).unwrap_or_default();
+                    let src_num = src_table.number;
+                    // Get available tables for transfer (those different from source)
+                    let available_tables: Vec<String> = match tables_future.read().as_ref() {
+                        Some(Ok(tables)) => tables.iter()
+                            .filter(|t| t.id != src_table.id && t.status == TableStatus::Available)
+                            .map(|t| format!("{}|{}", t.id, t.number))
+                            .collect(),
+                        _ => vec![],
+                    };
+                    rsx! {
+                        div { class: "fixed inset-0 bg-black/50 flex items-center justify-center z-50",
+                            div { class: "bg-white rounded-xl shadow-xl w-full max-w-sm mx-4 p-6",
+                                h2 { class: "text-lg font-semibold text-secondary-900 mb-1",
+                                    "Transferir Mesa {src_num}"
+                                }
+                                p { class: "text-sm text-secondary-500 mb-4", "Escolha a mesa de destino (apenas mesas livres)" }
+                                if available_tables.is_empty() {
+                                    p { class: "text-secondary-400 text-sm text-center py-4", "Nenhuma mesa disponível para transferência." }
+                                } else {
+                                    select {
+                                        class: "w-full border border-secondary-200 rounded-lg px-3 py-2 text-sm mb-4",
+                                        onchange: move |e| transfer_target_id.set(e.value()),
+                                        option { value: "", "Selecione a mesa destino" }
+                                        for entry in available_tables.iter() {
+                                            {
+                                                let parts: Vec<&str> = entry.split('|').collect();
+                                                let id = parts[0].to_string();
+                                                let num = parts[1].to_string();
+                                                rsx! {
+                                                    option { value: "{id}", "Mesa {num}" }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                div { class: "flex gap-3",
+                                    button {
+                                        class: "flex-1 py-2 text-secondary-700 bg-secondary-100 rounded-lg hover:bg-secondary-200",
+                                        onclick: move |_| {
+                                            transfer_source.set(None);
+                                            transfer_target_id.set(String::new());
+                                        },
+                                        "Cancelar"
+                                    }
+                                    button {
+                                        class: "flex-1 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50",
+                                        disabled: transfer_target_id.read().is_empty() || *is_transferring.read(),
+                                        onclick: move |_| {
+                                            let sid = session_id.clone();
+                                            let tid = transfer_target_id.read().clone();
+                                            if tid.is_empty() { return; }
+                                            is_transferring.set(true);
+                                            spawn(async move {
+                                                match transfer_table_session(sid, tid, None).await {
+                                                    Ok(_) => {
+                                                        toast.success("Mesa transferida com sucesso!");
+                                                        transfer_source.set(None);
+                                                        transfer_target_id.set(String::new());
+                                                        tables_future.restart();
+                                                    }
+                                                    Err(e) => {
+                                                        toast.error(format!("Erro ao transferir: {}", e));
+                                                    }
+                                                }
+                                                is_transferring.set(false);
+                                            });
+                                        },
+                                        if *is_transferring.read() { "Transferindo..." } else { "Transferir" }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

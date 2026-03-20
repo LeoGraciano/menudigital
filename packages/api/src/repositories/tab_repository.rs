@@ -664,4 +664,73 @@ impl TabRepository {
         let next_number = result.0.unwrap_or(0) + 1;
         Ok(format!("{:04}", next_number))
     }
+
+    pub async fn count_occupied_tables(
+        pool: &PgPool,
+        unit_id: Uuid,
+        tenant_id: Uuid,
+    ) -> Result<i64, sqlx::Error> {
+        let (count,): (i64,) = sqlx::query_as(
+            r#"
+            SELECT COUNT(DISTINCT current_table_id)
+            FROM tabs
+            WHERE unit_id = $1
+              AND tenant_id = $2
+              AND status = 'open'
+              AND current_table_id IS NOT NULL
+            "#,
+        )
+        .bind(unit_id)
+        .bind(tenant_id)
+        .fetch_one(pool)
+        .await?;
+
+        Ok(count)
+    }
+
+    pub async fn sum_revenue_today(
+        pool: &PgPool,
+        unit_id: Uuid,
+        tenant_id: Uuid,
+    ) -> Result<Decimal, sqlx::Error> {
+        let (sum,): (Option<Decimal>,) = sqlx::query_as(
+            r#"
+            SELECT COALESCE(SUM(subtotal + service_fee + reservation_fee - discount), 0)
+            FROM tabs
+            WHERE unit_id = $1
+              AND tenant_id = $2
+              AND status = 'paid'
+              AND paid_at >= CURRENT_DATE
+            "#,
+        )
+        .bind(unit_id)
+        .bind(tenant_id)
+        .fetch_one(pool)
+        .await?;
+
+        Ok(sum.unwrap_or(Decimal::ZERO))
+    }
+
+    pub async fn count_closed_today(
+        pool: &PgPool,
+        unit_id: Uuid,
+        tenant_id: Uuid,
+    ) -> Result<i64, sqlx::Error> {
+        let (count,): (i64,) = sqlx::query_as(
+            r#"
+            SELECT COUNT(*)
+            FROM tabs
+            WHERE unit_id = $1
+              AND tenant_id = $2
+              AND status IN ('paid', 'closed')
+              AND closed_at >= CURRENT_DATE
+            "#,
+        )
+        .bind(unit_id)
+        .bind(tenant_id)
+        .fetch_one(pool)
+        .await?;
+
+        Ok(count)
+    }
 }

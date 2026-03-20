@@ -2342,3 +2342,360 @@ pub async fn delete_table(table_id: String) -> Result<(), ServerFnError> {
         .map_err(|e| ServerFnError::new(e.to_string()))
 }
 
+
+// ============================================================================
+// Tag Types
+// ============================================================================
+
+/// Tag data for admin listing
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AdminTag {
+    pub id: String,
+    pub name: String,
+    pub display_name_pt: String,
+    pub display_name_en: Option<String>,
+    pub color: Option<String>,
+    pub icon: Option<String>,
+    pub is_active: bool,
+}
+
+/// Input to create a tag
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateTagInput {
+    pub name: String,
+    pub display_name_pt: String,
+    pub display_name_en: Option<String>,
+    pub color: Option<String>,
+    pub icon: Option<String>,
+}
+
+/// Input to update a tag
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateTagInput {
+    pub id: String,
+    pub display_name_pt: Option<String>,
+    pub display_name_en: Option<String>,
+    pub color: Option<String>,
+    pub icon: Option<String>,
+}
+
+// ============================================================================
+// Tag Server Functions
+// ============================================================================
+
+/// List all tags for the tenant
+#[server]
+pub async fn get_admin_tags() -> Result<Vec<AdminTag>, ServerFnError> {
+    #[cfg(feature = "server")]
+    use crate::{
+        db::get_pool,
+        services::tag_service,
+    };
+
+    let auth = extract_auth().await?;
+    let tenant_id = auth.require_tenant()?;
+
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    let tags = tag_service::list_tags(pool, tenant_id, false)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    let result = tags
+        .into_iter()
+        .map(|t| AdminTag {
+            id: t.id.to_string(),
+            name: t.name,
+            display_name_pt: t.display_name_pt,
+            display_name_en: t.display_name_en,
+            color: t.color,
+            icon: t.icon,
+            is_active: t.is_active,
+        })
+        .collect();
+
+    Ok(result)
+}
+
+/// Create a new tag
+#[server]
+pub async fn create_tag(input: CreateTagInput) -> Result<AdminTag, ServerFnError> {
+    #[cfg(feature = "server")]
+    use crate::{
+        db::get_pool,
+        models::tag::CreateTagRequest,
+        services::tag_service,
+    };
+
+    let auth = extract_auth().await?;
+    let tenant_id = auth.require_tenant()?;
+
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    let req = CreateTagRequest {
+        name: input.name,
+        display_name_pt: input.display_name_pt,
+        display_name_en: input.display_name_en,
+        color: input.color,
+        icon: input.icon,
+    };
+
+    let tag = tag_service::create_tag(pool, tenant_id, req)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    Ok(AdminTag {
+        id: tag.id.to_string(),
+        name: tag.name,
+        display_name_pt: tag.display_name_pt,
+        display_name_en: tag.display_name_en,
+        color: tag.color,
+        icon: tag.icon,
+        is_active: tag.is_active,
+    })
+}
+
+/// Update a tag
+#[server]
+pub async fn update_tag(input: UpdateTagInput) -> Result<AdminTag, ServerFnError> {
+    #[cfg(feature = "server")]
+    use uuid::Uuid;
+    #[cfg(feature = "server")]
+    use crate::{
+        db::get_pool,
+        models::tag::UpdateTagRequest,
+        services::tag_service,
+    };
+
+    let auth = extract_auth().await?;
+    let tenant_id = auth.require_tenant()?;
+
+    let tag_uuid = Uuid::parse_str(&input.id)
+        .map_err(|_| ServerFnError::new("Invalid tag ID"))?;
+
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    let req = UpdateTagRequest {
+        display_name_pt: input.display_name_pt,
+        display_name_en: input.display_name_en,
+        color: input.color,
+        icon: input.icon,
+    };
+
+    let tag = tag_service::update_tag(pool, tag_uuid, tenant_id, req)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    Ok(AdminTag {
+        id: tag.id.to_string(),
+        name: tag.name,
+        display_name_pt: tag.display_name_pt,
+        display_name_en: tag.display_name_en,
+        color: tag.color,
+        icon: tag.icon,
+        is_active: tag.is_active,
+    })
+}
+
+/// Toggle tag active/inactive
+#[server]
+pub async fn toggle_tag_status(tag_id: String, active: bool) -> Result<AdminTag, ServerFnError> {
+    #[cfg(feature = "server")]
+    use uuid::Uuid;
+    #[cfg(feature = "server")]
+    use crate::{
+        db::get_pool,
+        services::tag_service,
+    };
+
+    let auth = extract_auth().await?;
+    let tenant_id = auth.require_tenant()?;
+
+    let tag_uuid = Uuid::parse_str(&tag_id)
+        .map_err(|_| ServerFnError::new("Invalid tag ID"))?;
+
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    let tag = if active {
+        tag_service::activate_tag(pool, tag_uuid, tenant_id)
+            .await
+            .map_err(|e| ServerFnError::new(e.to_string()))?
+    } else {
+        tag_service::deactivate_tag(pool, tag_uuid, tenant_id)
+            .await
+            .map_err(|e| ServerFnError::new(e.to_string()))?
+    };
+
+    Ok(AdminTag {
+        id: tag.id.to_string(),
+        name: tag.name,
+        display_name_pt: tag.display_name_pt,
+        display_name_en: tag.display_name_en,
+        color: tag.color,
+        icon: tag.icon,
+        is_active: tag.is_active,
+    })
+}
+
+/// Delete a tag
+#[server]
+pub async fn delete_tag(tag_id: String) -> Result<(), ServerFnError> {
+    use uuid::Uuid;
+    #[cfg(feature = "server")]
+    use crate::{
+        db::get_pool,
+        services::tag_service,
+    };
+
+    let auth = extract_auth().await?;
+    let tenant_id = auth.require_tenant()?;
+
+    let tag_uuid = Uuid::parse_str(&tag_id)
+        .map_err(|_| ServerFnError::new("Invalid tag ID"))?;
+
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    tag_service::delete_tag(pool, tag_uuid, tenant_id, false)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))
+}
+
+// ============================================================================
+// Invite Types
+// ============================================================================
+
+/// Pending invite data for admin listing
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AdminInvite {
+    pub id: String,
+    pub email: String,
+    pub role: String,
+    pub expires_at: String,
+    pub accepted: bool,
+    pub expired: bool,
+}
+
+/// Input to create an invite
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateInviteInput {
+    pub email: String,
+    pub role: String,
+    pub unit_id: Option<String>,
+}
+
+// ============================================================================
+// Invite Server Functions
+// ============================================================================
+
+/// List pending invites for the tenant
+#[server]
+pub async fn get_admin_invites() -> Result<Vec<AdminInvite>, ServerFnError> {
+    #[cfg(feature = "server")]
+    use crate::{
+        db::get_pool,
+        services::invite_service,
+    };
+
+    let auth = extract_auth().await?;
+    let tenant_id = auth.require_tenant()?;
+
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    let invites = invite_service::list_invites(pool, tenant_id)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    let result = invites
+        .into_iter()
+        .map(|inv| {
+            let accepted = inv.accepted_at.is_some();
+            let expired = inv.is_expired();
+            AdminInvite {
+                id: inv.id.to_string(),
+                email: inv.email,
+                role: inv.role,
+                expires_at: inv.expires_at.to_rfc3339(),
+                accepted,
+                expired,
+            }
+        })
+        .collect();
+
+    Ok(result)
+}
+
+/// Create and send an invite
+#[server]
+pub async fn send_invite(input: CreateInviteInput) -> Result<AdminInvite, ServerFnError> {
+    use uuid::Uuid;
+    #[cfg(feature = "server")]
+    use crate::{
+        db::get_pool,
+        models::user_invite::CreateInviteRequest,
+        repositories::user_repository,
+        services::invite_service,
+    };
+
+    let auth = extract_auth().await?;
+    let tenant_id = auth.require_tenant()?;
+    let user_id = auth.user_id;
+
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    // Get inviter user from DB (service requires User struct)
+    let inviter = user_repository::find_by_id(pool, user_id)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?
+        .ok_or_else(|| ServerFnError::new("Inviter user not found"))?;
+
+    let unit_id = input
+        .unit_id
+        .as_deref()
+        .map(|s| Uuid::parse_str(s).map_err(|_| ServerFnError::new("Invalid unit ID")))
+        .transpose()?;
+
+    let req = CreateInviteRequest {
+        email: input.email,
+        role: input.role,
+        unit_id,
+        persona_ids: None,
+    };
+
+    let invite = invite_service::create_invite(pool, &inviter, req)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    let accepted = invite.accepted_at.is_some();
+    let expired = invite.is_expired();
+    Ok(AdminInvite {
+        id: invite.id.to_string(),
+        email: invite.email,
+        role: invite.role,
+        expires_at: invite.expires_at.to_rfc3339(),
+        accepted,
+        expired,
+    })
+}
+
+/// Cancel a pending invite
+#[server]
+pub async fn cancel_invite(invite_id: String) -> Result<(), ServerFnError> {
+    use uuid::Uuid;
+    #[cfg(feature = "server")]
+    use crate::{
+        db::get_pool,
+        services::invite_service,
+    };
+
+    let auth = extract_auth().await?;
+    let tenant_id = auth.require_tenant()?;
+
+    let invite_uuid = Uuid::parse_str(&invite_id)
+        .map_err(|_| ServerFnError::new("Invalid invite ID"))?;
+
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    invite_service::cancel_invite(pool, invite_uuid, Some(tenant_id))
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))
+}

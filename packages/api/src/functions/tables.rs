@@ -621,3 +621,59 @@ pub struct TablesSummary {
     pub with_pending_orders: i32,
     pub total_revenue: Decimal,
 }
+
+// ============================================================================
+// Table Session Transfer
+// ============================================================================
+
+/// Transfer an active table session (and all its open tabs) to another table
+#[server]
+pub async fn transfer_table_session(
+    session_id: String,
+    to_table_id: String,
+    reason: Option<String>,
+) -> Result<(), ServerFnError> {
+    use uuid::Uuid;
+    #[cfg(feature = "server")]
+    use crate::{
+        db::get_pool,
+        repositories::{table_repository, table_session_repository},
+    };
+
+    let auth = extract_auth().await?;
+    let tenant_id = auth.require_tenant()?;
+    let user_id = auth.user_id;
+
+    let session_uuid = Uuid::parse_str(&session_id)
+        .map_err(|_| ServerFnError::new("Invalid session ID"))?;
+    let to_table_uuid = Uuid::parse_str(&to_table_id)
+        .map_err(|_| ServerFnError::new("Invalid target table ID"))?;
+
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    // Verify target table exists and belongs to tenant
+    table_repository::find_by_id_and_tenant(pool, to_table_uuid, tenant_id)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?
+        .ok_or_else(|| ServerFnError::new("Target table not found"))?;
+
+    // Get the session and its current table
+    let session = table_session_repository::find_by_id_and_tenant(pool, session_uuid, tenant_id)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?
+        .ok_or_else(|| ServerFnError::new("Session not found"))?;
+
+    let from_table_id = session.table_id;
+
+    // Transfer session to new table
+    table_session_repository::transfer_to_table(pool, session_uuid, tenant_id, to_table_uuid)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    // Record transfer history
+    table_session_repository::create_transfer(pool, session_uuid, from_table_id, to_table_uuid, user_id, reason.as_deref())
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    Ok(())
+}

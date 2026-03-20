@@ -417,4 +417,26 @@ impl OrderRepository {
 
         Ok(order)
     }
+
+    pub async fn count_active_by_unit(
+        pool: &PgPool,
+        unit_id: Uuid,
+        tenant_id: Uuid,
+    ) -> AppResult<i64> {
+        let (count,): (i64,) = sqlx::query_as(
+            r#"
+            SELECT COUNT(*)
+            FROM orders
+            WHERE unit_id = $1
+              AND tenant_id = $2
+              AND status IN ('pending', 'preparing')
+            "#,
+        )
+        .bind(unit_id)
+        .bind(tenant_id)
+        .fetch_one(pool)
+        .await?;
+
+        Ok(count)
+    }
 }
