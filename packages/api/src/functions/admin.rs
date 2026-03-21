@@ -1990,7 +1990,7 @@ pub async fn update_area(input: UpdateAreaInput) -> Result<AdminArea, ServerFnEr
     use uuid::Uuid;
 
     use crate::db::get_pool;
-    use crate::repositories::{area_repository, unit_repository};
+    use crate::repositories::area_repository;
 
     let auth = extract_auth().await?;
     if !auth.is_admin() {
@@ -2242,7 +2242,7 @@ pub async fn update_table(input: UpdateTableInput) -> Result<AdminTable, ServerF
     use uuid::Uuid;
 
     use crate::db::get_pool;
-    use crate::repositories::{table_repository, unit_repository};
+    use crate::repositories::table_repository;
 
     let auth = extract_auth().await?;
     if !auth.is_admin() {
@@ -2637,7 +2637,7 @@ pub async fn send_invite(input: CreateInviteInput) -> Result<AdminInvite, Server
     };
 
     let auth = extract_auth().await?;
-    let tenant_id = auth.require_tenant()?;
+    let _tenant_id = auth.require_tenant()?;
     let user_id = auth.user_id;
 
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;

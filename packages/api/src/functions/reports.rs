@@ -66,6 +66,51 @@ pub struct WaiterReportEntry {
 }
 
 // ============================================================================
+// Internal row types (server-side only)
+// ============================================================================
+
+#[cfg(feature = "server")]
+mod row_types {
+    use rust_decimal::Decimal;
+
+    #[derive(sqlx::FromRow)]
+    pub struct SalesDayRow {
+        pub date: chrono::NaiveDate,
+        pub tabs_count: i64,
+        pub revenue: Decimal,
+    }
+
+    #[derive(sqlx::FromRow)]
+    pub struct TopItemRow {
+        pub menu_item_name: String,
+        pub total_quantity: i64,
+        pub total_revenue: Decimal,
+    }
+
+    #[derive(sqlx::FromRow)]
+    pub struct KdsRow {
+        pub total_orders: i64,
+        pub avg_prep_minutes: f64,
+        pub orders_on_time: i64,
+    }
+
+    #[derive(sqlx::FromRow)]
+    pub struct TableOccupancyRow {
+        pub table_number: String,
+        pub table_name: Option<String>,
+        pub session_count: i64,
+        pub avg_duration_minutes: f64,
+    }
+
+    #[derive(sqlx::FromRow)]
+    pub struct WaiterRow {
+        pub waiter_name: String,
+        pub orders_count: i64,
+        pub total_revenue: Decimal,
+    }
+}
+
+// ============================================================================
 // Server Functions
 // ============================================================================
 
@@ -76,6 +121,7 @@ pub async fn get_sales_report(
     period_days: i32,
 ) -> Result<SalesReport, ServerFnError> {
     use crate::db::get_pool;
+    use row_types::SalesDayRow;
     use rust_decimal::Decimal;
     use uuid::Uuid;
 
@@ -86,13 +132,12 @@ pub async fn get_sales_report(
 
     let period = period_days.max(1).min(365);
 
-    // Daily breakdown
-    let rows = sqlx::query!(
+    let rows = sqlx::query_as::<_, SalesDayRow>(
         r#"
         SELECT
-            DATE(closed_at AT TIME ZONE 'UTC') AS "date!: chrono::NaiveDate",
-            COUNT(*) AS "tabs_count!: i64",
-            COALESCE(SUM(total), 0) AS "revenue!: Decimal"
+            DATE(closed_at AT TIME ZONE 'UTC') AS date,
+            COUNT(*)::BIGINT AS tabs_count,
+            COALESCE(SUM(total), 0) AS revenue
         FROM tabs
         WHERE tenant_id = $1
           AND unit_id = $2
@@ -101,10 +146,10 @@ pub async fn get_sales_report(
         GROUP BY DATE(closed_at AT TIME ZONE 'UTC')
         ORDER BY DATE(closed_at AT TIME ZONE 'UTC') DESC
         "#,
-        tenant_id,
-        unit_uuid,
-        period,
     )
+    .bind(tenant_id)
+    .bind(unit_uuid)
+    .bind(period)
     .fetch_all(pool)
     .await
     .map_err(|e| ServerFnError::new(e.to_string()))?;
@@ -136,7 +181,7 @@ pub async fn get_top_items(
     limit: i32,
 ) -> Result<Vec<TopItemEntry>, ServerFnError> {
     use crate::db::get_pool;
-    use rust_decimal::Decimal;
+    use row_types::TopItemRow;
     use uuid::Uuid;
 
     let auth = extract_auth().await?;
@@ -146,12 +191,12 @@ pub async fn get_top_items(
 
     let lim = (limit.max(1).min(50)) as i64;
 
-    let rows = sqlx::query!(
+    let rows = sqlx::query_as::<_, TopItemRow>(
         r#"
         SELECT
-            mi.name_pt AS "menu_item_name!: String",
-            SUM(oi.quantity)::BIGINT AS "total_quantity!: i64",
-            COALESCE(SUM(oi.total_price), 0) AS "total_revenue!: Decimal"
+            mi.name_pt AS menu_item_name,
+            SUM(oi.quantity)::BIGINT AS total_quantity,
+            COALESCE(SUM(oi.total_price), 0) AS total_revenue
         FROM order_items oi
         JOIN orders o ON o.id = oi.order_id
         JOIN menu_items mi ON mi.id = oi.menu_item_id
@@ -163,10 +208,10 @@ pub async fn get_top_items(
         ORDER BY SUM(oi.quantity) DESC
         LIMIT $3
         "#,
-        tenant_id,
-        unit_uuid,
-        lim,
     )
+    .bind(tenant_id)
+    .bind(unit_uuid)
+    .bind(lim)
     .fetch_all(pool)
     .await
     .map_err(|e| ServerFnError::new(e.to_string()))?;
@@ -185,6 +230,7 @@ pub async fn get_top_items(
 #[server]
 pub async fn get_kds_metrics(unit_id: String) -> Result<KdsMetrics, ServerFnError> {
     use crate::db::get_pool;
+    use row_types::KdsRow;
     use uuid::Uuid;
 
     let auth = extract_auth().await?;
@@ -193,26 +239,26 @@ pub async fn get_kds_metrics(unit_id: String) -> Result<KdsMetrics, ServerFnErro
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // SLA from tenant settings (kds_warning_minutes, default 15 min)
-    let sla: i32 = sqlx::query_scalar!(
-        "SELECT COALESCE(kds_warning_minutes, 15) FROM tenants WHERE id = $1",
-        tenant_id
+    let sla: i32 = sqlx::query_scalar::<_, Option<i32>>(
+        "SELECT kds_warning_minutes FROM tenants WHERE id = $1",
     )
+    .bind(tenant_id)
     .fetch_optional(pool)
     .await
     .map_err(|e| ServerFnError::new(e.to_string()))?
     .flatten()
     .unwrap_or(15);
 
-    let row = sqlx::query!(
+    let row = sqlx::query_as::<_, KdsRow>(
         r#"
         SELECT
-            COUNT(*) AS "total_orders!: i64",
+            COUNT(*)::BIGINT AS total_orders,
             COALESCE(AVG(
                 EXTRACT(EPOCH FROM (ready_at - confirmed_at)) / 60.0
-            ), 0.0) AS "avg_prep_minutes!: f64",
+            ), 0.0)::FLOAT8 AS avg_prep_minutes,
             COUNT(*) FILTER (
                 WHERE EXTRACT(EPOCH FROM (ready_at - confirmed_at)) / 60.0 <= $3
-            ) AS "orders_on_time!: i64"
+            )::BIGINT AS orders_on_time
         FROM orders
         WHERE tenant_id = $1
           AND unit_id = $2
@@ -220,10 +266,10 @@ pub async fn get_kds_metrics(unit_id: String) -> Result<KdsMetrics, ServerFnErro
           AND ready_at IS NOT NULL
           AND created_at >= NOW() - INTERVAL '7 days'
         "#,
-        tenant_id,
-        unit_uuid,
-        sla as f64,
     )
+    .bind(tenant_id)
+    .bind(unit_uuid)
+    .bind(sla as f64)
     .fetch_one(pool)
     .await
     .map_err(|e| ServerFnError::new(e.to_string()))?;
@@ -242,6 +288,7 @@ pub async fn get_table_occupancy(
     unit_id: String,
 ) -> Result<Vec<TableOccupancyEntry>, ServerFnError> {
     use crate::db::get_pool;
+    use row_types::TableOccupancyRow;
     use uuid::Uuid;
 
     let auth = extract_auth().await?;
@@ -249,15 +296,15 @@ pub async fn get_table_occupancy(
     let unit_uuid = Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("Invalid unit ID"))?;
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    let rows = sqlx::query!(
+    let rows = sqlx::query_as::<_, TableOccupancyRow>(
         r#"
         SELECT
-            t.number AS "table_number!: String",
-            t.display_name AS "table_name?: String",
-            COUNT(ts.id) AS "session_count!: i64",
+            t.number AS table_number,
+            t.display_name AS table_name,
+            COUNT(ts.id)::BIGINT AS session_count,
             COALESCE(AVG(
                 EXTRACT(EPOCH FROM (ts.ended_at - ts.started_at)) / 60.0
-            ), 0.0) AS "avg_duration_minutes!: f64"
+            ), 0.0)::FLOAT8 AS avg_duration_minutes
         FROM tables t
         LEFT JOIN table_sessions ts
             ON ts.table_id = t.id
@@ -268,9 +315,9 @@ pub async fn get_table_occupancy(
         GROUP BY t.id, t.number, t.display_name
         ORDER BY COUNT(ts.id) DESC
         "#,
-        tenant_id,
-        unit_uuid,
     )
+    .bind(tenant_id)
+    .bind(unit_uuid)
     .fetch_all(pool)
     .await
     .map_err(|e| ServerFnError::new(e.to_string()))?;
@@ -292,7 +339,7 @@ pub async fn get_waiter_report(
     unit_id: String,
 ) -> Result<Vec<WaiterReportEntry>, ServerFnError> {
     use crate::db::get_pool;
-    use rust_decimal::Decimal;
+    use row_types::WaiterRow;
     use uuid::Uuid;
 
     let auth = extract_auth().await?;
@@ -300,12 +347,12 @@ pub async fn get_waiter_report(
     let unit_uuid = Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("Invalid unit ID"))?;
     let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
 
-    let rows = sqlx::query!(
+    let rows = sqlx::query_as::<_, WaiterRow>(
         r#"
         SELECT
-            u.name AS "waiter_name!: String",
-            COUNT(o.id) AS "orders_count!: i64",
-            COALESCE(SUM(o.total), 0) AS "total_revenue!: Decimal"
+            u.name AS waiter_name,
+            COUNT(o.id)::BIGINT AS orders_count,
+            COALESCE(SUM(o.total), 0) AS total_revenue
         FROM orders o
         JOIN users u ON u.id = o.attendant_id
         WHERE o.tenant_id = $1
@@ -315,9 +362,9 @@ pub async fn get_waiter_report(
         GROUP BY u.id, u.name
         ORDER BY SUM(o.total) DESC
         "#,
-        tenant_id,
-        unit_uuid,
     )
+    .bind(tenant_id)
+    .bind(unit_uuid)
     .fetch_all(pool)
     .await
     .map_err(|e| ServerFnError::new(e.to_string()))?;

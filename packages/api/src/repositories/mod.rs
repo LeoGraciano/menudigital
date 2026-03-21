@@ -24,6 +24,7 @@
 
 pub mod area_repository;
 pub mod category_repository;
+pub mod device_token_repository;
 pub mod menu_item_repository;
 pub mod order_item_repository;
 pub mod order_repository;

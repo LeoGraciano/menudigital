@@ -24,6 +24,8 @@ pub mod models;
 #[cfg(feature = "server")]
 pub mod repositories;
 #[cfg(feature = "server")]
+pub mod rest;
+#[cfg(feature = "server")]
 pub mod services;
 #[cfg(feature = "server")]
 pub mod events;

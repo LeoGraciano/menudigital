@@ -10,7 +10,9 @@
 use dioxus::prelude::*;
 
 use crate::hooks::use_auth_guard_with_personas;
+use api::functions::kds::subscribe_kds;
 use api::functions::orders::{get_active_orders, update_order_status};
+use api::functions::kds::KdsEvent;
 use api::shared::models::order::{OrderItemResponse, OrderResponse, OrderStatus};
 use crate::stores::{OrdersProvider, use_auth, use_orders};
 
@@ -36,12 +38,13 @@ fn KdsPanelInner() -> Element {
     let auth = use_auth();
     let mut orders_store = use_orders();
 
-    // Get unit_id and token from auth context
+    // Get unit_id from auth context
     let unit_id = auth.user().and_then(|u| u.unit_id.clone());
 
-    // Fetch orders on mount and set up polling
+    // Initial fetch on mount
+    let unit_id_for_fetch = unit_id.clone();
     let mut orders_resource = use_resource(move || {
-        let unit = unit_id.clone();
+        let unit = unit_id_for_fetch.clone();
         async move {
             if let Some(uid) = unit {
                 get_active_orders(uid).await
@@ -53,11 +56,35 @@ fn KdsPanelInner() -> Element {
         }
     });
 
-    // Update store when orders are fetched
+    // Update store when orders are initially fetched
     use_effect(move || {
         if let Some(Ok(orders)) = orders_resource.read().as_ref() {
             orders_store.set_orders(orders.clone());
         }
+    });
+
+    // Subscribe to KDS SSE stream for real-time updates
+    let unit_id_for_sse = unit_id.clone();
+    use_effect(move || {
+        let unit = unit_id_for_sse.clone();
+        spawn(async move {
+            let Some(uid) = unit else { return };
+            if let Ok(mut stream) = subscribe_kds(uid).await {
+                while let Some(Ok(event)) = stream.next().await {
+                    match event {
+                        // On new order or status change, trigger a full refresh
+                        KdsEvent::OrderNew(_)
+                        | KdsEvent::OrderStatusChanged { .. }
+                        | KdsEvent::ItemStatusChanged { .. }
+                        | KdsEvent::OrderCancelled { .. } => {
+                            orders_resource.restart();
+                        }
+                        // Ignore heartbeat and connection events
+                        _ => {}
+                    }
+                }
+            }
+        });
     });
 
     let kitchen_orders = orders_store.kitchen_orders();

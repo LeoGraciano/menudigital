@@ -95,6 +95,38 @@ pub fn clear_session_cookie() -> Result<(), ServerFnError> {
     Ok(())
 }
 
+/// Extract JWT from an `Authorization: Bearer <token>` header.
+///
+/// Used by REST API endpoints and mobile clients. Returns the raw token
+/// string if present and properly formatted, or `None` otherwise.
+pub fn extract_bearer_token(authorization_header: Option<&str>) -> Option<String> {
+    let header = authorization_header?;
+    let token = header.strip_prefix("Bearer ")?;
+    let token = token.trim();
+    if token.is_empty() { None } else { Some(token.to_string()) }
+}
+
+/// Extract and validate auth context from a `Bearer` token in an Axum request.
+///
+/// For use in REST handlers (Fase 3). Pass the value of the `Authorization` header.
+/// ```rust
+/// async fn my_handler(
+///     headers: HeaderMap,
+///     State(state): State<AppState>,
+/// ) -> Result<...> {
+///     let auth = extract_auth_from_bearer(
+///         headers.get("authorization").and_then(|v| v.to_str().ok())
+///     ).await?;
+///     // ...
+/// }
+/// ```
+pub async fn extract_auth_from_bearer(authorization: Option<&str>) -> Result<crate::functions::auth::AuthContext, ServerFnError> {
+    let token = extract_bearer_token(authorization)
+        .ok_or_else(|| ServerFnError::new("Não autenticado — token Bearer ausente"))?;
+
+    crate::functions::auth::validate_auth(&token).await
+}
+
 /// Read session token from the current request context.
 pub fn read_session_token() -> Option<String> {
     use dioxus::fullstack::FullstackContext;

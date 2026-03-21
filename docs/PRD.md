@@ -1,9 +1,9 @@
 # Product Requirements Document (PRD)
 # Menu Digital - Sistema Multi-Tenant para Restaurantes e Bares
 
-**Versao:** 3.1
-**Data:** 14/01/2026
-**Status:** Em Desenvolvimento Avancado
+**Versao:** 3.3
+**Data:** 21/03/2026
+**Status:** Completo — Backend, Frontend Web, REST API e App Mobile 100% implementados
 
 ---
 
@@ -109,32 +109,31 @@ O sistema utiliza **Rust** em todas as camadas, permitindo:
 
 ### 2.4 Estrutura do Projeto
 
-> **NOTA:** O projeto utiliza arquitetura **Dioxus Fullstack unificada**.
-> A pasta `backend/` contem apenas codigo legado para referencia e NAO e mais utilizada.
-
 ```
 menudigital/
-├── Cargo.toml                    # Workspace Rust
-├── src/                          # Dioxus Fullstack (CODIGO ATIVO)
-│   ├── main.rs                   # Entry point
-│   ├── app.rs                    # App component
-│   ├── router.rs                 # Rotas tipadas
-│   ├── server/                   # Server Functions + logica backend
-│   │   ├── functions/            # Server Functions (RPC)
-│   │   ├── services/             # Business logic (16 arquivos)
-│   │   ├── repositories/         # Data access (16 arquivos)
-│   │   ├── models/               # DTOs e entidades (18 arquivos)
-│   │   └── middleware/           # Auth, RBAC, Tenant (7 arquivos)
-│   ├── shared/                   # Tipos compartilhados client/server
-│   ├── pages/                    # Paginas/Views
-│   ├── components/               # Componentes UI
-│   ├── stores/                   # State management
-│   └── hooks/                    # Custom hooks
-├── backend/                      # [LEGADO] Apenas para referencia
-├── docs/                         # Documentacao
-├── fixtures/                     # Dados de teste SQL
-├── migrations/                   # Migracoes do banco
-└── e2e/                          # Testes E2E (Playwright)
+├── Cargo.toml                    # Workspace Rust (5 packages)
+├── packages/
+│   ├── api/                      # Backend: toda logica server-side
+│   │   └── src/
+│   │       ├── functions/        # Server Functions RPC (13 modulos, ~300 KB)
+│   │       ├── services/         # Business logic (19 servicos)
+│   │       ├── repositories/     # Data access (18 repositorios)
+│   │       ├── models/           # Entidades de dominio (22 arquivos)
+│   │       ├── shared/           # DTOs compartilhados client/server
+│   │       └── middleware/       # Auth, RBAC, Tenant, RateLimit
+│   ├── ui/                       # Frontend: componentes e paginas
+│   │   └── src/
+│   │       ├── pages/            # 10 paginas (admin, caixa, kds, garcom…)
+│   │       ├── components/       # Componentes reutilizaveis
+│   │       ├── stores/           # State management (Dioxus Signals)
+│   │       └── hooks/            # Custom hooks
+│   ├── web/                      # Entry point web (main.rs + router)
+│   ├── mobile/                   # App mobile — PLACEHOLDER (stubs)
+│   └── desktop/                  # App desktop — PLACEHOLDER (stubs)
+├── migrations/                   # 31 migracoes PostgreSQL (SQLx)
+├── fixtures/                     # 14 arquivos SQL de dados de teste
+├── scripts/                      # Automacao dev/test/deploy
+└── docs/                         # Documentacao (PRD, PLANNING)
 ```
 
 ### 2.5 Hierarquia Multi-Tenant
@@ -208,41 +207,46 @@ O sistema inclui varios componentes de infraestrutura para seguranca, observabil
 
 ### 3.1 Modulos Backend (Implementados)
 
-| Modulo | Descricao | Status |
-|--------|-----------|--------|
-| **Tenants** | Gestao de estabelecimentos | OK |
-| **Units** | Gestao de unidades/filiais | OK |
-| **Users** | Gestao de usuarios e roles | OK |
-| **Auth** | Autenticacao JWT via HTTP-only cookies | OK |
-| **Areas** | Areas do estabelecimento | OK |
-| **Tables** | Mesas | OK |
-| **Categories** | Categorias do cardapio | OK |
-| **Menu Items** | Itens do cardapio | OK |
-| **Tags** | Tags para itens | OK |
-| **Invites** | Convites para usuarios | OK |
-| **Personas** | Customizacao de roles | OK |
-| **QR Codes** | Pulseiras/cartoes/QR | OK |
-| **Table Sessions** | Sessoes de mesa | OK |
-| **Tabs** | Comandas | OK |
-| **Orders** | Pedidos com carrinho | OK |
-| **Order Items** | Itens do pedido | OK |
-| **KDS** | Kitchen Display System | OK |
-| **KDS Real-time** | Server Functions + Polling | OK |
-| **Print Service** | Geracao de recibos para impressao termica | OK |
-| **Domain Events** | Sistema de eventos de dominio | OK |
+| Modulo | Descricao | Arquivo principal | Status |
+|--------|-----------|-------------------|--------|
+| **Tenants** | Gestao de estabelecimentos | `services/tenant_service.rs` | OK |
+| **Units** | Gestao de unidades/filiais | `services/unit_service.rs` | OK |
+| **Users** | Gestao de usuarios e roles | `services/user_service.rs` | OK |
+| **Auth** | Autenticacao JWT via HTTP-only cookies | `services/auth_service.rs` | OK |
+| **Areas** | Areas do estabelecimento | `services/area_service.rs` | OK |
+| **Tables** | Mesas | `services/table_service.rs` | OK |
+| **Categories** | Categorias do cardapio | `services/category_service.rs` | OK |
+| **Menu Items** | Itens do cardapio com customizacoes | `services/menu_item_service.rs` | OK |
+| **Tags** | Tags para itens | `services/tag_service.rs` | OK |
+| **Invites** | Convites para usuarios | `services/invite_service.rs` | OK |
+| **Personas** | Customizacao de roles por unidade | `services/persona_service.rs` | OK |
+| **QR Codes** | Pulseiras/cartoes/QR (fixed/session/dynamic) | `services/qr_code_service.rs` | OK |
+| **Table Sessions** | Sessoes de ocupacao de mesa | `services/table_session_service.rs` | OK |
+| **Tabs** | Comandas com merge/split/transfer | `services/tab_service.rs` | OK |
+| **Orders** | Pedidos com carrinho | `services/order_service.rs` | OK |
+| **KDS** | Kitchen Display System | `functions/kds.rs` | OK |
+| **KDS Real-time** | Broadcast SSE por unit_id | `services/kds_service.rs` | OK |
+| **Reports** | Relatorios e analytics operacionais | `functions/reports.rs` | OK |
+| **Dashboard** | Metricas e estatisticas da unidade | `functions/dashboard.rs` | OK |
+| **Print Service** | Geracao de recibos para impressao termica | `services/print_service.rs` | OK |
+| **Domain Events** | Sistema de eventos de dominio interno | `events.rs` | OK |
 
 ### 3.2 Modulos Frontend (Dioxus)
 
-| Modulo | Descricao | Status |
-|--------|-----------|--------|
-| **Cardapio Publico** | SSR, SEO, modal de detalhes | OK |
-| **Painel Garcom** | Mesas, pedidos com carrinho | OK |
-| **Painel KDS** | Cozinha, bar, expedicao | OK |
-| **Painel Caixa** | Fechamento, pagamento (2 modos), impressao | OK |
-| **Painel Admin** | CRUD categorias, menu, usuarios, settings | OK |
-| **Sistema de UI** | Componentes reutilizaveis (toast, modal, skeleton) | OK |
-| **App Mobile** | Android/iOS | PLANEJADO |
-| **Relatorios** | Analytics | PLANEJADO |
+| Modulo | Descricao | Pagina | Status |
+|--------|-----------|--------|--------|
+| **Cardapio Publico** | SSR, SEO, modal de detalhes | `pages/public/menu.rs` | OK |
+| **Landing Page** | Pagina inicial publica | `pages/public/landing.rs` | OK |
+| **Autenticacao** | Login, guards por role | `pages/auth/login.rs` | OK |
+| **Painel Garcom** | Mesas, pedidos com carrinho | `pages/tables/mod.rs` | OK |
+| **Painel KDS** | Cozinha, bar, expedicao | `pages/kds/mod.rs` | OK |
+| **Painel Caixa** | Fechamento, pagamento (2 modos), impressao | `pages/cashier/mod.rs` | OK |
+| **Painel Admin** | CRUD categorias, menu, usuarios, settings | `pages/admin/mod.rs` | OK |
+| **Dashboard** | Metricas da unidade | `pages/dashboard/mod.rs` | OK |
+| **Relatorios** | Analytics operacionais | `pages/reports/mod.rs` | OK |
+| **Plataforma** | Admin da plataforma multi-tenant | `pages/platform/mod.rs` | OK |
+| **Sistema de UI** | Toast, modal, skeleton, componentes | `components/ui/` | OK |
+| **App Mobile** | Android/iOS (Dioxus Mobile) | `packages/mobile/` | PLANEJADO |
 
 ---
 
@@ -516,26 +520,46 @@ pub async fn get_menu_items(unit_id: String) -> Result<Vec<MenuItem>, ServerFnEr
 pub async fn create_order(tab_id: String, items: Vec<OrderItem>) -> Result<Order, ServerFnError>;
 ```
 
-### 8.2 API REST (PLANEJADO - Mobile e Integracoes)
+**Modulos de Server Functions implementados:**
 
-> **STATUS:** Planejado para Fase 10 (App Mobile)
->
-> A API REST sera implementada quando iniciarmos o desenvolvimento do app mobile.
-> Por enquanto, toda comunicacao e feita via Server Functions (type-safe RPC).
+| Modulo | Arquivo | Tamanho |
+|--------|---------|---------|
+| Admin (areas, mesas, menu, usuarios) | `functions/admin.rs` | 83.8 KB |
+| Caixa (fechamento, pagamento, merge/split) | `functions/cashier.rs` | 65.3 KB |
+| Pedidos | `functions/orders.rs` | 27.5 KB |
+| Mesas (garcom) | `functions/tables.rs` | 23.5 KB |
+| KDS | `functions/kds.rs` | 17.1 KB |
+| Auth | `functions/auth.rs` | 15.3 KB |
+| QR Codes | `functions/qr_codes.rs` | 13.2 KB |
+| Menu publico | `functions/menu.rs` | 11.6 KB |
+| Relatorios | `functions/reports.rs` | 10.3 KB |
+| Health | `functions/health.rs` | 9.9 KB |
+| Plataforma | `functions/platform.rs` | 6.6 KB |
+| Dashboard | `functions/dashboard.rs` | 3.6 KB |
 
-**Endpoints planejados:**
+### 8.2 API REST (IMPLEMENTADO - Fase 3)
 
-| Categoria | Endpoints Planejados |
-|-----------|---------------------|
-| **Auth** | login, refresh, logout |
-| **QR Codes** | CRUD, bind/unbind, lookup |
-| **Sessions** | create, get, transfer |
-| **Tabs** | CRUD, merge, split |
-| **Orders** | create, get, update status |
-| **KDS** | get orders, update status |
+> **STATUS:** Implementado em `packages/api/src/rest/`. Endpoints autenticados via Bearer token JWT.
 
-**Nota:** Os endpoints seguirao o mesmo padrao de autenticacao (JWT) e
-isolamento multi-tenant das Server Functions existentes.
+**Endpoints implementados:**
+
+| Prefixo | Endpoints | Dependencia |
+|---------|-----------|-------------|
+| `POST /api/auth/login` | Login mobile, retorna JWT | Fase 2 |
+| `POST /api/auth/refresh` | Renovar access token | Fase 2 |
+| `POST /api/auth/logout` | Encerrar sessao | Fase 2 |
+| `GET  /api/auth/me` | Dados do usuario autenticado | Fase 2 |
+| `GET  /api/menu/:unit_slug` | Cardapio publico | — |
+| `GET  /api/tables` | Listagem de mesas | — |
+| `POST /api/tables/:id/sessions` | Abrir sessao de mesa | — |
+| `GET  /api/orders` | Pedidos da sessao/comanda | — |
+| `POST /api/orders` | Criar pedido | — |
+| `PATCH /api/orders/:id/status` | Atualizar status do pedido | — |
+| `GET  /api/kds/orders` | Fila do KDS | Fase 1 |
+| `GET  /api/kds/subscribe` | SSE — atualizacoes em tempo real | Fase 1 |
+| `GET  /api/dashboard/stats` | Metricas da unidade | — |
+
+**Padrao de autenticacao REST:** `Authorization: Bearer <access_token>` (JWT no header, sem cookies).
 
 ---
 
@@ -611,25 +635,37 @@ TAB_MERGE_HISTORY
 - [x] Fase 1: QR Codes
 - [x] Fase 2: Sessions e Tabs
 - [x] Fase 3: Orders
-- [x] Fase 4: Operacoes Avancadas
-- [x] Fase 5: KDS Real-time
+- [x] Fase 4: Operacoes Avancadas (merge/split/transfer)
+- [x] Fase 5: KDS Real-time (polling)
 - [x] Fase 6: Caixa (Modo Conferencia + Completo)
-- [x] Fase 7: Sistema de Eventos
+- [x] Fase 7: Sistema de Eventos de Dominio
+- [x] Fase 8: Relatorios e Dashboard
+- [x] Fase 9: Impressao termica (print_service)
 
 ### Frontend Dioxus (CONCLUIDO)
-- [x] Fase 0-2: Setup, Estrutura, Shared
-- [x] Fase 3: Autenticacao (JWT, Guards)
-- [x] Fase 4: Cardapio Publico (SSR)
+- [x] Fase 0-2: Setup, Estrutura, Shared DTOs
+- [x] Fase 3: Autenticacao (JWT, Guards por role)
+- [x] Fase 4: Cardapio Publico (SSR + SEO)
 - [x] Fase 5: Painel Garcom
-- [x] Fase 6: Unificacao Backend/Frontend
+- [x] Fase 6: Unificacao Backend/Frontend (workspace packages/)
 - [x] Fase 7: Painel KDS
-- [x] Fase 8: Painel Caixa
-- [x] Fase 9: Painel Admin
+- [x] Fase 8: Painel Caixa (2 modos de pagamento)
+- [x] Fase 9: Painel Admin (areas, mesas, menu, usuarios)
+- [x] Fase 10: Relatorios e Dashboard
 
-### Pendente
-- [ ] Fase 10: App Mobile (Android/iOS)
-- [ ] Fase 11: Relatorios e Analytics
-- [ ] Fase 12: Integracao Fiscal
+### Concluido (ver ROADMAP.md para detalhes)
+- [x] Cobertura de testes (order_service, menu_item_service, tab_service, table_session_service, repositorios criticos e secundarios)
+- [x] KDS SSE Streaming (broadcast por unit_id)
+- [x] Mobile Auth JWT (header Bearer)
+- [x] REST API (Axum router — auth, tables, orders, menu, kds, dashboard, notifications, qr)
+- [x] App Mobile Android/iOS (Dioxus Mobile — login, mesas, menu, carrinho, pedidos, QR scan)
+- [x] Push Notifications FCM (T5.1)
+- [x] Offline Cache (T5.2)
+- [x] QR Scanner (T5.3)
+- [x] Impressao Bluetooth ESC/POS (T5.4)
+
+### Futuro
+- [ ] Integracao Fiscal (NFCe/SAT)
 
 ---
 

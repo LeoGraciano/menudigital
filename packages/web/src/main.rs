@@ -7,6 +7,8 @@
 #![allow(non_snake_case)]
 
 use dioxus::prelude::*;
+#[cfg(feature = "server")]
+use dioxus::server::DioxusRouterExt;
 use ui::Route;
 use ui::components::ui::{ToastContainer, ToastStore};
 use ui::stores::auth::AuthProvider;
@@ -21,19 +23,29 @@ fn main() {
         dotenvy::dotenv().ok();
         init_logging();
 
-        tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(async {
-                if let Err(e) = api::db::init_pool().await {
+        // Use dioxus::serve to mount REST API alongside the Dioxus app
+        dioxus::serve(|| async {
+            // Init DB pool (OnceCell — safe to call repeatedly during hot-reload)
+            match api::db::init_pool().await {
+                Ok(()) => tracing::info!("Database initialized successfully"),
+                Err(api::db::DbError::AlreadyInitialized) => {
+                    tracing::debug!("Database pool already initialized");
+                }
+                Err(e) => {
                     tracing::error!("Failed to initialize database: {}", e);
                     std::process::exit(1);
                 }
-                tracing::info!("Database initialized successfully");
-            });
+            }
+
+            let router = axum::Router::new()
+                .merge(api::rest::create_rest_router())
+                .serve_dioxus_application(dioxus::ServeConfig::new(), App);
+
+            Ok(router)
+        });
     }
 
+    #[cfg(not(feature = "server"))]
     dioxus::launch(App);
 }
 

@@ -21,6 +21,7 @@ pub mod cashier;
 pub mod category;
 pub mod menu_item;
 pub mod order;
+pub mod qr_code;
 pub mod tab;
 pub mod table;
 pub mod tenant;

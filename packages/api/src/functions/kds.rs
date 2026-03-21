@@ -125,51 +125,68 @@ mod broadcast_impl {
 #[cfg(feature = "server")]
 pub use broadcast_impl::broadcast_kds_event;
 
+/// Create a subscription to KDS events for a unit.
+/// Used by REST SSE endpoint to receive broadcast events.
+#[cfg(feature = "server")]
+pub async fn subscribe_kds_channel(
+    unit_id: uuid::Uuid,
+) -> tokio::sync::broadcast::Receiver<KdsEvent> {
+    broadcast_impl::get_unit_channel(unit_id).await.subscribe()
+}
+
 // ============================================================================
 // Server Functions
 // ============================================================================
 
-/// Subscribe to KDS events for a unit
+/// Subscribe to KDS events for a unit via SSE streaming
 ///
-/// Returns a stream of KDS events (SSE). The client should call this
-/// and iterate over the stream to receive real-time updates.
+/// Returns a stream of KDS events (JSON-framed SSE). The client iterates
+/// over the stream to receive real-time order updates without polling.
+///
+/// Events are sent as `KdsEvent` variants serialized as JSON.
+/// A `Heartbeat` event is sent every 30 seconds to keep the connection alive.
 #[server]
-pub async fn subscribe_kds(unit_id: String) -> Result<(), ServerFnError> {
+pub async fn subscribe_kds(
+    unit_id: String,
+) -> Result<dioxus::fullstack::JsonStream<KdsEvent>, ServerFnError> {
+    use broadcast_impl::get_unit_channel;
+    use dioxus::fullstack::Streaming;
+
     // Validate authentication
     let _auth = extract_auth().await?;
 
-    // Note: Dioxus 0.7 Streaming requires specific setup.
-    // For now, we return a placeholder. The actual streaming implementation
-    // will be done when we verify Dioxus 0.7 streaming API.
-    //
-    // The pattern would be:
-    // ```
-    // #[server]
-    // pub async fn subscribe_kds(unit_id: String) -> Streaming<KdsEvent, JsonEncoding> {
-    //     let unit_uuid = Uuid::parse_str(&unit_id)?;
-    //     let sender = get_unit_channel(unit_uuid).await;
-    //     let mut receiver = sender.subscribe();
-    //
-    //     Streaming::spawn(move |tx| async move {
-    //         loop {
-    //             match receiver.recv().await {
-    //                 Ok(event) => {
-    //                     if tx.unbounded_send(event).is_err() {
-    //                         break;
-    //                     }
-    //                 }
-    //                 Err(_) => break,
-    //             }
-    //         }
-    //     })
-    // }
-    // ```
-
-    let _unit_uuid =
+    let unit_uuid =
         Uuid::parse_str(&unit_id).map_err(|_| ServerFnError::new("Invalid unit ID"))?;
 
-    // Placeholder - streaming will be implemented based on Dioxus API
-    Ok(())
+    let sender = get_unit_channel(unit_uuid).await;
+    let mut receiver = sender.subscribe();
+    let unit_id_clone = unit_id.clone();
+
+    Ok(Streaming::spawn(move |tx| async move {
+        // Send initial connected event
+        let _ = tx.unbounded_send(KdsEvent::Connected {
+            unit_id: unit_id_clone,
+        });
+
+        loop {
+            match receiver.recv().await {
+                Ok(event) => {
+                    if tx.unbounded_send(event).is_err() {
+                        // Client disconnected
+                        break;
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                    // Subscriber fell behind — log and continue
+                    tracing::warn!("KDS subscriber lagged by {} events for unit {}", n, unit_id);
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                    // Channel closed — no more events
+                    break;
+                }
+            }
+        }
+    }))
 }
 
 /// Get current KDS orders for a unit

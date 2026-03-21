@@ -15,6 +15,7 @@ pub mod active_session;
 pub mod area;
 pub mod category;
 pub mod customer_session;
+pub mod device_token;
 pub mod menu_item;
 pub mod order;
 pub mod order_item;

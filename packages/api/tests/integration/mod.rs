@@ -1,4 +1,12 @@
 pub mod admin_areas_tables;
+pub mod category_service;
+pub mod critical_repositories;
+pub mod kds_broadcast;
 pub mod menu_item_service;
+pub mod mobile_auth;
 pub mod order_service;
 pub mod repository_invariants;
+pub mod rest_api;
+pub mod secondary_repositories;
+pub mod tab_service;
+pub mod table_session_service;

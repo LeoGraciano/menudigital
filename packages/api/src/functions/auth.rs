@@ -36,6 +36,29 @@ pub struct AuthUser {
     pub personas: Vec<String>,
 }
 
+/// Mobile authentication response — tokens returned explicitly (no cookies)
+///
+/// Used by mobile clients that cannot use HttpOnly cookies. The client stores
+/// tokens securely (e.g., in encrypted device storage) and sends the
+/// `access_token` in the `Authorization: Bearer <token>` header.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MobileAuthResponse {
+    pub user: AuthUser,
+    /// Short-lived JWT for API calls
+    pub access_token: String,
+    /// Long-lived JWT for renewing the access token
+    pub refresh_token: String,
+    /// Seconds until the access token expires
+    pub expires_in: i64,
+}
+
+/// Mobile token refresh response
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MobileRefreshResponse {
+    pub access_token: String,
+    pub expires_in: i64,
+}
+
 /// Session info for display
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionInfo {
@@ -487,5 +510,177 @@ pub async fn validate_auth(access_token: &str) -> Result<AuthContext, ServerFnEr
         unit_id: user.unit_id,
         role: user.role,
         personas: persona_names,
+    })
+}
+
+// ============================================================================
+// Mobile Auth (T2.1-T2.2) — JWT via response body, not cookies
+// ============================================================================
+
+/// Login for mobile clients — returns access and refresh tokens explicitly.
+///
+/// Mobile apps cannot use HttpOnly cookies. This endpoint returns tokens in
+/// the response body. The client must store them securely and include the
+/// access token as `Authorization: Bearer <token>` on subsequent requests.
+#[server]
+pub async fn mobile_login(
+    email: String,
+    password: String,
+) -> Result<MobileAuthResponse, ServerFnError> {
+    use chrono::Utc;
+    use sha2::{Digest, Sha256};
+    use uuid::Uuid;
+
+    use crate::{
+        config::Config,
+        db::get_pool,
+        middleware::rate_limit::check_login_rate_limit,
+        models::user::LoginRequest as DbLoginRequest,
+        repositories::{session_repository, user_persona_repository},
+        services::auth_service,
+    };
+
+    if email.is_empty() || password.is_empty() {
+        return Err(ServerFnError::new("Email e senha são obrigatórios"));
+    }
+
+    if let Err(e) = check_login_rate_limit(&email) {
+        return Err(ServerFnError::new(format!(
+            "Muitas tentativas de login. Aguarde alguns segundos. {}",
+            e
+        )));
+    }
+
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+    let config = Config::from_env().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    let login_req = DbLoginRequest { email, password };
+
+    let (user, access_token, refresh_token) = auth_service::login(pool, &config, login_req)
+        .await
+        .map_err(|e| ServerFnError::new(e.user_message()))?;
+
+    let persona_names = user_persona_repository::get_user_persona_names(pool, user.id)
+        .await
+        .unwrap_or_default();
+
+    let jwt_exp = config.get_jwt_expiration_for_role(&user.role, &persona_names);
+    let expires_in = jwt_exp.access_expires_in;
+
+    // Record session in DB (same as web login)
+    let mut hasher = Sha256::new();
+    hasher.update(access_token.as_bytes());
+    let access_token_hash = hex::encode(hasher.finalize());
+
+    let mut hasher = Sha256::new();
+    hasher.update(refresh_token.as_bytes());
+    let refresh_token_hash = hex::encode(hasher.finalize());
+
+    let expires_at = Utc::now() + chrono::Duration::seconds(expires_in);
+    let tenant_id = user.tenant_id.unwrap_or_else(Uuid::nil);
+
+    if let Err(e) = session_repository::create_active_session(
+        pool,
+        user.id,
+        tenant_id,
+        &access_token_hash,
+        &refresh_token_hash,
+        None,
+        None,
+        None,
+        expires_at,
+    )
+    .await
+    {
+        tracing::warn!("Failed to create mobile session record: {}", e);
+    }
+
+    Ok(MobileAuthResponse {
+        user: AuthUser {
+            id: user.id.to_string(),
+            tenant_id: user.tenant_id.map(|id| id.to_string()),
+            unit_id: user.unit_id.map(|id| id.to_string()),
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            avatar_url: user.avatar_url,
+            personas: persona_names,
+        },
+        access_token,
+        refresh_token,
+        expires_in,
+    })
+}
+
+/// Refresh access token for mobile clients.
+///
+/// Validates the refresh token and issues a new access and refresh token pair.
+/// The new session is recorded in the database.
+#[server]
+pub async fn mobile_refresh(
+    refresh_token: String,
+) -> Result<MobileRefreshResponse, ServerFnError> {
+    use chrono::Utc;
+    use sha2::{Digest, Sha256};
+    use uuid::Uuid;
+
+    use crate::{
+        config::Config,
+        db::get_pool,
+        repositories::{session_repository, user_persona_repository},
+        services::auth_service,
+    };
+
+    if refresh_token.is_empty() {
+        return Err(ServerFnError::new("Refresh token é obrigatório"));
+    }
+
+    let pool = get_pool().map_err(|e| ServerFnError::new(e.to_string()))?;
+    let config = Config::from_env().map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    // Verify refresh token and generate new tokens via auth service
+    let (user, new_access_token, new_refresh_token) =
+        auth_service::refresh_tokens(pool, &config, &refresh_token)
+            .await
+            .map_err(|e| ServerFnError::new(e.user_message()))?;
+
+    let persona_names = user_persona_repository::get_user_persona_names(pool, user.id)
+        .await
+        .unwrap_or_default();
+
+    let jwt_exp = config.get_jwt_expiration_for_role(&user.role, &persona_names);
+    let expires_in = jwt_exp.access_expires_in;
+
+    // Record new session
+    let mut hasher = Sha256::new();
+    hasher.update(new_access_token.as_bytes());
+    let access_hash = hex::encode(hasher.finalize());
+
+    let mut hasher = Sha256::new();
+    hasher.update(new_refresh_token.as_bytes());
+    let refresh_hash = hex::encode(hasher.finalize());
+
+    let expires_at = Utc::now() + chrono::Duration::seconds(expires_in);
+    let tenant_id = user.tenant_id.unwrap_or_else(Uuid::nil);
+
+    if let Err(e) = session_repository::create_active_session(
+        pool,
+        user.id,
+        tenant_id,
+        &access_hash,
+        &refresh_hash,
+        None,
+        None,
+        None,
+        expires_at,
+    )
+    .await
+    {
+        tracing::warn!("Failed to record refreshed mobile session: {}", e);
+    }
+
+    Ok(MobileRefreshResponse {
+        access_token: new_access_token,
+        expires_in,
     })
 }
