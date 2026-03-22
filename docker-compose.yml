@@ -1,14 +1,30 @@
+# ============================================================
+# Menu Digital — Production Stack
+#
+# Uso:
+#   ./scripts/start-prod.sh          # Inicia tudo
+#   ./scripts/start-prod.sh --build  # Rebuild das imagens
+#   ./scripts/start-prod.sh --stop   # Para tudo
+#
+# Serviços:
+#   postgres — PostgreSQL 18 (dados persistidos em volume)
+#   app      — Dioxus Fullstack (server + WASM, migrations automáticas)
+#
+# Variáveis de ambiente (arquivo .env na raiz):
+#   JWT_SECRET             — obrigatório, mín. 32 bytes
+#   POSTGRES_PASSWORD      — senha do banco (padrão: menudigital)
+#   RUST_LOG               — nível de log (padrão: info)
+# ============================================================
+
 services:
   postgres:
     image: postgres:18-alpine
     container_name: menudigital-postgres
     environment:
       POSTGRES_USER: menudigital
-      POSTGRES_PASSWORD: menudigital
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-menudigital}
       POSTGRES_DB: menudigital
       POSTGRES_INITDB_ARGS: "--encoding=UTF8"
-    ports:
-      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./fixtures:/fixtures:ro
@@ -18,6 +34,30 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
+    # Postgres não expõe porta em prod (acesso apenas interno via Docker network)
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: menudigital-app
+    image: menudigital-app
+    environment:
+      DATABASE_URL: postgresql://menudigital:${POSTGRES_PASSWORD:-menudigital}@postgres:5432/menudigital
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required — set it in .env}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-900}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-604800}
+      RUST_LOG: ${RUST_LOG:-info,sqlx=warn,hyper=warn}
+      DIOXUS_ADDRESS: "0.0.0.0"
+      DIOXUS_PORT: "8080"
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    # Migrations são executadas automaticamente pelo init_pool() no startup
 
 volumes:
   postgres_data:

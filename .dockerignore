@@ -1,0 +1,39 @@
+# Build artifacts
+target/
+packages/*/target/
+
+# Dev files
+.env
+.env.local
+.env.*.local
+
+# Old codebase
+.old/
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
+# Git
+.git/
+.gitignore
+
+# Node (e2e)
+node_modules/
+.old/e2e/node_modules/
+
+# Docs
+docs/
+*.md
+
+# Test scripts
+scripts/test*.sh
+scripts/generate-coverage.sh
+
+# Docker
+Dockerfile*
+docker-compose*.yml
+.dockerignore

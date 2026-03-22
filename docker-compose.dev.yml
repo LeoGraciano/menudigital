@@ -1,0 +1,87 @@
+# ============================================================
+# Menu Digital — Development Stack
+#
+# Uso:
+#   ./scripts/start-dev.sh                  # PostgreSQL + App (dx serve)
+#   ./scripts/start-dev.sh --db-only        # Apenas PostgreSQL (recomendado)
+#   ./scripts/start-dev.sh --with-fixtures  # Com dados de teste
+#
+# Serviços:
+#   postgres   — PostgreSQL 18
+#   migrations — Executa migrations SQLx (job único, termina após completar)
+#   app        — Dioxus Fullstack com hot reload via `dx serve`
+#
+# DICA: Para desenvolvimento ágil, use --db-only e rode
+#       `cd packages/web && dx serve` localmente.
+# ============================================================
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: menudigital-postgres-dev
+    environment:
+      POSTGRES_USER: menudigital
+      POSTGRES_PASSWORD: menudigital
+      POSTGRES_DB: menudigital
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data_dev:/var/lib/postgresql/data
+      - ./fixtures:/fixtures:ro
+      - ./migrations:/migrations:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U menudigital -d menudigital"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrations:
+    image: rust:nightly-slim
+    container_name: menudigital-migrations-dev
+    environment:
+      DATABASE_URL: postgresql://menudigital:menudigital@postgres:5432/menudigital
+    volumes:
+      - ./migrations:/migrations:ro
+      - cargo_registry:/usr/local/cargo/registry
+    command: >
+      bash -c "
+        cargo install sqlx-cli --no-default-features --features postgres --locked 2>/dev/null || true
+        sqlx migrate run --source /migrations
+      "
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: menudigital-app-dev
+    environment:
+      DATABASE_URL: postgresql://menudigital:menudigital@postgres:5432/menudigital
+      JWT_SECRET: dev-secret-change-in-production-min-32-bytes
+      JWT_ACCESS_EXPIRES_IN: "900"
+      JWT_REFRESH_EXPIRES_IN: "604800"
+      RUST_LOG: debug,sqlx=warn,hyper=warn
+      DIOXUS_ADDRESS: "0.0.0.0"
+      DIOXUS_PORT: "8080"
+    ports:
+      - "8080:8080"
+    volumes:
+      # Monta o código-fonte para hot reload
+      - .:/app
+      # Cache do registro cargo (evita re-download a cada rebuild)
+      - cargo_registry:/usr/local/cargo/registry
+      # Cache do target (evita recompilação completa)
+      - cargo_target:/app/target
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  postgres_data_dev:
+  cargo_registry:
+  cargo_target:

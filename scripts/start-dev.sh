@@ -220,7 +220,7 @@ show_urls() {
     echo -e "  ${CYAN}Postgres:${NC}  localhost:5432"
     echo ""
     echo -e "  ${YELLOW}Arquitetura:${NC} Dioxus Fullstack (Server Functions)"
-    echo -e "  ${YELLOW}Hot Reload:${NC}  Edite arquivos em src/ e veja as mudancas"
+    echo -e "  ${YELLOW}Hot Reload:${NC}  Edite arquivos em packages/web/src/ e veja as mudancas"
     echo ""
     echo -e "  ${YELLOW}Usuarios de teste:${NC}"
     echo -e "    Super Admin:  admin@menudigital.com / Test@123"

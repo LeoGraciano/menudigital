@@ -123,7 +123,7 @@ wait_for_app() {
     print_status "Aguardando App..."
     local retries=120
     while [ $retries -gt 0 ]; do
-        if curl -s http://localhost:3000/ &>/dev/null; then
+        if curl -s http://localhost:8080/ &>/dev/null; then
             print_success "App pronto"
             return 0
         fi
@@ -165,7 +165,7 @@ show_urls() {
     echo -e "${GREEN}  Ambiente de produção iniciado com sucesso!${NC}"
     echo -e "${GREEN}═══════════════════════════════════════════════════════════════${NC}"
     echo ""
-    echo -e "  ${CYAN}App:${NC}       http://localhost:3000"
+    echo -e "  ${CYAN}App:${NC}       http://localhost:8080"
     echo -e "  ${CYAN}Postgres:${NC}  localhost:5432 (interno)"
     echo ""
     echo -e "  ${YELLOW}Arquitetura:${NC} Dioxus Fullstack (Server Functions)"

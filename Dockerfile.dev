@@ -1,0 +1,35 @@
+# ============================================================
+# Menu Digital — Development Dockerfile
+# Dioxus 0.7 Fullstack com hot reload via `dx serve`
+#
+# Uso: docker compose -f docker-compose.dev.yml up app
+#
+# NOTA: Para dev rápido, prefira rodar `dx serve` localmente
+# e usar apenas o PostgreSQL via Docker (--db-only).
+# Esta imagem é para quem precisa do stack completo em Docker.
+# ============================================================
+
+FROM rust:nightly-slim
+
+# System dependencies
+RUN apt-get update && apt-get install -y \
+    pkg-config \
+    libssl-dev \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# WASM target + dioxus-cli
+RUN rustup target add wasm32-unknown-unknown
+RUN cargo install dioxus-cli --locked
+
+WORKDIR /app
+
+EXPOSE 8080
+
+ENV RUST_LOG=debug
+ENV DIOXUS_ADDRESS=0.0.0.0
+ENV DIOXUS_PORT=8080
+
+# O código é montado via volume em docker-compose.dev.yml
+# `dx serve` detecta mudanças e recompila automaticamente
+CMD ["bash", "-c", "cd /app/packages/web && dx serve --hot-reload --addr 0.0.0.0"]
