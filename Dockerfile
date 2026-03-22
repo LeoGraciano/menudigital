@@ -5,39 +5,49 @@
 # Build: docker build -t menudigital-app .
 # ============================================================
 
-# ============ Stage 1: Build ============
-FROM rust:nightly-slim AS builder
+# ============ Stage 1: Dependencies cache (cargo-chef) ============
+FROM rust:nightly-slim AS chef
 
-# System dependencies
 RUN apt-get update && apt-get install -y \
     pkg-config \
     libssl-dev \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# WASM target + dioxus-cli
 RUN rustup target add wasm32-unknown-unknown
+RUN cargo install cargo-chef --locked
 RUN cargo install dioxus-cli --locked
 
 WORKDIR /app
 
-# Cache dependencies: copy Cargo files first
-COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
-COPY packages/api/Cargo.toml   packages/api/Cargo.toml
-COPY packages/ui/Cargo.toml    packages/ui/Cargo.toml
-COPY packages/web/Cargo.toml   packages/web/Cargo.toml
-COPY packages/mobile/Cargo.toml packages/mobile/Cargo.toml
-COPY packages/desktop/Cargo.toml packages/desktop/Cargo.toml
+# ============ Stage 2: Compute recipe ============
+FROM chef AS planner
 
-# Copy full source
+COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY packages/ packages/
+
+RUN cargo chef prepare --recipe-path recipe.json
+
+# ============ Stage 3: Build dependencies (cached layer) ============
+FROM chef AS builder
+
+COPY --from=planner /app/recipe.json recipe.json
+
+# Cache dependencies — only rebuilds when Cargo.toml/lock changes
+RUN cargo chef cook --release --recipe-path recipe.json
+
+# Copy full source and migrations
+COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY packages/ packages/
 COPY migrations/ migrations/
 
-# Build the fullstack app (server binary + WASM bundle)
+# Build fullstack app — outputs to packages/web/dist/
+# dist/server  = server binary
+# dist/public/ = WASM bundle + static assets
 WORKDIR /app/packages/web
 RUN dx build --release
 
-# ============ Stage 2: Runtime ============
+# ============ Stage 4: Runtime ============
 FROM debian:bookworm-slim AS runtime
 
 RUN apt-get update && apt-get install -y \
@@ -47,18 +57,18 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 
-# Copy server binary and web assets from dx build output
-# dx build --release outputs to target/dx/{app-name}/release/server/
-COPY --from=builder /app/packages/web/target/dx/menudigital/release/server/menudigital ./menudigital
-COPY --from=builder /app/packages/web/target/dx/menudigital/release/server/public ./public
+# dx build --release outputs to packages/web/dist/
+COPY --from=builder /app/packages/web/dist/server ./server
+COPY --from=builder /app/packages/web/dist/public ./public
 
-# Migrations are run automatically by init_pool() at startup
+# Migrations run automatically via init_pool() at startup
 COPY --from=builder /app/migrations ./migrations
 
 EXPOSE 8080
 
 ENV RUST_LOG=info
-ENV DIOXUS_ADDRESS=0.0.0.0
-ENV DIOXUS_PORT=8080
+# Dioxus 0.7 reads IP and PORT (not DIOXUS_ADDRESS/DIOXUS_PORT)
+ENV IP=0.0.0.0
+ENV PORT=8080
 
-CMD ["./menudigital"]
+CMD ["./server"]
