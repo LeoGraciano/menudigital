@@ -12,7 +12,7 @@ use api::models::area::AreaFilters;
 use api::models::qr_code::QrCodeFilters;
 use api::models::table::TableFilters;
 use api::repositories::{area_repository, qr_code_repository, table_repository, user_repository};
-use sqlx::PgPool;
+
 use uuid::Uuid;
 
 use crate::common::create_test_pool;
@@ -103,7 +103,7 @@ async fn test_table_find_by_qr_hash() {
 async fn test_table_find_by_number_and_unit() {
     let pool = create_test_pool().await;
 
-    let table = table_repository::find_by_number_and_unit(&pool, "01", unit())
+    let table = table_repository::find_by_number_and_unit(&pool, unit(), "01")
         .await
         .expect("find failed");
 

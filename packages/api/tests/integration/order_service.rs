@@ -11,7 +11,7 @@ use api::models::{
 };
 use api::services::order_service::OrderService;
 use rust_decimal::Decimal;
-use sqlx::{PgPool, Postgres};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::common::{create_test_pool, get_test_tenant_id};

@@ -599,7 +599,8 @@ async fn test_menu_item_find_available_by_category() {
 async fn test_menu_item_find_by_tenant() {
     let pool = create_test_pool().await;
 
-    let items = menu_item_repository::find_by_tenant(&pool, tenant(), None, None, None)
+    use api::models::menu_item::MenuItemQuery;
+    let items = menu_item_repository::find_by_tenant(&pool, tenant(), &MenuItemQuery::default())
         .await
         .expect("find failed");
 
@@ -628,7 +629,8 @@ async fn test_menu_item_update_availability() {
 async fn test_menu_item_count_by_tenant() {
     let pool = create_test_pool().await;
 
-    let count = menu_item_repository::count_by_tenant(&pool, tenant(), None)
+    use api::models::menu_item::MenuItemQuery;
+    let count = menu_item_repository::count_by_tenant(&pool, tenant(), &MenuItemQuery::default())
         .await
         .expect("count failed");
 
