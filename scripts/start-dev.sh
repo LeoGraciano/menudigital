@@ -39,9 +39,9 @@ COMPOSE_FILE="docker-compose.dev.yml"
 # Functions
 print_header() {
     echo ""
-    echo -e "${CYAN}â•”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•—${NC}"
-    echo -e "${CYAN}â•‘${NC}   ${GREEN}Menu Digital - Dioxus Fullstack${NC}                         ${CYAN}â•‘${NC}"
-    echo -e "${CYAN}â•šâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•${NC}"
+    echo -e "${CYAN}+-------------------------------------------------------------+${NC}"
+    echo -e "${CYAN}|${NC}   ${GREEN}Menu Digital - Dioxus Fullstack${NC}                          ${CYAN}|${NC}"
+    echo -e "${CYAN}+-------------------------------------------------------------+${NC}"
     echo ""
 }
 
@@ -104,16 +104,6 @@ wait_for_postgres() {
     exit 1
 }
 
-run_migrations() {
-    print_status "Executando migrations (sqlx)..."
-    docker compose -f "$COMPOSE_FILE" run --rm -T migrations
-    if [ $? -eq 0 ]; then
-        print_success "Migrations executadas"
-    else
-        print_error "Falha ao executar migrations"
-        exit 1
-    fi
-}
 
 wait_for_app() {
     print_status "Aguardando App (compilacao)..."
@@ -212,9 +202,9 @@ start_services() {
 
 show_urls() {
     echo ""
-    echo -e "${GREEN}â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•${NC}"
+    echo -e "${GREEN}---------------------------------------------------------------${NC}"
     echo -e "${GREEN}  Ambiente de desenvolvimento iniciado!${NC}"
-    echo -e "${GREEN}â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•${NC}"
+    echo -e "${GREEN}---------------------------------------------------------------${NC}"
     echo ""
     echo -e "  ${CYAN}App:${NC}       http://localhost:8080"
     echo -e "  ${CYAN}Postgres:${NC}  localhost:5432"

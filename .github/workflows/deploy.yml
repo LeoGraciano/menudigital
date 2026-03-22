@@ -4,15 +4,16 @@
 # Disparo: tag v*.*.* na branch main
 # Pipeline:
 #   1. Testes (unit + lint)
-#   2. Build da imagem Docker
-#   3. Push para GitHub Container Registry (ghcr.io)
-#   4. Deploy no servidor via SSH
+#   2. Build da imagem Docker e push para ghcr.io
+#   3. Deploy no servidor via SSH
 #
 # Secrets necessários (Settings → Secrets → Actions):
 #   DEPLOY_HOST       — IP ou hostname do servidor
 #   DEPLOY_USER       — usuário SSH (ex: ubuntu, deploy)
-#   DEPLOY_SSH_KEY    — chave privada SSH (conteúdo do arquivo .pem / id_rsa)
+#   DEPLOY_SSH_KEY    — chave privada SSH (conteúdo do arquivo id_rsa / .pem)
 #   DEPLOY_PATH       — caminho no servidor (ex: /opt/menudigital)
+#   GHCR_TOKEN        — PAT com escopo "read:packages" para o servidor puxar a imagem
+#                       (Settings → Developer settings → Personal access tokens → Fine-grained)
 #   JWT_SECRET        — secret JWT para produção (mín. 32 bytes)
 #   POSTGRES_PASSWORD — senha do PostgreSQL em produção
 # ============================================================
@@ -97,8 +98,7 @@ jobs:
       packages: write
 
     outputs:
-      image: ${{ steps.meta.outputs.tags }}
-      digest: ${{ steps.push.outputs.digest }}
+      image_tag: ${{ steps.image.outputs.tag }}
 
     steps:
       - name: Checkout
@@ -124,8 +124,11 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=sha,prefix=sha-
 
+      - name: Set versioned image tag output
+        id: image
+        run: echo "tag=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+
       - name: Build and push Docker image
-        id: push
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -147,41 +150,53 @@ jobs:
       cancel-in-progress: false
 
     steps:
-      - name: Checkout (para o docker-compose.yml)
-        uses: actions/checkout@v4
-
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1
+        env:
+          # GHCR_TOKEN: PAT com read:packages — NÃO use GITHUB_TOKEN aqui,
+          # pois é efêmero e não está disponível no servidor remoto.
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          IMAGE: ${{ needs.build.outputs.image_tag }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: GHCR_TOKEN,GHCR_USER,IMAGE,DEPLOY_PATH,JWT_SECRET,POSTGRES_PASSWORD
           timeout: 120s
           script: |
             set -e
-
-            DEPLOY_PATH="${{ secrets.DEPLOY_PATH }}"
-            IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.ref_name }}"
 
             echo "==> Entrando em $DEPLOY_PATH"
             cd "$DEPLOY_PATH"
 
             echo "==> Login no ghcr.io"
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
 
             echo "==> Baixando nova imagem: $IMAGE"
             docker pull "$IMAGE"
 
-            echo "==> Substituindo a imagem no compose"
-            # Atualiza IMAGE_TAG no .env do servidor (cria se não existir)
+            echo "==> Atualizando .env"
+            # APP_IMAGE é lido pelo docker-compose.yml (image: ${APP_IMAGE:-menudigital-app})
             if grep -q "^APP_IMAGE=" .env 2>/dev/null; then
               sed -i "s|^APP_IMAGE=.*|APP_IMAGE=$IMAGE|" .env
             else
               echo "APP_IMAGE=$IMAGE" >> .env
             fi
+            # Garante que JWT_SECRET e POSTGRES_PASSWORD estão no .env do servidor
+            for VAR in JWT_SECRET POSTGRES_PASSWORD; do
+              VAL="${!VAR}"
+              if grep -q "^${VAR}=" .env 2>/dev/null; then
+                sed -i "s|^${VAR}=.*|${VAR}=$VAL|" .env
+              else
+                echo "${VAR}=$VAL" >> .env
+              fi
+            done
 
-            echo "==> Subindo com zero-downtime (recreate)"
-            docker compose pull app
+            echo "==> Aplicando nova imagem (zero-downtime recreate)"
             docker compose up -d --no-deps --force-recreate app
 
             echo "==> Limpando imagens antigas"
@@ -195,6 +210,7 @@ jobs:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          timeout: 180s
           script: |
             set -e
             echo "==> Aguardando app responder..."
@@ -206,6 +222,6 @@ jobs:
               echo "  tentativa $i/30..."
               sleep 5
             done
-            echo "==> FALHA: app não respondeu após 150s"
+            echo "==> FALHA: app nao respondeu apos 150s"
             docker compose logs --tail=50 app
             exit 1

@@ -42,7 +42,9 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: menudigital-app
-    image: menudigital-app
+    # APP_IMAGE permite o CI substituir pela imagem do ghcr.io sem alterar este arquivo.
+    # Localmente fica como "menudigital-app" (build local).
+    image: ${APP_IMAGE:-menudigital-app}
     environment:
       DATABASE_URL: postgresql://menudigital:${POSTGRES_PASSWORD:-menudigital}@postgres:5432/menudigital
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required — set it in .env}
