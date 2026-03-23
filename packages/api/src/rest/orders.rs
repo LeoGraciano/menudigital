@@ -48,8 +48,8 @@ pub struct ListOrdersParams {
 pub fn router() -> Router {
     Router::new()
         .route("/", get(list_orders))
-        .route("/:id", get(get_order))
-        .route("/:id/status", patch(update_status))
+        .route("/{id}", get(get_order))
+        .route("/{id}/status", patch(update_status))
 }
 
 // ============================================================================

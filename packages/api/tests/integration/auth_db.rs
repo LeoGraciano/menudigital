@@ -82,7 +82,7 @@ mod tests {
     async fn test_personas_defined() {
         let pool = create_test_pool().await;
 
-        let personas: Vec<(String,)> = sqlx::query_as("SELECT name FROM personas ORDER BY name")
+        let personas: Vec<(String,)> = sqlx::query_as("SELECT name FROM tenant_personas ORDER BY name")
             .fetch_all(&pool)
             .await
             .expect("Should fetch personas");

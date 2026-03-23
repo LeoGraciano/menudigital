@@ -20,6 +20,56 @@ use crate::models::user::{LoginRequest, User};
 use crate::repositories::{user_persona_repository, user_repository};
 use crate::services::jwt_service;
 
+/// Password validation error
+#[derive(Debug, PartialEq)]
+pub struct PasswordValidationError {
+    pub message: String,
+}
+
+/// Minimum password requirements
+const MIN_PASSWORD_LENGTH: usize = 8;
+
+/// Validate password complexity requirements:
+/// - At least 8 characters
+/// - At least one uppercase letter
+/// - At least one lowercase letter
+/// - At least one digit
+/// - At least one special character
+pub fn validate_password_strength(password: &str) -> Result<(), PasswordValidationError> {
+    if password.len() < MIN_PASSWORD_LENGTH {
+        return Err(PasswordValidationError {
+            message: format!("Password must be at least {} characters", MIN_PASSWORD_LENGTH),
+        });
+    }
+
+    let has_uppercase = password.chars().any(|c| c.is_ascii_uppercase());
+    let has_lowercase = password.chars().any(|c| c.is_ascii_lowercase());
+    let has_digit = password.chars().any(|c| c.is_ascii_digit());
+    let has_special = password.chars().any(|c| !c.is_alphanumeric());
+
+    let mut errors = Vec::new();
+    if !has_uppercase {
+        errors.push("one uppercase letter");
+    }
+    if !has_lowercase {
+        errors.push("one lowercase letter");
+    }
+    if !has_digit {
+        errors.push("one digit");
+    }
+    if !has_special {
+        errors.push("one special character");
+    }
+
+    if !errors.is_empty() {
+        Err(PasswordValidationError {
+            message: format!("Password must contain {}", errors.join(", ")),
+        })
+    } else {
+        Ok(())
+    }
+}
+
 /// Login with email and password
 pub async fn login(
     pool: &PgPool,
@@ -245,6 +295,58 @@ mod tests {
             let hash = hash_password(password).unwrap();
 
             assert!(verify_password(password, &hash).is_ok());
+        }
+    }
+
+    mod password_validation {
+        use super::*;
+
+        #[test]
+        fn test_valid_password() {
+            let result = validate_password_strength("SecurePass123!");
+            assert!(result.is_ok());
+        }
+
+        #[test]
+        fn test_password_too_short() {
+            let result = validate_password_strength("Ab1!");
+            assert!(result.is_err());
+            assert!(result.unwrap_err().message.contains("at least 8"));
+        }
+
+        #[test]
+        fn test_password_missing_uppercase() {
+            let result = validate_password_strength("securepass123!");
+            assert!(result.is_err());
+            assert!(result.unwrap_err().message.contains("uppercase"));
+        }
+
+        #[test]
+        fn test_password_missing_lowercase() {
+            let result = validate_password_strength("SECUREPASS123!");
+            assert!(result.is_err());
+            assert!(result.unwrap_err().message.contains("lowercase"));
+        }
+
+        #[test]
+        fn test_password_missing_digit() {
+            let result = validate_password_strength("SecurePass!!");
+            assert!(result.is_err());
+            assert!(result.unwrap_err().message.contains("digit"));
+        }
+
+        #[test]
+        fn test_password_missing_special() {
+            let result = validate_password_strength("SecurePass123");
+            assert!(result.is_err());
+            assert!(result.unwrap_err().message.contains("special"));
+        }
+
+        #[test]
+        fn test_password_minimum_length() {
+            // Exactly 8 characters with all requirements
+            let result = validate_password_strength("Ab1!abcd");
+            assert!(result.is_ok());
         }
     }
 }

@@ -68,8 +68,8 @@ pub fn router() -> Router {
     Router::new()
         .route("/orders", get(list_orders))
         .route("/subscribe", get(subscribe_sse))
-        .route("/orders/:id/status", patch(update_order_status))
-        .route("/orders/:id/items/:item_id/status", patch(update_item_status))
+        .route("/orders/{id}/status", patch(update_order_status))
+        .route("/orders/{id}/items/{item_id}/status", patch(update_item_status))
 }
 
 // ============================================================================

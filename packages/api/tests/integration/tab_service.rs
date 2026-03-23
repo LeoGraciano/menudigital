@@ -559,6 +559,8 @@ async fn test_close_paid_from_open_fails() {
     let unit_id = unit();
     let table_id = get_table_for_session(&pool, session_active()).await;
 
+    let tab_num = format!("PAY-{}", &Uuid::new_v4().to_string()[..8]);
+    eprintln!("DEBUG tab_number: '{}' (len={})", tab_num, tab_num.len());
     let id = insert_temp_tab(
         &pool,
         tenant_id,
@@ -566,7 +568,7 @@ async fn test_close_paid_from_open_fails() {
         Some(session_active()),
         Some(table_id),
         "open",
-        &format!("TEST-PAYFAIL-{}", &Uuid::new_v4().to_string()[..8]),
+        &tab_num,
         "session",
     )
     .await;
@@ -608,7 +610,7 @@ async fn test_update_fees_on_open_tab_success() {
         Some(session_active()),
         Some(table_id),
         "open",
-        &format!("TEST-FEES-{}", &Uuid::new_v4().to_string()[..8]),
+        &format!("FEE-{}", &Uuid::new_v4().to_string()[..8]),
         "session",
     )
     .await;
@@ -654,7 +656,7 @@ async fn test_update_fees_on_awaiting_payment_success() {
         Some(session_active()),
         Some(table_id),
         "awaiting_payment",
-        &format!("TEST-FEES-AW-{}", &Uuid::new_v4().to_string()[..8]),
+        &format!("FAW-{}", &Uuid::new_v4().to_string()[..8]),
         "session",
     )
     .await;

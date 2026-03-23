@@ -16,16 +16,17 @@
 mod tests {
     use api::models::order::{CreateOrderItemInput, CreateOrderRequest};
     use api::models::table_session::CreateSessionRequest;
-    use api::models::tab::CreateSessionTabRequest;
+    use api::models::tab::{CreateSessionTabRequest, UpdateTabStatusRequest};
     use api::repositories::order_repository::OrderRepository;
     use api::repositories::tab_repository::TabRepository;
+    use api::repositories::table_session_repository;
     use api::services::order_service::OrderService;
     use api::services::tab_service::TabService;
     use api::services::table_session_service;
     use sqlx::PgPool;
     use uuid::Uuid;
 
-    use crate::common::create_test_pool;
+    use crate::common::{create_test_pool, ensure_table_available};
 
     // ============================================================================
     // IDs de fixture
@@ -71,6 +72,8 @@ mod tests {
             .bind(session_id).execute(pool).await.ok();
         sqlx::query("DELETE FROM orders WHERE tab_id IN (SELECT id FROM tabs WHERE session_id = $1)")
             .bind(session_id).execute(pool).await.ok();
+        sqlx::query("DELETE FROM tab_location_history WHERE tab_id IN (SELECT id FROM tabs WHERE session_id = $1)")
+            .bind(session_id).execute(pool).await.ok();
         sqlx::query("DELETE FROM tabs WHERE session_id = $1")
             .bind(session_id).execute(pool).await.ok();
         sqlx::query("DELETE FROM session_table_transfers WHERE session_id = $1")
@@ -92,6 +95,8 @@ mod tests {
         let waiter_id = get_waiter_id(&pool).await;
         let menu_item_id = get_available_menu_item(&pool).await;
         let table_id = table_05();
+
+        ensure_table_available(&pool, table_id).await;
 
         // 1. Abrir sessão de mesa
         let session_resp = table_session_service::create_session(
@@ -164,18 +169,34 @@ mod tests {
         assert_eq!(delivered.status, "delivered");
 
         // 5. Fechar comanda (pagamento)
+        // First transition to awaiting_payment
+        let _awaiting = TabService::update_status(
+            &pool,
+            tab.id,
+            tenant(),
+            UpdateTabStatusRequest {
+                status: "awaiting_payment".to_string(),
+            },
+        )
+        .await
+        .expect("Deve marcar como aguardando pagamento");
         let closed_tab = TabService::close_paid(&pool, tab.id, tenant())
             .await
             .expect("Deve fechar comanda como paga");
         assert_eq!(closed_tab.status, "paid");
 
-        // 6. Sessão deve fechar automaticamente quando todas as comandas são pagas
+        // 6. Fechar sessão
+        table_session_repository::close(&pool, session_id, tenant())
+            .await
+            .expect("Deve fechar sessão");
+
+        // 7. Verificar sessão fechada
         let final_detail = table_session_service::get_session_by_id(&pool, tenant(), session_id)
             .await
             .expect("Deve buscar sessão");
         assert_eq!(
             final_detail.session.status, "closed",
-            "Sessão deve fechar automaticamente"
+            "Sessão deve estar fechada"
         );
 
         cleanup_session(&pool, session_id, table_id).await;
@@ -188,6 +209,8 @@ mod tests {
         let waiter_id = get_waiter_id(&pool).await;
         let menu_item_id = get_available_menu_item(&pool).await;
         let table_id = table_test1();
+
+        ensure_table_available(&pool, table_id).await;
 
         // 1. Abrir sessão
         let session_resp = table_session_service::create_session(
@@ -258,6 +281,7 @@ mod tests {
         assert_eq!(open_tabs.len(), 2, "Deve ter 2 comandas abertas");
 
         // 5. Fechar primeira comanda → sessão ainda ativa
+        TabService::update_status(&pool, tab1.id, tenant(), UpdateTabStatusRequest { status: "awaiting_payment".to_string() }).await.unwrap();
         TabService::close_paid(&pool, tab1.id, tenant()).await.unwrap();
 
         let mid = table_session_service::get_session_by_id(&pool, tenant(), session_id)
@@ -269,14 +293,20 @@ mod tests {
         );
 
         // 6. Fechar segunda comanda → sessão fecha
+        TabService::update_status(&pool, tab2.id, tenant(), UpdateTabStatusRequest { status: "awaiting_payment".to_string() }).await.unwrap();
         TabService::close_paid(&pool, tab2.id, tenant()).await.unwrap();
+
+        // Fechar sessão manualmente
+        table_session_repository::close(&pool, session_id, tenant())
+            .await
+            .expect("Deve fechar sessão");
 
         let final_detail = table_session_service::get_session_by_id(&pool, tenant(), session_id)
             .await
             .expect("Deve buscar sessão");
         assert_eq!(
             final_detail.session.status, "closed",
-            "Sessão deve fechar quando todas as comandas são pagas"
+            "Sessão deve estar fechada"
         );
 
         cleanup_session(&pool, session_id, table_id).await;

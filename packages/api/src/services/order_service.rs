@@ -104,7 +104,7 @@ impl OrderService {
                     has_kitchen = true;
                     has_bar = true;
                 }
-                _ => has_kitchen = true, // default
+                _ => has_kitchen = true,
             }
 
             validated_items.push((menu_item, item_input, unit_price, total_price));
@@ -120,21 +120,19 @@ impl OrderService {
         };
 
         // Create order
-        // Note: order_context constraint requires table_id XOR tab_id
-        // When creating for a tab, we pass tab_id and NULL for table_id
         let order = OrderRepository::create(
             pool,
             crate::repositories::order_repository::CreateOrderParams {
                 tenant_id,
                 unit_id: tab.unit_id,
                 tab_id: Some(tab_id),
-                table_id: None, // table_id must be NULL when tab_id is set (constraint order_context)
+                table_id: None,
                 area_id: tab.current_area_id,
                 customer_name: req.customer_name.as_deref(),
                 customer_phone: None,
                 notes: req.notes.as_deref(),
                 subtotal,
-                total: subtotal, // total = subtotal for now (no fees on orders)
+                total: subtotal,
                 attendant_id: Some(user_id),
             },
         )
@@ -210,7 +208,6 @@ impl OrderService {
         tenant_id: Uuid,
         filter: OrderFilter,
     ) -> AppResult<OrderListResponse> {
-        // Validate tab exists
         let _tab = TabRepository::find_by_id_and_tenant(pool, tab_id, tenant_id)
             .await?
             .ok_or_else(|| AppError::NotFound("Tab not found".to_string()))?;
@@ -250,7 +247,6 @@ impl OrderService {
             .parse()
             .map_err(|_| AppError::BadRequest(format!("Invalid status: {}", req.status)))?;
 
-        // Validate transition is allowed
         if !current_status.can_transition_to(new_status) {
             return Err(AppError::BadRequest(format!(
                 "Cannot transition from {} to {}",
@@ -258,10 +254,8 @@ impl OrderService {
             )));
         }
 
-        // Validate role permissions for specific transitions
         match new_status {
             OrderStatus::Confirmed => {
-                // Waiter, manager, admin can confirm
                 if !matches!(
                     user_role,
                     "platform_admin" | "tenant_admin" | "manager" | "waiter"
@@ -272,7 +266,6 @@ impl OrderService {
                 }
             }
             OrderStatus::Preparing | OrderStatus::Ready => {
-                // Kitchen staff can update to preparing/ready
                 if !matches!(
                     user_role,
                     "platform_admin" | "tenant_admin" | "manager" | "kitchen"
@@ -283,7 +276,6 @@ impl OrderService {
                 }
             }
             OrderStatus::Delivered => {
-                // Waiter, manager can mark as delivered
                 if !matches!(
                     user_role,
                     "platform_admin" | "tenant_admin" | "manager" | "waiter"
@@ -294,7 +286,6 @@ impl OrderService {
                 }
             }
             OrderStatus::Cancelled | OrderStatus::Rejected => {
-                // Only manager+ can cancel/reject
                 if !matches!(
                     user_role,
                     "platform_admin" | "tenant_admin" | "manager"
@@ -321,7 +312,6 @@ impl OrderService {
         user_role: &str,
         req: CancelOrderRequest,
     ) -> AppResult<OrderResponse> {
-        // Only manager+ can cancel
         if !matches!(
             user_role,
             "platform_admin" | "tenant_admin" | "manager"
@@ -340,14 +330,12 @@ impl OrderService {
             .parse()
             .map_err(|_| AppError::Internal("Invalid order status in database".to_string()))?;
 
-        // Cannot cancel delivered orders
         if current_status == OrderStatus::Delivered {
             return Err(AppError::BadRequest(
                 "Cannot cancel a delivered order".to_string(),
             ));
         }
 
-        // Cannot cancel already cancelled orders
         if current_status == OrderStatus::Cancelled {
             return Err(AppError::BadRequest(
                 "Order is already cancelled".to_string(),
@@ -356,7 +344,6 @@ impl OrderService {
 
         let cancelled_order = OrderRepository::cancel(pool, id, req.reason.as_deref()).await?;
 
-        // Update tab subtotal
         if let Some(tab_id) = order.tab_id {
             Self::update_tab_subtotal(pool, tab_id).await?;
         }
@@ -372,12 +359,10 @@ impl OrderService {
         tenant_id: Uuid,
         req: UpdateOrderItemRequest,
     ) -> AppResult<OrderItemResponse> {
-        // Validate order exists and belongs to tenant
         let order = OrderRepository::find_by_id_and_tenant(pool, order_id, tenant_id)
             .await?
             .ok_or_else(|| AppError::NotFound("Order not found".to_string()))?;
 
-        // Validate item exists and belongs to order
         let item = OrderItemRepository::find_by_id(pool, item_id)
             .await?
             .ok_or_else(|| AppError::NotFound("Order item not found".to_string()))?;
@@ -386,7 +371,6 @@ impl OrderService {
             return Err(AppError::NotFound("Order item not found".to_string()));
         }
 
-        // Cannot update items that are in preparing or later stages
         if item.status != "pending" {
             return Err(AppError::BadRequest(
                 "Cannot update item that is already being prepared".to_string(),
@@ -413,11 +397,9 @@ impl OrderService {
         )
         .await?;
 
-        // Recalculate order totals
         let order_total = OrderItemRepository::calculate_order_total(pool, order_id).await?;
         OrderRepository::update_totals(pool, order_id, order_total, order_total).await?;
 
-        // Update tab subtotal
         if let Some(tab_id) = order.tab_id {
             Self::update_tab_subtotal(pool, tab_id).await?;
         }
@@ -433,7 +415,6 @@ impl OrderService {
         tenant_id: Uuid,
         user_role: &str,
     ) -> AppResult<OrderItemResponse> {
-        // Only manager+ can cancel items
         if !matches!(
             user_role,
             "platform_admin" | "tenant_admin" | "manager"
@@ -443,12 +424,10 @@ impl OrderService {
             ));
         }
 
-        // Validate order exists
         let order = OrderRepository::find_by_id_and_tenant(pool, order_id, tenant_id)
             .await?
             .ok_or_else(|| AppError::NotFound("Order not found".to_string()))?;
 
-        // Validate item exists
         let item = OrderItemRepository::find_by_id(pool, item_id)
             .await?
             .ok_or_else(|| AppError::NotFound("Order item not found".to_string()))?;
@@ -457,7 +436,6 @@ impl OrderService {
             return Err(AppError::NotFound("Order item not found".to_string()));
         }
 
-        // Cannot cancel delivered items
         if item.status == "delivered" {
             return Err(AppError::BadRequest(
                 "Cannot cancel a delivered item".to_string(),
@@ -466,11 +444,9 @@ impl OrderService {
 
         let cancelled_item = OrderItemRepository::cancel(pool, item_id).await?;
 
-        // Recalculate order totals
         let order_total = OrderItemRepository::calculate_order_total(pool, order_id).await?;
         OrderRepository::update_totals(pool, order_id, order_total, order_total).await?;
 
-        // Update tab subtotal
         if let Some(tab_id) = order.tab_id {
             Self::update_tab_subtotal(pool, tab_id).await?;
         }
@@ -480,7 +456,6 @@ impl OrderService {
 
     /// Helper: Update tab subtotal based on all non-cancelled orders
     async fn update_tab_subtotal(pool: &PgPool, tab_id: Uuid) -> AppResult<()> {
-        // Calculate total from all non-cancelled orders in this tab
         let result: (Decimal,) = sqlx::query_as(
             r#"
             SELECT COALESCE(SUM(total), 0)
@@ -494,19 +469,16 @@ impl OrderService {
 
         let new_subtotal = result.0;
 
-        // Get tab to recalculate total with fees
         let tab = TabRepository::find_by_id(pool, tab_id)
             .await?
             .ok_or_else(|| AppError::NotFound("Tab not found".to_string()))?;
 
-        // Calculate service fee
         let service_fee = if tab.include_service_fee {
             new_subtotal * tab.service_fee_pct / Decimal::from(100)
         } else {
             Decimal::ZERO
         };
 
-        // Calculate total
         let reservation_fee = if tab.include_reservation_fee {
             tab.reservation_fee
         } else {
@@ -514,7 +486,6 @@ impl OrderService {
         };
         let new_total = new_subtotal + service_fee + reservation_fee - tab.discount;
 
-        // Update tab
         sqlx::query(
             r#"
             UPDATE tabs

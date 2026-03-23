@@ -1,5 +1,9 @@
 use std::env;
+use std::sync::OnceLock;
 use thiserror::Error;
+
+/// Global cached config
+static CONFIG: OnceLock<Config> = OnceLock::new();
 
 /// Configuration errors
 #[derive(Error, Debug)]
@@ -65,7 +69,7 @@ pub struct Config {
 }
 
 impl Config {
-    /// Load configuration from environment variables
+    /// Load configuration from environment variables (cached globally)
     ///
     /// Required variables:
     /// - DATABASE_URL: PostgreSQL connection string
@@ -75,6 +79,20 @@ impl Config {
     /// - JWT_ACCESS_EXPIRES_IN: Access token expiration in seconds (default: 900)
     /// - JWT_REFRESH_EXPIRES_IN: Refresh token expiration in seconds (default: 604800)
     pub fn from_env() -> Result<Self, ConfigError> {
+        if let Some(config) = CONFIG.get() {
+            return Ok(config.clone());
+        }
+
+        let config = Self::load_from_env()?;
+
+        CONFIG.set(config.clone()).ok();
+
+        Ok(config)
+    }
+
+    /// Load config from environment without caching (for testing)
+    #[allow(dead_code)]
+    pub fn load_from_env() -> Result<Self, ConfigError> {
         let database_url = env::var("DATABASE_URL")
             .map_err(|_| ConfigError::MissingEnvVar("DATABASE_URL".to_string()))?;
 

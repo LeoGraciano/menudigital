@@ -283,10 +283,9 @@ pub async fn change_password(
         services::auth_service,
     };
 
-    if new_password.len() < 8 {
-        return Err(ServerFnError::new(
-            "A nova senha deve ter pelo menos 8 caracteres",
-        ));
+    // Validate password strength
+    if let Err(e) = auth_service::validate_password_strength(&new_password) {
+        return Err(ServerFnError::new(e.message));
     }
 
     let auth = extract_auth().await?;

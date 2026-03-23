@@ -15,7 +15,7 @@ use api::repositories::{area_repository, qr_code_repository, table_repository, u
 
 use uuid::Uuid;
 
-use crate::common::create_test_pool;
+use crate::common::{create_test_pool, ensure_table_available};
 
 // ============================================================================
 // Fixture IDs
@@ -167,6 +167,8 @@ async fn test_table_update_status() {
 #[tokio::test]
 async fn test_table_set_active_deactivate() {
     let pool = create_test_pool().await;
+
+    ensure_table_available(&pool, table_11()).await;
 
     // Desativa
     let updated = table_repository::set_active(&pool, table_11(), tenant(), false)
@@ -525,7 +527,7 @@ async fn test_qr_code_create_and_find() {
         unit(),
         &unique_code,
         &unique_hash,
-        "table",
+        "fixed",
         None,
         None,
     )

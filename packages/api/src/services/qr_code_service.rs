@@ -535,8 +535,8 @@ pub async fn unbind_qr_code(
     if let Some(tid) = tab_id
         && let Ok(Some(tab)) = TabRepository::find_by_id(pool, tid).await
     {
-        // Permitir unbind apenas se tab está closed ou cancelled
-        if tab.status != "closed" && tab.status != "cancelled" {
+        // Permitir unbind se tab está closed, cancelled, ou paid
+        if tab.status != "closed" && tab.status != "cancelled" && tab.status != "paid" {
             return Err(AppError::BadRequest(format!(
                 "Não é possível desvincular QR Code com comanda aberta. Status da comanda: {}",
                 tab.status

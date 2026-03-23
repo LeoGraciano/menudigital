@@ -19,7 +19,7 @@ mod tests {
         ActivateQrCodesByIdsRequest, ActivateQrCodesRequest, BindQrCodeRequest,
         CreateQrCodeRequest,
     };
-    use api::models::tab::UpdateTabLocationRequest;
+    use api::models::tab::{UpdateTabLocationRequest, UpdateTabStatusRequest};
     use api::repositories::tab_repository::TabRepository;
     use api::services::order_service::OrderService;
     use api::services::qr_code_service;
@@ -27,7 +27,7 @@ mod tests {
     use sqlx::PgPool;
     use uuid::Uuid;
 
-    use crate::common::create_test_pool;
+    use crate::common::{create_test_pool, ensure_table_available};
 
     // ============================================================================
     // IDs de fixture — Pub Irlandês
@@ -67,8 +67,9 @@ mod tests {
     }
 
     async fn cleanup_qr(pool: &PgPool, qr_id: Uuid) {
-        let tab_id: Option<(Uuid,)> = sqlx::query_as(
-            "SELECT current_tab_id FROM qr_codes WHERE id = $1 AND current_tab_id IS NOT NULL",
+        // First, get the QR code hash to find any tabs with this QR
+        let qr_hash: Option<(String,)> = sqlx::query_as(
+            "SELECT qr_hash FROM qr_codes WHERE id = $1",
         )
         .bind(qr_id)
         .fetch_optional(pool)
@@ -76,19 +77,24 @@ mod tests {
         .ok()
         .flatten();
 
-        if let Some((tid,)) = tab_id {
-            sqlx::query("DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE tab_id = $1)")
-                .bind(tid).execute(pool).await.ok();
-            sqlx::query("DELETE FROM orders WHERE tab_id = $1")
-                .bind(tid).execute(pool).await.ok();
-            sqlx::query("DELETE FROM tabs WHERE id = $1")
-                .bind(tid).execute(pool).await.ok();
-        } else {
-            // Tab já pode estar desvinculada — limpar tabs fechadas com esse QR hash
-            sqlx::query("DELETE FROM order_items WHERE order_id IN (SELECT o.id FROM orders o JOIN tabs t ON o.tab_id = t.id WHERE t.qr_code_hash = (SELECT qr_hash FROM qr_codes WHERE id = $1))")
-                .bind(qr_id).execute(pool).await.ok();
+        // Delete tabs using this QR hash (from previous failed runs)
+        if let Some((hash,)) = qr_hash {
+            sqlx::query("DELETE FROM order_items WHERE order_id IN (SELECT o.id FROM orders o JOIN tabs t ON o.tab_id = t.id WHERE t.qr_code_hash = $1)")
+                .bind(&hash).execute(pool).await.ok();
+            sqlx::query("DELETE FROM orders WHERE tab_id IN (SELECT id FROM tabs WHERE qr_code_hash = $1)")
+                .bind(&hash).execute(pool).await.ok();
+            sqlx::query("DELETE FROM tabs WHERE qr_code_hash = $1")
+                .bind(&hash).execute(pool).await.ok();
         }
 
+        // Delete usage logs
+        sqlx::query("DELETE FROM qr_code_usage_logs WHERE qr_code_id = $1")
+            .bind(qr_id)
+            .execute(pool)
+            .await
+            .ok();
+
+        // Delete QR code
         sqlx::query("DELETE FROM qr_codes WHERE id = $1")
             .bind(qr_id)
             .execute(pool)
@@ -216,6 +222,18 @@ mod tests {
         );
 
         // 7. Fechar comanda (pagamento)
+        // First transition to awaiting_payment
+        let _awaiting = TabService::update_status(
+            &pool,
+            tab_id,
+            tenant(),
+            UpdateTabStatusRequest {
+                status: "awaiting_payment".to_string(),
+            },
+        )
+        .await
+        .expect("Deve marcar como aguardando pagamento");
+        // Then close as paid
         let closed = TabService::close_paid(&pool, tab_id, tenant())
             .await
             .expect("Deve fechar comanda");
@@ -248,7 +266,7 @@ mod tests {
                 tenant(),
                 unit(),
                 CreateQrCodeRequest {
-                    code: format!("MULTI-TEST-{}-{}", i, Uuid::new_v4()),
+                    code: format!("M{}-TEST-{}", i, Uuid::new_v4()),
                     qr_type: "fixed".to_string(),
                     category: Some("pulseira".to_string()),
                     batch: Some("test-multi".to_string()),
@@ -320,6 +338,17 @@ mod tests {
 
         // 4. Fechar todas as comandas e desvincular pulseiras
         for (qr_id, tab_id) in &tab_ids {
+            // First transition to awaiting_payment
+            TabService::update_status(
+                &pool,
+                *tab_id,
+                tenant(),
+                UpdateTabStatusRequest {
+                    status: "awaiting_payment".to_string(),
+                },
+            )
+            .await
+            .expect("Deve marcar como aguardando pagamento");
             TabService::close_paid(&pool, *tab_id, tenant())
                 .await
                 .expect("Deve fechar comanda");

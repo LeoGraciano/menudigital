@@ -263,3 +263,74 @@ The initial UI rendered by the component on the client must be identical to the 
 
 * Use the `use_server_future` hook instead of `use_resource`. It runs the future on the server, serializes the result, and sends it to the client, ensuring the client has the data immediately for its first render.
 * Any code that relies on browser-specific APIs (like accessing `localStorage`) must be run *after* hydration. Place this code inside a `use_effect` hook.
+
+# Testing
+
+## Running Tests
+
+### Unit Tests
+```sh
+cargo test --package api --lib
+```
+
+### Integration Tests
+
+**Without isolated database** (uses production DATABASE_URL):
+```sh
+cargo test --package api --test integration_tests
+```
+
+**With isolated database** (creates separate `test_isolated` database):
+```sh
+USE_ISOLATED_DB=true cargo test --package api --test integration_tests
+```
+
+**Serial execution** (recommended for isolated DB):
+```sh
+USE_ISOLATED_DB=true cargo test --package api --test integration_tests -- --test-threads=1
+```
+
+## Test Database Infrastructure
+
+The test infrastructure provides an isolated database (`test_isolated`) for integration tests:
+
+- Database is created once per test run with migrations and fixtures
+- Uses `max_connections(1)` per pool for transaction isolation
+- Cleanup runs automatically at process exit via `Box::leak`
+
+### Helper Functions
+
+Located in `packages/api/tests/common/mod.rs`:
+
+- `create_test_pool()` - Creates a connection pool (isolated or production)
+- `begin_test_transaction()` / `rollback_test_transaction()` - Transaction helpers
+- `get_test_tenant_id()` / `get_test_unit_id()` - Get fixture tenant/unit IDs
+- `ensure_table_available()` - Clean up active sessions before creating new ones
+- `cleanup_session()` - Close session and reset table status
+
+### Writing Tests with Sessions/Tabs
+
+When creating sessions or tabs on fixture tables, always call `ensure_table_available()` first:
+
+```rust
+#[tokio::test]
+async fn my_test() {
+    let pool = create_test_pool().await;
+    let tenant_id = get_test_tenant_id(&pool).await;
+    let unit_id = get_test_unit_id(&pool, tenant_id).await;
+    
+    // Always clean up before creating sessions
+    ensure_table_available(&pool, TABLE_FIXTURE_01).await;
+    
+    // Now safe to create session/tab
+    let session = TableSessionService::create_session(...).await;
+    
+    // Clean up when done
+    cleanup_session(&pool, session.id, TABLE_FIXTURE_01).await;
+}
+```
+
+## Current Test Status
+
+- **Unit tests**: 246 passed
+- **Integration tests**: 325 passed (with `--test-threads=1`)

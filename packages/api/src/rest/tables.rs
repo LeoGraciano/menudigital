@@ -46,7 +46,7 @@ pub struct ListTablesParams {
 pub fn router() -> Router {
     Router::new()
         .route("/", get(list_tables))
-        .route("/:id", get(get_table))
+        .route("/{id}", get(get_table))
 }
 
 // ============================================================================

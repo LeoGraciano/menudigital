@@ -6,6 +6,8 @@
 // Public API surface — functions not yet wired into screens are intentional.
 #![allow(dead_code)]
 
+use std::time::Duration;
+
 use serde::Serialize;
 
 use ::api::functions::auth::{AuthUser, MobileAuthResponse, MobileRefreshResponse};
@@ -18,9 +20,20 @@ use ::api::shared::models::{
     table::TableResponse,
 };
 
+/// Default HTTP timeout for API requests (10 seconds)
+const DEFAULT_TIMEOUT_SECS: u64 = 10;
+
 /// Base URL for the REST API (defaults to localhost for development)
 pub fn api_base() -> String {
     std::env::var("API_BASE_URL").unwrap_or_else(|_| "http://localhost:8080".to_string())
+}
+
+/// Create HTTP client with timeout configured
+fn http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(DEFAULT_TIMEOUT_SECS))
+        .build()
+        .expect("Failed to create HTTP client")
 }
 
 // ============================================================================
@@ -70,7 +83,7 @@ type Result<T> = std::result::Result<T, ApiClientError>;
 // ============================================================================
 
 pub async fn login(email: String, password: String) -> Result<MobileAuthResponse> {
-    let res = reqwest::Client::new()
+    let res = http_client()
         .post(format!("{}/api/auth/login", api_base()))
         .json(&LoginRequest { email, password })
         .send()
@@ -85,7 +98,7 @@ pub async fn login(email: String, password: String) -> Result<MobileAuthResponse
 }
 
 pub async fn refresh(token: String) -> Result<MobileRefreshResponse> {
-    let res = reqwest::Client::new()
+    let res = http_client()
         .post(format!("{}/api/auth/refresh", api_base()))
         .json(&RefreshRequest { refresh_token: token })
         .send()
@@ -99,7 +112,7 @@ pub async fn refresh(token: String) -> Result<MobileRefreshResponse> {
 }
 
 pub async fn logout(access_token: &str) -> Result<()> {
-    reqwest::Client::new()
+    http_client()
         .post(format!("{}/api/auth/logout", api_base()))
         .bearer_auth(access_token)
         .send()
@@ -108,7 +121,7 @@ pub async fn logout(access_token: &str) -> Result<()> {
 }
 
 pub async fn get_me(access_token: &str) -> Result<AuthUser> {
-    let res = reqwest::Client::new()
+    let res = http_client()
         .get(format!("{}/api/auth/me", api_base()))
         .bearer_auth(access_token)
         .send()
@@ -126,7 +139,7 @@ pub async fn get_me(access_token: &str) -> Result<AuthUser> {
 // ============================================================================
 
 pub async fn get_tables(access_token: &str, unit_id: &str) -> Result<Vec<TableResponse>> {
-    let res = reqwest::Client::new()
+    let res = http_client()
         .get(format!("{}/api/tables", api_base()))
         .bearer_auth(access_token)
         .query(&[("unit_id", unit_id)])
@@ -145,7 +158,7 @@ pub async fn get_tables(access_token: &str, unit_id: &str) -> Result<Vec<TableRe
 // ============================================================================
 
 pub async fn get_orders(access_token: &str, unit_id: &str) -> Result<Vec<OrderResponse>> {
-    let res = reqwest::Client::new()
+    let res = http_client()
         .get(format!("{}/api/orders", api_base()))
         .bearer_auth(access_token)
         .query(&[("unit_id", unit_id)])
@@ -164,7 +177,7 @@ pub async fn update_order_status(
     order_id: &str,
     status: ::api::shared::models::order::OrderStatus,
 ) -> Result<OrderResponse> {
-    let res = reqwest::Client::new()
+    let res = http_client()
         .patch(format!("{}/api/orders/{}/status", api_base(), order_id))
         .bearer_auth(access_token)
         .json(&UpdateOrderStatusRequest { status })
@@ -184,7 +197,7 @@ pub async fn update_order_status(
 // ============================================================================
 
 pub async fn get_categories(access_token: &str) -> Result<Vec<CategoryResponse>> {
-    let res = reqwest::Client::new()
+    let res = http_client()
         .get(format!("{}/api/menu/categories", api_base()))
         .bearer_auth(access_token)
         .send()
@@ -201,7 +214,7 @@ pub async fn get_menu_items(
     access_token: &str,
     category_id: Option<&str>,
 ) -> Result<Vec<MenuItemResponse>> {
-    let mut req = reqwest::Client::new()
+    let mut req = http_client()
         .get(format!("{}/api/menu/items", api_base()))
         .bearer_auth(access_token);
 
@@ -223,7 +236,7 @@ pub async fn get_menu_items(
 // ============================================================================
 
 pub async fn get_kds_orders(access_token: &str, unit_id: &str) -> Result<Vec<KdsOrderEvent>> {
-    let res = reqwest::Client::new()
+    let res = http_client()
         .get(format!("{}/api/kds/orders", api_base()))
         .bearer_auth(access_token)
         .query(&[("unit_id", unit_id)])
@@ -242,7 +255,7 @@ pub async fn get_kds_orders(access_token: &str, unit_id: &str) -> Result<Vec<Kds
 // ============================================================================
 
 pub async fn get_dashboard_stats(access_token: &str) -> Result<DashboardStats> {
-    let res = reqwest::Client::new()
+    let res = http_client()
         .get(format!("{}/api/dashboard/stats", api_base()))
         .bearer_auth(access_token)
         .send()
@@ -261,7 +274,7 @@ pub async fn get_dashboard_stats(access_token: &str) -> Result<DashboardStats> {
 
 /// Looks up a QR code by its hash obtained from the camera scanner.
 pub async fn lookup_qr(access_token: &str, hash: &str) -> Result<QrLookupResponse> {
-    let res = reqwest::Client::new()
+    let res = http_client()
         .get(format!("{}/api/qr/{}", api_base(), hash))
         .bearer_auth(access_token)
         .send()
@@ -300,7 +313,7 @@ pub async fn register_device_token(
     token: &str,
     platform: &str,
 ) -> Result<()> {
-    let res = reqwest::Client::new()
+    let res = http_client()
         .post(format!("{}/api/notifications/register", api_base()))
         .bearer_auth(access_token)
         .json(&RegisterTokenBody { token: token.to_string(), platform: platform.to_string() })
@@ -316,7 +329,7 @@ pub async fn register_device_token(
 
 /// Unregisters a push notification device token.
 pub async fn unregister_device_token(access_token: &str, token: &str) -> Result<()> {
-    let res = reqwest::Client::new()
+    let res = http_client()
         .post(format!("{}/api/notifications/unregister", api_base()))
         .bearer_auth(access_token)
         .json(&UnregisterTokenBody { token: token.to_string() })

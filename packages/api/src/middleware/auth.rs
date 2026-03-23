@@ -59,6 +59,7 @@ pub async fn extract_auth() -> Result<AuthContext, ServerFnError> {
 /// Set a session cookie on the response.
 ///
 /// Called after successful login to persist the JWT as a browser cookie.
+/// Uses HttpOnly flag to prevent XSS token theft.
 pub fn set_session_cookie(token: &str, max_age_seconds: i64) -> Result<(), ServerFnError> {
     use axum::http::{HeaderValue, header::SET_COOKIE};
     use dioxus::fullstack::FullstackContext;
@@ -67,7 +68,7 @@ pub fn set_session_cookie(token: &str, max_age_seconds: i64) -> Result<(), Serve
         .ok_or_else(|| ServerFnError::new("Sem contexto de resposta"))?;
 
     let cookie_value = format!(
-        "session={}; Path=/; SameSite=Lax; Max-Age={}",
+        "session={}; Path=/; SameSite=Lax; HttpOnly; Max-Age={}",
         token, max_age_seconds
     );
 
@@ -89,7 +90,7 @@ pub fn clear_session_cookie() -> Result<(), ServerFnError> {
 
     ctx.add_response_header(
         SET_COOKIE,
-        HeaderValue::from_static("session=; Path=/; Max-Age=0"),
+        HeaderValue::from_static("session=; Path=/; HttpOnly; Max-Age=0"),
     );
 
     Ok(())

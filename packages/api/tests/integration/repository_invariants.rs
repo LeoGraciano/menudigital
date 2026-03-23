@@ -6,6 +6,20 @@
 
 use crate::common::create_test_pool;
 
+const FIXTURE_TABLE_IDS: &[&str] = &[
+    "aabb1111-1111-1111-1111-000000000001", // Mesa 01
+    "aabb1111-1111-1111-1111-000000000002", // Mesa 02
+    "aabb1111-1111-1111-1111-000000000003", // Mesa 03
+    "aabb1111-1111-1111-1111-000000000004", // Mesa 04
+    "aabb1111-1111-1111-1111-000000000005", // Mesa 05
+    "aabb1111-1111-1111-1111-000000000006", // Mesa V1
+    "aabb1111-1111-1111-1111-000000000007", // Mesa V2
+    "aabb1111-1111-1111-1111-000000000008", // Mesa VIP1
+    "aabb2222-2222-2222-2222-000000000001", // Pub Mesa P01
+    "aabb2222-2222-2222-2222-000000000002", // Pub Mesa P02
+    "aabb3333-3333-3333-3333-000000000001", // GastroBar Mesa G01
+];
+
 #[tokio::test]
 async fn test_units_belong_to_tenant() {
     let pool = create_test_pool().await;
@@ -56,7 +70,8 @@ async fn test_tables_belong_to_unit_in_same_tenant() {
 async fn test_no_duplicate_active_sessions_per_table() {
     let pool = create_test_pool().await;
 
-    // Each table can have at most one active or awaiting_payment session
+    // Each fixture table can have at most one active or awaiting_payment session
+    // This test only checks fixture tables, not test-created tables
     let duplicate_count: (i64,) = sqlx::query_as(
         r#"
         SELECT COUNT(*)
@@ -64,18 +79,20 @@ async fn test_no_duplicate_active_sessions_per_table() {
             SELECT table_id, COUNT(*) as cnt
             FROM table_sessions
             WHERE status IN ('active', 'awaiting_payment')
+              AND table_id = ANY($1::uuid[])
             GROUP BY table_id
             HAVING COUNT(*) > 1
         ) duplicates
         "#,
     )
+    .bind(FIXTURE_TABLE_IDS)
     .fetch_one(&pool)
     .await
     .expect("Should query duplicate active sessions");
 
     assert_eq!(
         duplicate_count.0, 0,
-        "No table should have more than one active/awaiting_payment session"
+        "No fixture table should have more than one active/awaiting_payment session"
     );
 }
 
